@@ -16,9 +16,15 @@ import {
   parseWorkspaceId,
   type Result,
   type SecretCipher,
+  type MessageId,
 } from "@nech/auth";
 import {
   appendMessage,
+  askKnowledge,
+  answerKnowledgeRequest,
+  type McpEventNameDb,
+  requestApprovalInTx,
+  decideApprovalInTx,
   createChannelInTx,
   createHandoff,
   createPgCredentialLookupStore,
@@ -33,6 +39,7 @@ import {
 } from "@nech/db";
 import {
   deriveMcpEventSubscriptionId,
+  canonicalizeMcpEventArguments,
   MCP_EVENT_MAX_PAYLOAD_BYTES,
   parseStandardWebhookSecret,
 } from "@nech/domain";
@@ -48,16 +55,11 @@ import {
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
 import { createWorkerRuntime, type WorkerProcessRuntime } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const WORKER_URL =
-  process.env.NECH_TEST_WORKER_DB_URL ??
-  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
+const WORKER_URL = stackSetting("NECH_TEST_WORKER_DB_URL");
 
 type ReceiverAction =
   | { readonly kind: "ok"; readonly body?: string }
@@ -272,7 +274,7 @@ describe("apps/worker MCP Events outbox expansion, delivery, policy brakes, rota
       values (${connId}::uuid, ${wsUuid}::uuid, ${agentPartId}::uuid, 'mcp', 'chatgpt')`;
     await admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes)
       values (${wsUuid}::uuid, ${agentPartId}::uuid, ${connId}::uuid, 'machine', ${hashBearerToken(agentToken)},
-              array['messages:read', 'messages:send', 'requests:read', 'requests:write', 'handoffs:read', 'handoffs:write'])`;
+              array['messages:read', 'messages:send', 'requests:read', 'requests:write', 'handoffs:read', 'handoffs:write','approvals:read','approvals:write','knowledge:read','knowledge:write'])`;
 
     const lookup = createPgCredentialLookupStore(rlsDb);
     const verifier = await createTestHumanJwtVerifier();
@@ -319,6 +321,216 @@ describe("apps/worker MCP Events outbox expansion, delivery, policy brakes, rota
     if (!row) throw new Error("missing outbox row");
     return row.id;
   }
+
+  async function listen(
+    f: Awaited<ReturnType<typeof setupWorkspace>>,
+    eventName: McpEventNameDb,
+    filters: { threadRootMessageId: MessageId } | { rootsOnly?: true } = {},
+  ) {
+    const secret = makeSecret("lifecycle");
+    const conversationId = f.channel.conversationId;
+    const canonicalArgumentsJson = canonicalizeMcpEventArguments({
+      conversationId,
+      ...filters,
+    });
+    const callbackUrl = `https://localhost:${port}/events`;
+    const id = deriveMcpEventSubscriptionId({
+      workspaceId: f.workspaceId,
+      ownerKey: `connection:${f.connId}`,
+      canonicalUrl: callbackUrl,
+      name: eventName,
+      canonicalArgumentsJson,
+    });
+    expect(
+      must(
+        await upsertMcpEventSubscription(rlsDb, f.agentPrincipal, cipherDual, {
+          id,
+          eventName,
+          conversationId,
+          ...filters,
+          canonicalArgumentsJson,
+          callbackUrl,
+          callbackHost: "localhost",
+          secretBytes: secret.bytes,
+          secretSha256: secret.sha256,
+          boundScopes: f.agentPrincipal.scopes,
+          refreshBefore: new Date(Date.now() + 300000),
+          expiresAt: new Date(Date.now() + 3600000),
+          nowMs: Date.now(),
+        }),
+      ).kind,
+    ).toBe("ok");
+    hits = [];
+    receiverAction = { kind: "ok" };
+  }
+
+  test("[control:event-threads] roots and replies in two threads reach only matching subscriptions", async () => {
+    const f = await setupWorkspace();
+    const worker = makeWorker();
+    try {
+      const post = async (threadRootMessageId?: MessageId) =>
+        must(
+          await appendMessage(rlsDb, f.ownerPrincipal, {
+            conversationId: f.channel.conversationId,
+            idempotencyKey: must(parseIdempotencyKey(randomUUID())),
+            blocks: [{ type: "text", text: "Invoice" }],
+            ...(threadRootMessageId ? { threadRootMessageId } : {}),
+            mentionParticipantIds: [f.agentPartId],
+          }),
+        );
+      const first = await post();
+      await listen(f, "message.created", { rootsOnly: true });
+      await listen(f, "message.mentioned", { threadRootMessageId: first.id });
+      const other = await post();
+      const reply = await post(first.id);
+      for (const msg of [other, reply, await post(other.id)]) {
+        expect(
+          (
+            await worker.runDeliveryJob({
+              workspaceId: f.wsUuid,
+              outboxId: await outboxForMessage(f.wsUuid, msg.id),
+            })
+          ).ok,
+        ).toBe(true);
+      }
+      expect(hits.map((h) => JSON.parse(h.body))).toMatchObject([
+        { name: "message.created", data: { messageId: other.id } },
+        { name: "message.mentioned", data: { messageId: reply.id } },
+      ]);
+    } finally {
+      await worker.dispose();
+    }
+  });
+
+  test("[control:event-question-webhooks] the receiver gets the question ID on full and pointer deliveries", async () => {
+    const f = await setupWorkspace();
+    const worker = makeWorker();
+    const key = () => must(parseIdempotencyKey(randomUUID()));
+    try {
+      await listen(f, "knowledge_request.received");
+      await listen(f, "knowledge_request.answered");
+      const ask = async (recipient: typeof f.agentPartId) =>
+        must(
+          await askKnowledge(
+            rlsDb,
+            recipient === f.agentPartId ? f.ownerPrincipal : f.agentPrincipal,
+            {
+              conversationId: f.channel.conversationId,
+              recipientParticipantId: recipient,
+              question: "When is the trip?",
+              purpose: "Plan the visit",
+              domains: [],
+              sourcesRequested: false,
+              followUpAllowed: true,
+              persistencePreference: "none",
+              expiresInSeconds: 3600,
+              idempotencyKey: key(),
+            },
+          ),
+        ).request;
+      const question = await ask(f.agentPartId);
+      if (!question.originMessageId) throw new Error("missing question");
+      await worker.runDeliveryJob({
+        workspaceId: f.wsUuid,
+        outboxId: await outboxForMessage(f.wsUuid, question.originMessageId),
+      });
+      expect(hits).toHaveLength(1);
+      expect(JSON.parse(hits.pop()?.body ?? "{}")).toMatchObject({
+        name: "knowledge_request.received",
+        data: {
+          messageId: question.originMessageId,
+          knowledgeRequestId: question.id,
+          text: expect.any(String),
+        },
+      });
+      const asked = await ask(f.ownerPartId);
+      const reply = must(
+        await answerKnowledgeRequest(rlsDb, f.ownerPrincipal, {
+          knowledgeRequestId: asked.id,
+          outcome: "answered",
+          answer: "Friday",
+          note: null,
+          sources: [],
+          uncertainties: [],
+          asOfAt: null,
+          idempotencyKey: key(),
+        }),
+      );
+      if (reply._tag !== "Answered" || !reply.value.outboxId)
+        throw new Error("missing answer");
+      await admin`update public.connections set delivery_payload_mode='pointer' where id=${f.connId}`;
+      await worker.runDeliveryJob({
+        workspaceId: f.wsUuid,
+        outboxId: reply.value.outboxId,
+      });
+      expect(hits).toHaveLength(1);
+      expect(JSON.parse(hits[0]?.body ?? "{}")).toMatchObject({
+        name: "knowledge_request.answered",
+        data: {
+          messageId: reply.value.messageId,
+          knowledgeRequestId: asked.id,
+          pointerOnly: true,
+        },
+      });
+      expect(hits[0]?.body).not.toContain("Friday");
+    } finally {
+      await worker.dispose();
+    }
+  });
+
+  test("[control:event-decisions] each decision reaches the requesting agent with the approval ID", async () => {
+    const f = await setupWorkspace();
+    const worker = makeWorker();
+    try {
+      await listen(f, "approval.decided");
+      for (const decision of ["approve", "decline", "request_clarification"]) {
+        const request = must(
+          await withRlsTransaction(rlsDb, f.agentPrincipal, (tx) =>
+            requestApprovalInTx(tx, {
+              conversationId: f.channel.conversationId,
+              requiredApproverParticipantId: f.ownerPartId,
+              action: "publish",
+              parameters: {},
+              parametersSha256: computeSha256Hex(Buffer.from("{}")),
+              reason: "Review",
+              consequences: "Publish",
+              idempotencyKey: randomUUID(),
+              expiresInSeconds: null,
+            }),
+          ),
+        );
+        const result = must(
+          await withRlsTransaction(rlsDb, f.ownerPrincipal, (tx) =>
+            decideApprovalInTx(tx, {
+              approvalId: request.approvalId,
+              decision,
+              idempotencyKey: randomUUID(),
+            }),
+          ),
+        );
+        if (!result.outboxId) throw new Error("missing decision");
+        expect(
+          (
+            await worker.runDeliveryJob({
+              workspaceId: f.wsUuid,
+              outboxId: result.outboxId,
+            })
+          ).ok,
+        ).toBe(true);
+        expect(hits).toHaveLength(1);
+        expect(JSON.parse(hits.pop()?.body ?? "{}")).toMatchObject({
+          name: "approval.decided",
+          data: {
+            approvalId: request.approvalId,
+            messageId: result.messageId,
+            text: decision,
+          },
+        });
+      }
+    } finally {
+      await worker.dispose();
+    }
+  });
 
   test("[control:mcp-outbox-zero-targets] [control:mcp-outbox-events] [control:mcp-comp-restore] expands zero-target outbox, skips override, handles mention/message/request/handoff, sweeps unexpanded rows, and reclaims expired leases on restore", async () => {
     const f = await setupWorkspace();
@@ -769,6 +981,8 @@ describe("apps/worker MCP Events outbox expansion, delivery, policy brakes, rota
             messageBlocks: [{ type: "text", text: hugeText }],
             requestId: null,
             handoffId: null,
+            knowledgeRequestId: null,
+            approvalId: null,
           },
           {
             workspaceId: f.workspaceId,

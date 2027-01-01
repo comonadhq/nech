@@ -10,6 +10,7 @@ import {
   type ConversationId,
   type IdempotencyKey,
   type KnowledgeRequestId,
+  type MemoryId,
   type KnowledgeResponseId,
   type MessageId,
   type OutboxId,
@@ -31,6 +32,8 @@ import {
   KnowledgeActionSchema,
   KnowledgeOutcomeSchema,
   KnowledgeStatusSchema,
+  HELD_TEXT_PLACE,
+  TOOK_THE_PLACE,
   MAX_INT4,
   OutputEncodingFailure,
   SequenceStringSchema,
@@ -42,6 +45,11 @@ import {
   type KnowledgeOutcome,
   type KnowledgeStatus,
 } from "./messaging";
+import {
+  SimilarFactWireSchema,
+  toSimilarFactWireRecord,
+  type SimilarFact,
+} from "./memory";
 import { MAX_KNOWLEDGE_DOMAINS, normalizeTags } from "./participant-profiles";
 import { InvalidTransition } from "./requests";
 
@@ -58,8 +66,12 @@ export {
 };
 
 export const MIN_KNOWLEDGE_TTL_SECONDS = 60;
-export const DEFAULT_KNOWLEDGE_TTL_SECONDS = 86_400;
+export const PERSON_DECISIONS = ["sent", "changed", "refused"] as const;
+export type PersonDecision = (typeof PERSON_DECISIONS)[number];
+
 export const MAX_KNOWLEDGE_TTL_SECONDS = 604_800;
+export const EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS = 86_400;
+export const DEFAULT_KNOWLEDGE_TTL_SECONDS = MAX_KNOWLEDGE_TTL_SECONDS;
 export const MAX_KNOWLEDGE_QUESTION_CODE_POINTS = 4_000;
 export const MAX_KNOWLEDGE_PURPOSE_CODE_POINTS = 1_000;
 export const MAX_KNOWLEDGE_ANSWER_CODE_POINTS = 12_000;
@@ -603,6 +615,13 @@ export const KnowledgeResponseWireSchema = Schema.Struct({
   asOfAt: Schema.NullOr(IsoUtcTimestampSchema),
   messageId: UuidStringSchema,
   createdAt: IsoUtcTimestampSchema,
+  personDecision: Schema.optionalKey(
+    Schema.Struct({
+      decision: Schema.Literals(PERSON_DECISIONS),
+      displayName: Schema.NullOr(Schema.String),
+    }),
+  ),
+  laterReplyMessageId: Schema.optionalKey(UuidStringSchema),
 });
 
 export const KnowledgeRequestSummarySchema = Schema.Struct({
@@ -626,11 +645,15 @@ export const KnowledgeRequestSummarySchema = Schema.Struct({
   updatedAt: IsoUtcTimestampSchema,
   terminalAt: Schema.NullOr(IsoUtcTimestampSchema),
   responseOutcome: Schema.NullOr(KnowledgeOutcomeSchema),
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  similarFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
 });
 
 export const KnowledgeRequestDetailSchema = Schema.Struct({
   request: KnowledgeRequestSummarySchema,
   response: Schema.NullOr(KnowledgeResponseWireSchema),
+  citedFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const AskKnowledgeInputSchema = Schema.Struct({
@@ -657,6 +680,7 @@ export const AskKnowledgeResponseSchema = Schema.Struct({
   messageId: UuidStringSchema,
   sequence: SequenceStringSchema,
   replayed: Schema.Boolean,
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const ListKnowledgeRequestsInputSchema = Schema.Struct({
@@ -678,9 +702,12 @@ export const ListKnowledgeRequestsResponseSchema = Schema.Struct({
   requests: Schema.Array(KnowledgeRequestSummarySchema),
   hasMore: Schema.Boolean,
   nextCursor: Schema.NullOr(Schema.String),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const GetKnowledgeRequestInputSchema = Schema.Struct({
+  includeFact: Schema.optionalKey(Schema.Boolean),
+  includeLaterReply: Schema.optionalKey(Schema.Boolean),
   knowledgeRequestId: UuidStringSchema,
 });
 
@@ -720,14 +747,23 @@ export const AnswerKnowledgeInputSchema = Schema.Union([
 
 export const AnswerKnowledgeResponseSchema = Schema.Struct({
   knowledgeRequestId: UuidStringSchema,
-  responseId: UuidStringSchema,
+  responseId: Schema.NullOr(UuidStringSchema),
   status: KnowledgeStatusSchema,
   outcome: KnowledgeOutcomeSchema,
-  messageId: UuidStringSchema,
-  sequence: SequenceStringSchema,
+  messageId: Schema.NullOr(UuidStringSchema),
+  sequence: Schema.NullOr(SequenceStringSchema),
   asOfAt: Schema.NullOr(IsoUtcTimestampSchema),
   createdAt: IsoUtcTimestampSchema,
   replayed: Schema.Boolean,
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  keptFact: Schema.optionalKey(
+    Schema.Struct({
+      memoryId: UuidStringSchema,
+      endsAt: Schema.NullOr(IsoUtcTimestampSchema),
+    }),
+  ),
+  similarFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const CancelKnowledgeRequestInputSchema = Schema.Struct({
@@ -881,6 +917,7 @@ export interface AskKnowledgeCommand {
   readonly followUpAllowed: boolean;
   readonly persistencePreference: KnowledgePersistencePreference;
   readonly expiresInSeconds: number;
+  readonly hasUsualTime: boolean;
   readonly idempotencyKey: IdempotencyKey;
 }
 
@@ -895,6 +932,8 @@ export interface ListKnowledgeRequestsQuery {
 
 export interface GetKnowledgeRequestQuery {
   readonly _tag: "GetKnowledgeRequestQuery";
+  readonly includeFact: boolean;
+  readonly includeLaterReply: boolean;
   readonly knowledgeRequestId: KnowledgeRequestId;
 }
 
@@ -935,6 +974,8 @@ export interface KnowledgeRequestSummarySnapshot {
   readonly updatedAt: Date;
   readonly terminalAt: Date | null;
   readonly responseOutcome: KnowledgeOutcome | null;
+  readonly waitsForPerson: boolean;
+  readonly similarFacts?: readonly SimilarFact[];
 }
 
 export interface KnowledgeResponseSnapshot {
@@ -948,6 +989,12 @@ export interface KnowledgeResponseSnapshot {
   readonly asOfAt: Date | null;
   readonly messageId: MessageId;
   readonly createdAt: Date;
+  readonly personDecision: {
+    readonly decision: PersonDecision;
+    readonly displayName: string | null;
+  } | null;
+  readonly laterReplyMessageId: MessageId | null;
+  readonly takesAnAnswer: boolean;
 }
 
 export interface AskedKnowledgeSnapshot {
@@ -958,15 +1005,24 @@ export interface AskedKnowledgeSnapshot {
   readonly replayed: boolean;
 }
 
+export interface QuestionReader {
+  readonly participantId: ParticipantId;
+  readonly canReadMessages: boolean;
+  readonly canAnswer: boolean;
+}
+
 export interface ListKnowledgeRequestsSnapshot {
   readonly requests: readonly KnowledgeRequestSummarySnapshot[];
   readonly hasMore: boolean;
   readonly nextCursor: KnowledgeListCursor | null;
+  readonly reader?: QuestionReader;
 }
 
 export interface KnowledgeRequestDetailSnapshot {
+  readonly citedFacts?: readonly SimilarFact[];
   readonly request: KnowledgeRequestSummarySnapshot;
   readonly response: KnowledgeResponseSnapshot | null;
+  readonly reader?: QuestionReader;
 }
 
 export interface AnsweredKnowledgeSnapshot {
@@ -980,6 +1036,22 @@ export interface AnsweredKnowledgeSnapshot {
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
+  readonly personDecision: keyof typeof AFTER_THE_DECISION | null;
+  readonly keptFact?: {
+    readonly memoryId: MemoryId;
+    readonly endsAt: Date | null;
+  } | null;
+  readonly similarFacts?: readonly SimilarFact[];
+  readonly tookPlaceOfReply?: true;
+}
+
+export interface WaitingAnswerSnapshot {
+  readonly knowledgeRequestId: KnowledgeRequestId;
+  readonly outcome: KnowledgeOutcome;
+  readonly asOfAt: Date | null;
+  readonly createdAt: Date;
+  readonly replayed: boolean;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface CancelledKnowledgeSnapshot {
@@ -1005,6 +1077,7 @@ export interface KnowledgeSweepResult {
   readonly busy: number;
   readonly notDue: number;
   readonly alreadyTerminal: number;
+  readonly messagesEnded: number;
   readonly stoppedBy: "drained" | "deadline";
 }
 
@@ -1083,8 +1156,9 @@ export function parseAskKnowledgeCommand(
     domains,
     sourcesRequested: input.sourcesRequested ?? true,
     followUpAllowed: input.followUpAllowed ?? true,
-    persistencePreference: input.persistencePreference ?? "none",
+    persistencePreference: input.persistencePreference ?? "thread",
     expiresInSeconds,
+    hasUsualTime: input.expiresInSeconds === undefined,
     idempotencyKey: idempotencyKey.value,
   });
 }
@@ -1134,6 +1208,8 @@ export function parseGetKnowledgeRequestQuery(
   }
   return Effect.succeed({
     _tag: "GetKnowledgeRequestQuery",
+    includeFact: input.includeFact ?? false,
+    includeLaterReply: input.includeLaterReply ?? false,
     knowledgeRequestId: knowledgeRequestId.value,
   });
 }
@@ -1317,8 +1393,48 @@ export function toKnowledgeRequestSummaryWireRecord(
     terminalAt:
       summary.terminalAt === null ? null : summary.terminalAt.toISOString(),
     responseOutcome: summary.responseOutcome,
+    ...(summary.waitsForPerson ? { waitsForPerson: true } : {}),
+    ...similarFactsOf(summary),
   };
 }
+
+const SIMILAR_FACTS_STEP = {
+  asker:
+    "The facts in similarFacts were said in this channel before. If one of them answers your question, call cancel_knowledge_request and use it with its answerMessageId as the source. If not, wait for the answer.",
+  recipient:
+    "The facts in similarFacts were said in this channel before. If one of them is still correct, answer in one line and give its answerMessageId as a message source. If a fact has doesNotAgreeWith, find out which one is correct first.",
+  answered:
+    "Do the facts in similarFacts say the same as your answer? If one of them is wrong, call dispute_memory with its memoryId, your reason, and the memoryId in keptFact as conflictingMemoryId. A person then decides.",
+} as const;
+
+const CUT_FACT_STEP =
+  "A fact with isAnswerCut goes on: read it with get_memory before you use it.";
+const WRONG_FACT_STEP =
+  "Somebody said that a fact with isSaidToBeWrong is wrong. Do not use it before a person decided.";
+
+interface WithSimilarFacts {
+  readonly similarFacts?: readonly SimilarFact[];
+}
+
+const similarFactsOf = ({ similarFacts = [] }: WithSimilarFacts) =>
+  similarFacts.length === 0
+    ? {}
+    : { similarFacts: similarFacts.map(toSimilarFactWireRecord) };
+
+const similarFactsSteps = (
+  reader: keyof typeof SIMILAR_FACTS_STEP,
+  items: readonly WithSimilarFacts[],
+): readonly string[] => {
+  const facts = items.flatMap(({ similarFacts = [] }) => similarFacts);
+  if (facts.length === 0) return [];
+  return [
+    SIMILAR_FACTS_STEP[reader],
+    ...(facts.some(({ isAnswerCut }) => isAnswerCut) ? [CUT_FACT_STEP] : []),
+    ...(facts.some(({ isSaidToBeWrong }) => isSaidToBeWrong)
+      ? [WRONG_FACT_STEP]
+      : []),
+  ];
+};
 
 export function toKnowledgeResponseWireRecord(
   response: KnowledgeResponseSnapshot,
@@ -1334,8 +1450,84 @@ export function toKnowledgeResponseWireRecord(
     asOfAt: response.asOfAt === null ? null : response.asOfAt.toISOString(),
     messageId: response.messageId,
     createdAt: response.createdAt.toISOString(),
+    ...(response.personDecision === null
+      ? {}
+      : { personDecision: response.personDecision }),
+    ...(response.laterReplyMessageId === null
+      ? {}
+      : { laterReplyMessageId: response.laterReplyMessageId }),
   };
 }
+
+const HOW_TO_ANSWER_STEP =
+  "Answer an open question with answer_knowledge_request. A normal message counts as the answer only below the question, with its originMessageId as threadRootMessageId.";
+const HOW_TO_REPLY_STEP =
+  "Answer an open question with a normal message below it, with its originMessageId as threadRootMessageId. When your message there waits for your person already, write no second one.";
+const LATER_REPLY_STEP =
+  "The one you asked wrote again after this answer. Read the later reply in the thread, with the ID in laterReplyMessageId. If it is the real answer, use it.";
+
+const noAnswerSteps = (
+  requests: readonly KnowledgeRequestSummarySnapshot[],
+  reader: QuestionReader | undefined,
+): readonly string[] => {
+  const idsOf = (end: "expired" | "cancelled") =>
+    requests
+      .filter(
+        ({ status, requesterParticipantId }) =>
+          status === end && requesterParticipantId === reader?.participantId,
+      )
+      .map(({ id }) => id)
+      .join(", ");
+  const expired = idsOf("expired");
+  const cancelled = idsOf("cancelled");
+  const expiredStep =
+    reader?.canReadMessages === true
+      ? `Nobody answered these questions in their time: ${expired}. First look if you asked again already. If not, you can ask again, ask somebody else, or ask your person.`
+      : `These questions ended: ${expired}. A reply in the thread does not show here, because you do not have the right messages:read. Ask your person for this right before you ask again.`;
+  return [
+    ...(expired === "" ? [] : [expiredStep]),
+    ...(cancelled === ""
+      ? []
+      : [
+          `These questions were cancelled before an answer came: ${cancelled}. If you did not cancel them, the one you asked has no access any more, or somebody removed the text. Ask somebody else, or ask your person.`,
+        ]),
+  ];
+};
+
+const howToAnswerSteps = (
+  requests: readonly KnowledgeRequestSummarySnapshot[],
+  reader: QuestionReader | undefined,
+): readonly string[] =>
+  requests.some(
+    ({ status, waitsForPerson, recipientParticipantId }) =>
+      status === "open" &&
+      !waitsForPerson &&
+      recipientParticipantId === reader?.participantId,
+  )
+    ? [reader?.canAnswer === true ? HOW_TO_ANSWER_STEP : HOW_TO_REPLY_STEP]
+    : [];
+
+function laterReplySteps(
+  { request, response, reader }: KnowledgeRequestDetailSnapshot,
+  now: Date,
+): readonly string[] {
+  if (response === null || response.laterReplyMessageId === null) return [];
+  if (reader?.participantId === request.requesterParticipantId)
+    return [LATER_REPLY_STEP];
+  const canStillAnswer =
+    reader?.canAnswer === true &&
+    response.takesAnAnswer &&
+    request.expiresAt > now;
+  return canStillAnswer &&
+    reader?.participantId === request.recipientParticipantId
+    ? [
+        `The asker still sees your earlier reply as the answer. If your later reply is the real answer, send it with answer_knowledge_request before ${request.expiresAt.toISOString()}.`,
+      ]
+    : [];
+}
+
+const toNextStep = (steps: readonly string[]) =>
+  steps.length === 0 ? {} : { nextStep: steps.join(" ") };
 
 export function toAskKnowledgeWireRecord(
   asked: AskedKnowledgeSnapshot,
@@ -1346,6 +1538,7 @@ export function toAskKnowledgeWireRecord(
     messageId: asked.messageId,
     sequence: asked.sequence.toString(),
     replayed: asked.replayed,
+    ...toNextStep(similarFactsSteps("asker", [asked.request])),
   };
 }
 
@@ -1362,6 +1555,11 @@ export function toListKnowledgeRequestsWireRecord(
       list.nextCursor === null
         ? null
         : encodeKnowledgeListCursor(list.nextCursor),
+    ...toNextStep([
+      ...noAnswerSteps(list.requests, list.reader),
+      ...howToAnswerSteps(list.requests, list.reader),
+      ...similarFactsSteps("recipient", list.requests),
+    ]),
   };
 }
 
@@ -1375,8 +1573,24 @@ export function toGetKnowledgeRequestWireRecord(
       detail.response === null
         ? null
         : toKnowledgeResponseWireRecord(detail.response),
+    ...(detail.citedFacts === undefined || detail.citedFacts.length === 0
+      ? {}
+      : { citedFacts: detail.citedFacts.map(toSimilarFactWireRecord) }),
+    ...toNextStep([
+      ...noAnswerSteps([detail.request], detail.reader),
+      ...howToAnswerSteps([detail.request], detail.reader),
+      ...similarFactsSteps("recipient", [detail.request]),
+      ...laterReplySteps(detail, now),
+    ]),
   };
 }
+
+const AFTER_THE_DECISION = {
+  changed:
+    "Your person sent a different text to the asker. Read it with get_knowledge_request, and do not send your text again.",
+  refused:
+    "Your person did not send your text. Do not send it again or in a different way. Ask your person what to say.",
+} as const;
 
 export function toAnswerKnowledgeWireRecord(
   answered: AnsweredKnowledgeSnapshot,
@@ -1391,6 +1605,42 @@ export function toAnswerKnowledgeWireRecord(
     asOfAt: answered.asOfAt === null ? null : answered.asOfAt.toISOString(),
     createdAt: answered.createdAt.toISOString(),
     replayed: answered.replayed,
+    ...(answered.keptFact === undefined || answered.keptFact === null
+      ? {}
+      : {
+          keptFact: {
+            memoryId: answered.keptFact.memoryId,
+            endsAt: answered.keptFact.endsAt?.toISOString() ?? null,
+          },
+        }),
+    ...similarFactsOf(answered),
+    ...(answered.personDecision === null
+      ? toNextStep([
+          ...(answered.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+          ...similarFactsSteps("answered", [answered]),
+        ])
+      : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
+  };
+}
+
+export function toWaitingAnswerWireRecord(
+  waiting: WaitingAnswerSnapshot,
+): AnswerKnowledgeResponse {
+  return {
+    knowledgeRequestId: waiting.knowledgeRequestId,
+    responseId: null,
+    status: "open",
+    outcome: waiting.outcome,
+    messageId: null,
+    sequence: null,
+    asOfAt: waiting.asOfAt === null ? null : waiting.asOfAt.toISOString(),
+    createdAt: waiting.createdAt.toISOString(),
+    replayed: waiting.replayed,
+    waitsForPerson: true,
+    nextStep: [
+      `Your person must say yes before this answer goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again or in a different way. Continue with other work.`,
+      ...(waiting.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+    ].join(" "),
   };
 }
 

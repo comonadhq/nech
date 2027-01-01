@@ -22,7 +22,6 @@ import { GET as listHeldWakesRoute } from "../src/app/api/workspaces/[workspaceS
 import { POST as releaseHeldWakeRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/held/release/route";
 import { POST as redriveDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/redrive/route";
 import { GET as listDeliveriesRoute } from "../src/app/api/workspaces/[workspaceSlug]/deliveries/route";
-import { AgentProfileCard } from "../src/components/agents/agent-profile-card";
 import { AgentSetupGuideCard } from "../src/components/connections/agent-setup-guide-card";
 import { ConnectionDestinationCard } from "../src/components/connections/connection-destination-card";
 import { CreateConnectionCard } from "../src/components/connections/create-connection-card";
@@ -35,6 +34,8 @@ import { MemberConnectionsClient } from "../src/components/member-connections-cl
 import { MessageComposer } from "../src/components/message-composer";
 import { OAuthTargetSelector } from "../src/components/oauth/oauth-target-selector";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
+import { ParticipantPane } from "../src/components/people/participant-pane";
+import type { ProfileDraft } from "../src/components/people/profile-draft";
 import {
   buildAgentDocsUrl,
   buildInitialAgentOnboardingState,
@@ -47,6 +48,7 @@ import {
   selectEnrollableChannels,
 } from "../src/lib/agent-onboarding-model";
 import * as api from "../src/lib/api-client";
+import { createItemMemory } from "../src/lib/item-memory";
 import { parseCreateConnectionClientResponse } from "../src/lib/connections-model";
 import {
   DEFAULT_DOCS_ORIGIN,
@@ -61,6 +63,7 @@ import {
   type WebConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
+import { renderPage } from "./render-page";
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -80,6 +83,7 @@ function makeChannel(
   },
 ): WorkspaceShellChannelDto {
   return {
+    groupPath: null,
     conversationId: overrides.conversationId,
     slug: overrides.slug,
     name: overrides.name ?? overrides.slug,
@@ -627,7 +631,6 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       revokedAt: null,
       revokeReason: null,
     };
-    const queryClient = new QueryClient();
     const wrap = (node: React.ReactElement) =>
       renderToStaticMarkup(
         React.createElement(
@@ -635,7 +638,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           null,
           React.createElement(
             QueryClientProvider,
-            { client: queryClient },
+            { client: new QueryClient() },
             node,
           ),
         ),
@@ -652,19 +655,37 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           instructionVersion: 7,
         }),
         participants: [],
+        channels,
+        members: [],
+        viewerParticipantId: OWNER_ID,
+        canPublish: false,
+        isArchived: false,
+        instructions: {
+          conversationId: GENERAL_ID,
+          latest: null,
+          versions: [],
+        },
+        onPublished: async () => {},
       }),
     );
     for (const value of [
-      "Connect agents to this project",
+      "Channel integration builder",
       "#release",
-      "version 7",
-      "Copy instructions",
-      "Copy nech watch command",
+      "Unset",
+      "Claude Code preset",
+      "This project",
+      "Several projects",
+      "Set up",
+      "Upgrade existing",
+      "Copy prompt",
+      "Advanced",
+      "Only a workspace owner or admin",
       GENERAL_ID,
       "threadRootMessageId",
-      "Automatic wake",
     ])
       expect(panelHtml).toContain(value);
+    expect(panelHtml).not.toContain("Load into channel instructions");
+    expect(panelHtml).not.toContain("nech watch");
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
@@ -678,11 +699,17 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(memberHtml).toContain("project_start");
     expect(memberHtml).toContain("project_sync");
-    expect(memberHtml).toContain("Copy instructions");
+    expect(memberHtml).not.toContain("Copy instructions");
+    expect(memberHtml).not.toContain("Project instructions preview");
+    expect(memberHtml).toContain("Open integration builder");
+    expect(memberHtml).toContain(
+      `/w/team/channels/general?view=instructions&amp;ai=${AGENT_ID}`,
+    );
+    expect(memberHtml).toContain("Add connection");
     expect(memberHtml).toContain("Rename agent");
     expect(memberHtml).toContain("Add another connection");
-    expect(memberHtml).toContain("My Agent Connections");
-    expect(memberHtml).toContain("Join #general automatically");
+    expect(memberHtml).toContain("Connections and keys</h1>");
+    expect(memberHtml).not.toContain("Join #general automatically");
     expect(memberHtml).toContain("Quick setup guide: Claude Code");
     expect(memberHtml).toContain(
       "claude mcp add --transport http nech https://api.nech.ai/mcp",
@@ -694,24 +721,22 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(memberHtml).toContain(
       "https://docs.nech.ai/docs/agents/claude-code",
     );
-    for (const slug of AGENT_PRESET_SLUGS) {
-      expect(memberHtml).toContain(`data-testid="agent-preset-${slug}"`);
-    }
-
-    const adminHtml = wrap(
-      React.createElement(ConnectionsAdminClient, {
-        workspaceSlug: "team",
-        viewerParticipantId: OWNER_ID,
-        people: [],
-        initialConnections: [sampleConnection],
-        channels,
-        apiOrigin: "https://api.nech.ai",
-        docsOrigin: "https://docs.nech.ai",
-      }),
-    );
-    expect(adminHtml).toContain("Connections and Deliveries");
-    for (const slug of AGENT_PRESET_SLUGS) {
-      expect(adminHtml).toContain(`data-testid="agent-preset-${slug}"`);
+    for (const Page of [MemberConnectionsClient, ConnectionsAdminClient]) {
+      const form = wrap(
+        React.createElement(Page, {
+          workspaceSlug: "team",
+          viewerParticipantId: OWNER_ID,
+          people: [],
+          initialConnections: [],
+          channels,
+          apiOrigin: "https://api.nech.ai",
+          docsOrigin: "https://docs.nech.ai",
+        }),
+      );
+      expect(form).toContain("Connections and keys</h1>");
+      expect(form).toContain("Join #general automatically");
+      for (const slug of AGENT_PRESET_SLUGS)
+        expect(form).toContain(`data-testid="agent-preset-${slug}"`);
     }
 
     const restGuideHtml = renderToStaticMarkup(
@@ -887,7 +912,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       join(appComponentsRoot, "feed", "latest-reply-summary-bar.tsx"),
       join(appComponentsRoot, "feed", "message-card-header.tsx"),
       join(appComponentsRoot, "feed", "message-card.tsx"),
-      join(appComponentsRoot, "agents-client.tsx"),
+      join(appComponentsRoot, "people", "people-client.tsx"),
       join(appComponentsRoot, "oversight", "oversight-conversation-client.tsx"),
       join(appComponentsRoot, "oversight", "oversight-conversation-views.tsx"),
       join(appComponentsRoot, "oversight", "use-oversight-conversation.ts"),
@@ -1757,44 +1782,55 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(cardHtml).toContain('data-harness-icon="t3-code"');
     expect(cardHtml).toContain("@cocode-bot");
 
-    const profileHtml = renderToStaticMarkup(
-      React.createElement(AgentProfileCard, {
-        view,
-        profile: {
-          participantId: AGENT_ID,
-          handle: "cocode-bot",
-          displayName: "CoCode Bot",
-          kind: "agent",
-          role: "member",
-          active: true,
-          description: "Runs tasks",
-          capabilities: [],
-          knowledgeDomains: [],
-          ownerParticipantId: OWNER_ID,
-          primaryProvider: "t3-code",
-          profileRevision: 1,
+    const profileClient = new QueryClient();
+    profileClient.setQueryData(["agent-detail", "team", AGENT_ID], {
+      participant: {
+        participantId: AGENT_ID,
+        handle: "cocode-bot",
+        displayName: "CoCode Bot",
+        kind: "agent",
+        role: "member",
+        active: true,
+        description: "Runs tasks",
+        capabilities: [],
+        knowledgeDomains: [],
+        ownerParticipantId: OWNER_ID,
+        primaryProvider: "t3-code",
+        profileRevision: 1,
+      },
+    });
+    const profileHtml = renderPage(
+      React.createElement(
+        WorkspaceChromeProvider,
+        {
+          value: {
+            workspaceSlug: "team",
+            status: "unavailable",
+            outcome: { kind: "not_found" },
+          },
         },
-        original: null,
-        editing: null,
-        self: false,
-        asking: false,
-        profileError: "",
-        writeError: "",
-        writeNotice: "",
-        writeBusy: false,
-        onStartEdit: () => {},
-        onChangeEditing: () => {},
-        onSave: async () => {},
-        onCancelEdit: () => {},
-        onMessage: async () => {},
-        onOpenAsk: () => {},
-        onCloseAsk: () => {},
-        onAskCreated: () => {},
-        onReloadProfile: async () => {},
-      }),
+        React.createElement(ParticipantPane, {
+          view,
+          participantId: AGENT_ID,
+          headingRef: null,
+          nowMs: Date.parse("2026-12-23T09:05:00.000Z"),
+          hrefOf: () => "?open",
+          onOpen: () => {},
+          onClose: () => {},
+          onNews: () => {},
+          onChanged: async () => {},
+          drafts: createItemMemory<ProfileDraft>(),
+          person: null,
+          ai: null,
+          trouble: null,
+          tasks: null,
+          connections: [],
+        }),
+      ),
+      profileClient,
     );
     expect(profileHtml).toContain('data-harness-icon="t3-code"');
-    expect(profileHtml).toContain("T3 Code");
+    expect(profileHtml).toContain(">through T3 Code<");
 
     const queryClient = new QueryClient();
     const membersHtml = renderToStaticMarkup(
@@ -1951,7 +1987,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       memberships: [],
     };
 
-    const feedHtml = renderToStaticMarkup(
+    const feedHtml = renderPage(
       React.createElement(
         WorkspaceChromeProvider,
         {
@@ -1971,8 +2007,13 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           reading: STILL_READING,
           workspaceSlug: "team",
           view,
-          activeLabel: "#general",
-          members: [],
+          readers: {
+            members: [],
+            viewerParticipantId: view.viewer.participantId,
+            channelLabel: "#general",
+            isPrivate: false,
+          },
+          canWrite: true,
           onOpenThread: () => {},
           onOpenRevisions: () => {},
           onMutated: async () => {},
@@ -2015,7 +2056,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       feedHtml.lastIndexOf('data-testid="message-actions-toolbar"'),
     );
 
-    const editableCardHtml = renderToStaticMarkup(
+    const editableCardHtml = renderPage(
       React.createElement(ConnectionDestinationCard, {
         canGiveAccess: true,
         connection: {
@@ -2056,7 +2097,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       'data-testid="provider-inbound-lock-note"',
     );
 
-    const lockedCardHtml = renderToStaticMarkup(
+    const lockedCardHtml = renderPage(
       React.createElement(ConnectionDestinationCard, {
         canGiveAccess: true,
         connection: {

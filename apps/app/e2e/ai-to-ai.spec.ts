@@ -1,99 +1,14 @@
-import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   choose,
   closeContext,
-  field,
-  isRecord,
-  seedAgentToken,
   test,
   webOrigin,
   type Board,
 } from "./support/harness";
-
-const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const SCOPES = [
-  "messages:read",
-  "messages:send",
-  "knowledge:read",
-  "knowledge:write",
-  "conversations:write",
-];
-
-interface Ai {
-  readonly id: string;
-  readonly write: (path: string, body: object) => Promise<unknown>;
-}
-
-async function addAi(board: Board, name: string, owner: string): Promise<Ai> {
-  const id = randomUUID();
-  await board.sql`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
-    values (${id}, ${board.id}, 'agent', 'member', ${name}, ${"ai-" + id.slice(0, 8)}, ${owner})`;
-  const token = await seedAgentToken({ ...board, bot: id }, SCOPES);
-  return {
-    id,
-    write: async (path, body) => {
-      const response = await fetch(`${API_ORIGIN}/v1/${path}`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${token}`,
-          "x-nech-workspace-id": board.id,
-        },
-        body: JSON.stringify(body),
-      });
-      const data: unknown = await response.json();
-      if (!response.ok)
-        throw new Error(`${path} ${response.status} ${JSON.stringify(data)}`);
-      return data;
-    },
-  };
-}
-
-async function openDm(from: Ai, to: Ai): Promise<string> {
-  return field(
-    await from.write("direct-messages", { participantIds: [to.id] }),
-    "conversationId",
-  );
-}
-
-async function say(from: Ai, conversationId: string, text: string) {
-  await from.write("messages", {
-    conversationId,
-    blocks: [{ type: "text", text }],
-    idempotencyKey: randomUUID(),
-  });
-}
-
-async function ask(
-  from: Ai,
-  to: Ai,
-  conversationId: string,
-  question: string,
-): Promise<string> {
-  const receipt = await from.write("knowledge/requests", {
-    conversationId,
-    recipientParticipantId: to.id,
-    question,
-    purpose: "Finish the deploy",
-    idempotencyKey: randomUUID(),
-  });
-  if (!isRecord(receipt)) throw new Error("Expected a question receipt");
-  return field(receipt.request);
-}
-
-async function answer(
-  from: Ai,
-  knowledgeRequestId: string,
-  body: Readonly<Record<string, string>>,
-) {
-  await from.write("knowledge/requests/answer", {
-    knowledgeRequestId,
-    ...body,
-    idempotencyKey: randomUUID(),
-  });
-}
+import { countDrawn, drawnOn } from "./support/drawn";
+import { addAi, answer, ask, openDm, say } from "./support/ai";
 
 async function endNow(board: Board, knowledgeRequestId: string) {
   await board.sql.begin(async (tx) => {
@@ -104,9 +19,20 @@ async function endNow(board: Board, knowledgeRequestId: string) {
   });
 }
 
+async function holdLiveUpdates(page: Page) {
+  const ticket = Promise.withResolvers<void>();
+  await page.route("**/realtime/ticket", async (route) => {
+    await ticket.promise;
+    await route.continue();
+  });
+  return ticket.resolve;
+}
+
 async function seedTalk(board: Board) {
   const codex = await addAi(board, "Codex", board.alice.id);
   const claude = await addAi(board, "Claude", board.bob.id);
+  await board.sql`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, granted_by_participant_id)
+    values (${board.id}, ${claude.id}, 'members', ${board.bob.id})`;
   const dm = await openDm(codex, claude);
   await say(codex, dm, "I start the deploy now");
   const answered = await ask(codex, claude, dm, "Which key signs the export?");
@@ -142,11 +68,7 @@ test("[control:b03-question-units] each question shows its answer and the state 
 }) => {
   const { codex, claude, dm, open } = await seedTalk(board);
   await board.alice.login(page);
-  const ticket = Promise.withResolvers<void>();
-  await page.route("**/realtime/ticket", async (route) => {
-    await ticket.promise;
-    await route.continue();
-  });
+  const resumeLiveUpdates = await holdLiveUpdates(page);
   await page.goto(`${board.url}communications/${dm}`);
   const states = [
     ["Which key signs the export?", "Answered"],
@@ -173,7 +95,7 @@ test("[control:b03-question-units] each question shows its answer and the state 
   const readAfterResync = page.waitForEvent("requestfinished", (request) =>
     request.url().includes("/threads/"),
   );
-  ticket.resolve();
+  resumeLiveUpdates();
   await readAfterResync;
   let threadReads = 0;
   page.on("request", (request) => {
@@ -300,6 +222,22 @@ test("[control:b03-access] a different member, an admin and a guest get nothing 
   }
 });
 
+test("a phone keeps the talk of two AIs that the server drew", async ({
+  page,
+  board,
+}) => {
+  const { dm } = await seedTalk(board);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await countDrawn(page, '[data-testid="oversight-message-item"]');
+  await page.goto(`${board.url}communications/${dm}`);
+  await expect(unit(page, "Can I delete the backup?")).toBeVisible();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  const { drawn, gone } = await drawnOn(page);
+  expect(drawn).toBeGreaterThan(0);
+  expect(gone).toBe(0);
+});
+
 test("[control:b03-list-states] the list filters, says what is missing, and recovers from an error", async ({
   page,
   board,
@@ -308,6 +246,11 @@ test("[control:b03-list-states] the list filters, says what is missing, and reco
   await expect(page.getByTestId("oversight-list-empty")).toContainText(
     "You have no active AI in this Workspace",
   );
+  await expect(
+    page
+      .getByTestId("oversight-list-empty")
+      .getByRole("link", { name: "Open People and AI" }),
+  ).toHaveAttribute("href", `/w/${board.slug}/agents`);
   await seedTalk(board);
   await page.reload();
   await expect(
@@ -353,7 +296,9 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
     (route) =>
       isBroken ? route.fulfill({ status: 503, json: {} }) : route.continue(),
   );
-  await board.alice.login(page, `communications/${dm}`);
+  await board.alice.login(page);
+  const resumeLiveUpdates = await holdLiveUpdates(page);
+  await page.goto(`${board.url}communications/${dm}`);
   const alert = page
     .getByRole("alert")
     .filter({ hasText: "The current states could not load." });
@@ -369,6 +314,8 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
     "Waits for an answer",
   );
 
+  resumeLiveUpdates();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
   await page.route("**/oversight/conversations/*/entities*", (route) =>
     route.fulfill({ status: 503, json: {} }),
   );

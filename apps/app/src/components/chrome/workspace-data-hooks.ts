@@ -20,12 +20,10 @@ import {
   resolveSubmissionKey,
   type PendingSubmissionKey,
 } from "../../lib/m4-client-model";
+import { formatDirectMessageLabel } from "../../lib/chats-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useOptionalWorkspaceId } from "../providers";
-import { formatDirectMessageLabel } from "./mobile-shell-model";
-
-export { formatDirectMessageLabel };
 
 export async function workspaceRead<T>(
   path: string,

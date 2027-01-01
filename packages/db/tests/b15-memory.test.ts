@@ -76,13 +76,10 @@ import {
   signHumanTestJwt,
   WORKER_RUNTIME_URL,
 } from "./test-env";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 function must<T>(
   result:

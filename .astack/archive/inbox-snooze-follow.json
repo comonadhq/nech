@@ -1,0 +1,457 @@
+{
+  "version": 1,
+  "change": "inbox-snooze-follow",
+  "base": "6bee507ee8567179c93eb37c93f167284334f866",
+  "scope": [
+    {
+      "path": ".astack/archive/requests-run.json",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": ".astack/inbox-snooze-follow-links.json",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": ".astack/proof/inbox-snooze-follow.json",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": ".astack/proof/requests-run.json",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "apps/api/src/inbox-wait.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/app/e2e/inbox-snooze-follow.spec.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/inbox/preferences/route.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/app/src/components/thread-inbox-controls.tsx",
+      "obligation": "INBOX-03"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "docs/adr/0083-inbox-snooze-and-thread-follow.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "docs/plans/inbox-snooze-follow.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "formal/InboxSnoozeFollow.cfg",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "formal/InboxSnoozeFollow.tla",
+      "obligation": "INBOX-03"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/db/tests/inbox-preference.test.ts",
+      "obligation": "INBOX-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/domain/src/delivery.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/domain/src/inbox-wait.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/domain/tests/inbox-preference.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270205000100_thread_inbox_preferences.sql",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zze_thread_inbox_preferences.sql",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "INBOX-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "skills/nech/references/read-and-write.md",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "INBOX-02"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "INBOX-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/inbox-snooze-follow.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "ChangeThreadPreference"
+    },
+    "terms": ["Thread", "Participant", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "A Participant reads and changes only their own settings.",
+        "modelRef": "Privacy"
+      },
+      {
+        "name": "A later visible reply from someone else wakes the Thread.",
+        "modelRef": "EarlyWake"
+      },
+      {
+        "name": "At the deadline the Thread is awake.",
+        "modelRef": "Expiry"
+      },
+      {
+        "name": "Mute never hides a new direct mention.",
+        "modelRef": "MentionBreakthrough"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0083-inbox-snooze-and-thread-follow.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0083-inbox-snooze-and-thread-follow.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0083-inbox-snooze-and-thread-follow.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/inbox-snooze-follow-links.json",
+      "criteria": ["INBOX-01", "INBOX-02", "INBOX-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The root lock protects the sequence recorded at snooze time. Each read checks the latest visible reply from another Participant.",
+    "callersKnow": [
+      "Supply the first Message ID. Keep a separate cursor for snoozed items. Replying restores following."
+    ],
+    "deletionTest": "Without the recipient filter a muted reply could reach the wrong inbox or hide a direct mention.",
+    "alternatives": [
+      {
+        "name": "Change read times",
+        "rejectedBecause": "A read time can only be written once. A snooze can expire or end early."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "changeThreadPreferenceInTx"
+        },
+        "modelAction": "Change"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listThreadMessagesInTx"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "pollInboxInTx"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "Reply"
+      }
+    ],
+    "omitted": [
+      "Tests cover pagination, guest history, expiry during a blocking wait and browser interaction."
+    ]
+  },
+  "model": {
+    "module": "formal/InboxSnoozeFollow.tla",
+    "config": "formal/InboxSnoozeFollow.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two Participants, one root, up to two replies and two clock ticks."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "Privacy",
+      "EarlyWake",
+      "Expiry",
+      "MentionBreakthrough"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/InboxSnoozeFollow.tla",
+      "action": "Read",
+      "original": "/\\ viewer = owner",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: Let a reader inspect another person's row.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Privacy"
+      }
+    },
+    {
+      "file": "formal/InboxSnoozeFollow.tla",
+      "action": "Reply",
+      "original": "IF author # p THEN seq' ELSE lastOther[p]",
+      "replacement": "IF p \\in recipients THEN seq' ELSE lastOther[p]",
+      "defect": "N02: Wake a thread only when the reply mentions the reader.",
+      "expect": {
+        "kind": "invariant",
+        "name": "EarlyWake"
+      }
+    },
+    {
+      "file": "formal/InboxSnoozeFollow.tla",
+      "action": "Change",
+      "original": "/\\ viewer = owner",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: Let one person change another person's settings.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Privacy"
+      }
+    },
+    {
+      "file": "formal/InboxSnoozeFollow.tla",
+      "action": "Reply",
+      "original": "IF author # p THEN seq' ELSE lastOther[p]",
+      "replacement": "IF author # p /\\ (following[p] \\/ p \\notin recipients) THEN seq' ELSE lastOther[p]",
+      "defect": "N04: Ignore a direct mention on a muted thread.",
+      "expect": {
+        "kind": "invariant",
+        "name": "MentionBreakthrough"
+      }
+    }
+  ],
+  "limits": [
+    "The model covers visible live replies and immediate reads of one Thread. It omits deletion, network failures and the order of unrelated inbox items."
+  ]
+}

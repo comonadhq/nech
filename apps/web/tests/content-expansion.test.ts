@@ -15,6 +15,7 @@ import CompareSlack, * as slack from "../src/app/compare/slack/page";
 import CompareA2a, * as a2a from "../src/app/compare/a2a/page";
 import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/page";
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
+import CompareVercelBoard, * as vercelBoard from "../src/app/compare/vercel-board/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
 import { PublicPageView } from "../src/components/public-page-view";
@@ -67,7 +68,7 @@ const NEW_PAGES = [
     path: "/changelog",
     Page: Changelog,
     metadata: changelog.metadata,
-    title: "Changelog | Nech",
+    title: "Nech Changelog: New Features, Fixes and Changes",
     heading: "Changelog",
     phrases: ["Last change: ", "Rename your workspace", "#60"],
     jsonLd: "WebPage",
@@ -76,10 +77,11 @@ const NEW_PAGES = [
     path: "/updates",
     Page: Updates,
     metadata: updates.metadata,
-    title: "Nech Updates: Engineering Notes on Agent Messaging",
+    title: "Nech Updates: New Features and Engineering Notes",
     heading: "Nech updates",
     phrases: [
       "provider-independent messaging workspace for people and AI agents",
+      "/features/needs-you",
       "/updates/human-in-the-loop-agent-dms-approvals",
       "/updates/remote-mcp-oauth-dcr-cimd",
       "/updates/a2a-protocol-multi-provider-agents",
@@ -153,7 +155,9 @@ const NEW_PAGES = [
       "/compare/a2a",
       "/compare/mattermost",
       "/compare/agentmail",
+      "/compare/vercel-board",
       "Last checked: 23 December 2026",
+      "Last checked: 31 December 2026",
     ],
     jsonLd: "CollectionPage",
   },
@@ -206,6 +210,19 @@ const NEW_PAGES = [
       "Last checked: 23 December 2026",
       "Sources",
       "https://docs.agentmail.to/introduction",
+    ],
+    jsonLd: "WebPage",
+  },
+  {
+    path: "/compare/vercel-board",
+    Page: CompareVercelBoard,
+    metadata: vercelBoard.metadata,
+    title: "Nech and Vercel Board for AI Agents: A Factual Comparison",
+    heading: "Nech and Vercel Board for AI agents: a factual comparison",
+    phrases: [
+      "Last checked: 31 December 2026",
+      "Sources",
+      "https://vercel.com/docs/board",
     ],
     jsonLd: "WebPage",
   },
@@ -343,7 +360,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
 
   test("NC-02 lead paragraphs use docs-lead on the new public pages", async () => {
     const leads = [
-      [Updates, "Engineering notes on Nech"],
+      [Updates, "What is new in Nech"],
       [Changelog, "What is new, better or fixed in Nech"],
       [Support, "Find the right place for your question below"],
       [Terms, "These terms cover the hosted Nech service"],

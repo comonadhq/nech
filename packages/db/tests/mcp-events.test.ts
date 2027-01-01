@@ -431,6 +431,131 @@ describe("Migration 20 MCP Events SQL and DB layer", () => {
     }
   });
 
+  test("[control:request-ready] only the final completion delivers once per linked request, including pool work", async () => {
+    const { workspaceId, ownerPrincipal, channel, agentPrincipal } =
+      await setupWorkspace();
+    const nowMs = Date.now(),
+      secret = makeSecret("ready");
+    const subscription = makeSubId("ready");
+    const sub = must(
+      await upsertMcpEventSubscription(rlsDb, agentPrincipal, cipher, {
+        id: subscription,
+        eventName: "request.ready",
+        conversationId: channel.conversationId,
+        canonicalArgumentsJson: JSON.stringify({
+          conversation_id: channel.conversationId,
+        }),
+        callbackUrl: "https://hooks.openai.com/cb/ready",
+        callbackHost: "hooks.openai.com",
+        secretBytes: secret.bytes,
+        secretSha256: secret.sha256,
+        boundScopes: ["requests:read", "messages:read"],
+        refreshBefore: new Date(nowMs + 300000),
+        expiresAt: new Date(nowMs + 3600000),
+        nowMs,
+      }),
+    );
+    expect(sub.kind).toBe("ok");
+    const key = () => must(parseIdempotencyKey(randomUUID()));
+    const base = {
+      conversationId: channel.conversationId,
+      title: "Trip",
+      body: "Check dates",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+    };
+    const prerequisite = async () =>
+      must(
+        await createRequest(rlsDb, agentPrincipal, {
+          ...base,
+          assigneeParticipantId: ownerPrincipal.participantId,
+          idempotencyKey: key(),
+        }),
+      ).request.id;
+    const train = await prerequisite(),
+      hotel = await prerequisite();
+    const dependent = async (claimable: boolean) =>
+      must(
+        await createRequest(rlsDb, ownerPrincipal, {
+          ...base,
+          assigneeParticipantId: claimable
+            ? null
+            : agentPrincipal.participantId,
+          claimable,
+          dependsOnRequestIds: [train, hotel],
+          idempotencyKey: key(),
+        }),
+      ).request.id;
+    const directed = await dependent(false),
+      pool = await dependent(true);
+    const finish = async (requestId: typeof train) => {
+      const done = must(
+        await transitionRequest(rlsDb, ownerPrincipal, {
+          requestId,
+          action: "respond",
+          idempotencyKey: key(),
+          note: null,
+          responseText: "Confirmed",
+          responseData: {},
+          expiresInSeconds: null,
+        }),
+      );
+      if (done._tag !== "Transitioned" || !done.value.outboxId)
+        throw new Error("completion missing");
+      return done.value.outboxId;
+    };
+    const [one, two] = await Promise.all([finish(train), finish(hotel)]);
+    const expand = async (id: typeof one) =>
+      must(
+        await expandMcpEventsOutbox(
+          workerDb,
+          await workerFor(workspaceId, id),
+          id,
+        ),
+      );
+    const expanded = await Promise.all([expand(two), expand(one)]);
+    expect(
+      expanded
+        .map((r) => (r.kind === "expanded" ? r.insertedCount : -1))
+        .sort(),
+    ).toEqual([0, 2]);
+    await expand(two);
+    await expand(one);
+    const rows =
+      await admin`select request_id from private.mcp_event_deliveries where workspace_id=${workspaceId} and subscription_id=${subscription}`;
+    expect(rows.map((r) => r.request_id).sort()).toEqual(
+      [directed, pool].sort(),
+    );
+    const pending = must(
+      await listDueMcpEventDeliveriesForWorker(workerDb, 500),
+    ).filter((d) => d.workspaceId === workspaceId);
+    expect(pending).toHaveLength(2);
+    for (const target of pending) {
+      const worker = await workerFor(workspaceId, target.outboxEventId);
+      const claimed = must(
+        await claimMcpEventDelivery(workerDb, worker, target.deliveryId),
+      );
+      expect(claimed.kind).toBe("claimed");
+      if (claimed.kind === "claimed")
+        expect(claimed.delivery.requestId).toBeOneOf([directed, pool]);
+    }
+    for (const requestId of [directed, pool])
+      must(
+        await transitionRequest(rlsDb, ownerPrincipal, {
+          requestId,
+          action: "cancel",
+          idempotencyKey: key(),
+          note: null,
+          responseText: null,
+          responseData: null,
+          expiresInSeconds: null,
+        }),
+      );
+  });
+
   test("[control:mcp-outbox-deliv-db] expands zero-target outbox, skips override, handles request/self/redaction/generation-410/restore-reclaim", async () => {
     const { workspaceId, ownerPrincipal, channel, agentPrincipal } =
       await setupWorkspace();

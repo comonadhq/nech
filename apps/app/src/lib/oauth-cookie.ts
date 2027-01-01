@@ -22,7 +22,7 @@ export function getPendingOAuthCookieName(
     : PENDING_OAUTH_COOKIE_NAME;
 }
 
-function resolvePendingOAuthSigningSecret(
+export function resolvePendingOAuthSigningSecret(
   explicitSecret?: string,
   canonicalOrigin: string = getCanonicalWebOrigin(),
 ): Buffer | undefined {

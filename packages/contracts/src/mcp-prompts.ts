@@ -99,7 +99,7 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
     name: "project_start",
     title: "Start a project task",
     description:
-      "Read the channel, then continue the thread of the task or open one.",
+      "Check thread ownership before starting a task or planning linked steps.",
     arguments: [
       {
         name: "channel",
@@ -117,8 +117,7 @@ export const NECH_MCP_PROMPTS_BY_NAME: Readonly<
   project_sync: {
     name: "project_sync",
     title: "Read project steering",
-    description:
-      "Read what changed for a task, and pause when directions conflict.",
+    description: "Check replies, labels and edits before resuming a task.",
     arguments: [
       {
         name: "channel",

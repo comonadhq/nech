@@ -596,6 +596,7 @@ export const OversightConversationSummarySchema = Schema.Struct({
   slug: Schema.NullOr(ChannelSlugSchema),
   name: Schema.NullOr(NonBlankNameSchema),
   purpose: Schema.NullOr(ChannelPurposeSchema),
+  groupPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   archivedAt: Schema.NullOr(IsoUtcTimestampSchema),
   lastSequence: NonNegativeSequenceStringSchema,
   lastMessageAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -883,6 +884,7 @@ export interface OversightConversationSummarySnapshot {
   readonly slug: string | null;
   readonly name: string | null;
   readonly purpose: string | null;
+  readonly groupPath: string | null;
   readonly archivedAt: Date | null;
   readonly lastSequence: bigint;
   readonly lastMessageAt: Date | null;
@@ -1138,6 +1140,7 @@ export function toOversightConversationSummaryWireRecord(
     slug: snapshot.slug,
     name: snapshot.name,
     purpose: snapshot.purpose,
+    groupPath: snapshot.groupPath,
     archivedAt:
       snapshot.archivedAt === null ? null : snapshot.archivedAt.toISOString(),
     lastSequence: snapshot.lastSequence.toString(),

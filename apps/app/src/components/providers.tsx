@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cn,
   ColorSchemeProvider,
   OverlayHost,
   TOAST_REGION_CLASS,
@@ -19,8 +20,25 @@ import {
 } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
+import { createItemMemory } from "../lib/item-memory";
+import { tellPageIsLive } from "../lib/lost-page";
 import type { PendingSubmission } from "../lib/pending-send";
-import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
+import {
+  AiTopicsDraftsProvider,
+  hasTypedAiTopics,
+  useForgetAiTopicsDrafts,
+  type AiTopicsDraft,
+} from "./ai-topics/ai-topics-draft";
+import {
+  ChatMemoryProvider,
+  UNSENT_MESSAGE_NOTE,
+  useChatMemory,
+} from "./chat-memory-provider";
+import {
+  DecisionStoresProvider,
+  useDecisionStores,
+} from "./home/decision-store";
+import { useAskBeforeLoss } from "./use-ask-before-loss";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -50,10 +68,14 @@ export function useOptionalWorkspaceId(): string | undefined {
 export function useClearUnsent(): () => void {
   const { clearAll } = React.useContext(PendingSendContext);
   const memory = useChatMemory();
+  const decisions = useDecisionStores();
+  const forgetAiTopics = useForgetAiTopicsDrafts();
   return React.useCallback(() => {
     clearAll();
     memory.clear();
-  }, [clearAll, memory]);
+    decisions.clear();
+    forgetAiTopics();
+  }, [clearAll, memory, decisions, forgetAiTopics]);
 }
 
 export function usePendingThreadReply(
@@ -107,12 +129,19 @@ export function useServerSeededQuery<TData>(options: {
   readonly queryKeyPrefix: readonly [string, string];
   readonly initialData: TData | undefined;
   readonly enabled?: boolean;
+  readonly networkMode?: "online" | "always";
   readonly queryFn: (context: {
     readonly signal: AbortSignal;
   }) => Promise<TData>;
 }): UseQueryResult<TData, Error> {
-  const { queryClient, queryKeyPrefix, initialData, enabled, queryFn } =
-    options;
+  const {
+    queryClient,
+    queryKeyPrefix,
+    initialData,
+    enabled,
+    networkMode = "online",
+    queryFn,
+  } = options;
   const activeWorkspaceId = useOptionalWorkspaceId();
   const [prefixKind, prefixScope] = queryKeyPrefix;
   const effectiveScope = activeWorkspaceId ?? prefixScope;
@@ -131,6 +160,7 @@ export function useServerSeededQuery<TData>(options: {
       ...(initialData !== undefined ? { initialData } : {}),
       staleTime: Infinity,
       gcTime: 0,
+      networkMode,
       queryFn: async ({ signal }) => {
         const result = await queryFn({ signal });
         clientFetchedRef.current = true;
@@ -159,6 +189,11 @@ export function Providers({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [queryClient] = React.useState(createAppQueryClient);
+  const [aiTopicsDrafts] = React.useState(
+    createItemMemory<AiTopicsDraft | null>,
+  );
+  useAskBeforeLoss(() => hasTypedAiTopics(aiTopicsDrafts));
+  React.useEffect(tellPageIsLive, []);
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>
@@ -191,17 +226,38 @@ export function Providers({
       <NuqsAdapter>
         <QueryClientProvider client={queryClient}>
           <PendingSendContext.Provider value={pendingContextValue}>
-            <ChatMemoryProvider>{children}</ChatMemoryProvider>
+            <ChatMemoryProvider>
+              <DecisionStoresProvider>
+                <AiTopicsDraftsProvider value={aiTopicsDrafts}>
+                  {children}
+                </AiTopicsDraftsProvider>
+              </DecisionStoresProvider>
+            </ChatMemoryProvider>
             <OverlayHost
               toast={{
-                className: TOAST_REGION_CLASS,
+                className: cn(
+                  TOAST_REGION_CLASS,
+                  "bottom-[calc(1rem+max(var(--shell-bottom),var(--nech-safe-bottom)))] right-[calc(1rem+var(--nech-safe-right))] w-[calc(var(--nech-safe-width)-2rem)] [&>ol]:space-y-2",
+                ),
                 children: (toast) => (
-                  <Toast>
-                    <div className="min-w-0 flex-1">
+                  <Toast
+                    className={
+                      toast.data === UNSENT_MESSAGE_NOTE
+                        ? "max-h-[38dvh] touch-pan-y! flex-col overflow-y-auto"
+                        : undefined
+                    }
+                  >
+                    <div className="min-w-0 max-w-full flex-1 [overflow-wrap:anywhere]">
                       <ToastTitle />
                       <ToastDescription />
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div
+                      className={cn(
+                        "flex shrink-0 items-center gap-1",
+                        toast.data === UNSENT_MESSAGE_NOTE &&
+                          "sticky bottom-0 w-full justify-end bg-surface",
+                      )}
+                    >
                       <ToastAction />
                       {toast.cancel ? (
                         <ToastClose

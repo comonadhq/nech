@@ -64,7 +64,40 @@ const MIGRATION_VERSIONS = [
   "20270101000100",
   "20270102000100",
   "20270103000100",
+  "20270104000100",
+  "20270105000100",
+  "20270106000100",
+  "20270107000100",
+  "20270108000100",
+  "20270109000100",
+  "20270110000100",
+  "20270111000100",
+  "20270112000100",
+  "20270112000200",
+  "20270112000300",
+  "20270115000100",
+  "20270115000200",
+  "20270115000300",
+  "20270115000400",
+  "20270115000500",
+  "20270116000100",
+  "20270117000100",
+  "20270117000200",
+  "20270117000300",
+  "20270118000100",
+  "20270118000200",
+  "20270118000300",
+  "20270118000350",
+  "20270118000400",
+  ...versionsAfter("20270118000400"),
 ];
+
+function versionsAfter(version: string) {
+  return readdirSync(MIGRATIONS_SOURCE)
+    .map((file) => file.slice(0, file.indexOf("_")))
+    .filter((candidate) => candidate > version)
+    .sort();
+}
 
 function copyMigrations(includes: (version: string) => boolean): void {
   const target = join(tempWorkdir, "supabase", "migrations");

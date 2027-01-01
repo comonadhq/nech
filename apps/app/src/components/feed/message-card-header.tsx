@@ -1,11 +1,38 @@
 "use client";
 
-import { Badge, ParticipantAvatar } from "@nech/ui";
+import { Badge, cn, ParticipantAvatar } from "@nech/ui";
 import type * as React from "react";
 import type { FormattedMessageTimestamp } from "../../lib/message-feed-model";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { SenderBadge } from "./sender-badge";
 import { SenderName } from "./sender-name";
+
+function MessageTime({
+  message,
+  timestamp,
+  testId,
+  className,
+}: {
+  readonly message: WebConversationMessage;
+  readonly timestamp: FormattedMessageTimestamp;
+  readonly testId?: string;
+  readonly className: string;
+}): React.JSX.Element {
+  const zone = / UTC$/.exec(timestamp.label)?.[0] ?? "";
+  return (
+    <time
+      dateTime={message.postedAt}
+      title={timestamp.tooltip}
+      data-testid={testId}
+      className={cn("relative whitespace-nowrap", className)}
+    >
+      {timestamp.label.slice(0, timestamp.label.length - zone.length)}
+      {zone === "" ? null : (
+        <span className="absolute left-full whitespace-pre">{zone}</span>
+      )}
+    </time>
+  );
+}
 
 export function MessageCardGutter({
   message,
@@ -19,14 +46,12 @@ export function MessageCardGutter({
   if (grouped) {
     return (
       <div className="w-8 shrink-0 pt-1 text-right">
-        <time
-          dateTime={message.postedAt}
-          title={timestamp.tooltip}
-          data-testid="grouped-timestamp"
+        <MessageTime
+          message={message}
+          timestamp={timestamp}
+          testId="grouped-timestamp"
           className="text-[11px] tabular-nums text-ink-muted opacity-0 group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"
-        >
-          {timestamp.label}
-        </time>
+        />
       </div>
     );
   }
@@ -77,13 +102,11 @@ export function MessageCardHeader({
       <span className="font-mono text-xs text-ink-muted">
         {message.senderHandle ? "@" + message.senderHandle : "@Former Member"}
       </span>
-      <time
-        dateTime={message.postedAt}
-        title={timestamp.tooltip}
+      <MessageTime
+        message={message}
+        timestamp={timestamp}
         className="text-xs text-ink-muted"
-      >
-        {timestamp.label}
-      </time>
+      />
       {message.broadcastToChannel ? (
         <Badge tone="neutral">Also sent to channel</Badge>
       ) : null}

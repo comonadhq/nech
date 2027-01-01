@@ -22,13 +22,14 @@ export function useDeliveriesAdmin(
   activeTab: AdminConnectionsTab,
   activeTabRef: React.RefObject<"connections" | "deliveries">,
   connections: readonly ConnectionSummaryDto[],
+  initialConnectionFilter = "all",
 ) {
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [deliveryStatusFilter, setDeliveryStatusFilter] =
     React.useState<DeliveryStatusFilter>("dead_letter");
   const [deliveryConnectionFilter, setDeliveryConnectionFilter] =
-    React.useState<string>("all");
+    React.useState(initialConnectionFilter);
   const [deliveriesActionError, setDeliveriesActionError] = React.useState<
     string | null
   >(null);

@@ -119,6 +119,13 @@ function planListRefresh(
     case "message.updated":
     case "message.deleted": {
       const intents: RefreshIntent[] = ["shell"];
+      if (
+        event.type !== "message.created" ||
+        event.threadRootMessageId !== undefined
+      ) {
+        intents.push("knowledge");
+        if (ctx.knowledgeRequestId) intents.push("knowledge-detail");
+      }
       if (ctx.oversight) intents.push("oversight");
       if (ctx.conversationId === event.conversationId) {
         if (ctx.oversight) intents.push("oversight-detail");
@@ -155,8 +162,9 @@ function planListRefresh(
     }
     case "artefact.updated": {
       const intents: RefreshIntent[] = ["shell", "artefacts", "handoffs"];
-      if (ctx.oversight && ctx.conversationId === event.conversationId) {
-        intents.push("oversight-detail");
+      if (ctx.conversationId === event.conversationId) {
+        if (ctx.oversight) intents.push("oversight-detail");
+        if (ctx.threadRootMessageId) intents.push("thread");
       }
       return intents;
     }
@@ -167,6 +175,8 @@ function planListRefresh(
       }
       return intents;
     }
+    case "pending_message.updated":
+      return ["knowledge"];
     case "knowledge_request.updated": {
       const intents: RefreshIntent[] =
         event.knowledgeRequestId === ctx.knowledgeRequestId
@@ -199,13 +209,13 @@ function planListRefresh(
 
 export interface RefreshConsumerTarget {
   readonly intents: readonly RefreshIntent[];
-  readonly handler: (matched: ReadonlySet<RefreshIntent>) => void;
+  readonly handler: "router" | ((matched: ReadonlySet<RefreshIntent>) => void);
   readonly context: RefreshContext;
 }
 
 export interface RefreshConsumer {
   readonly onEvent: (event: RealtimeEvent) => void;
-  readonly flush: () => void;
+  readonly flush: () => "router" | undefined;
   readonly clear: () => void;
 }
 
@@ -333,7 +343,10 @@ export function createRefreshConsumer(
         }
       }
       pending.clear();
-      if (matched.size > 0) target.handler(matched);
+      if (matched.size === 0) return;
+      if (target.handler === "router") return "router";
+      target.handler(matched);
+      return undefined;
     },
     clear() {
       pending.clear();

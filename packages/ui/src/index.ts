@@ -14,6 +14,14 @@ export {
 export { Badge, badgeVariants, type BadgeProps } from "./components/badge";
 export { Button, buttonVariants, type ButtonProps } from "./components/button";
 export {
+  CompactButton,
+  type CompactButtonProps,
+} from "./components/compact-button";
+export {
+  CompactInput,
+  type CompactInputProps,
+} from "./components/compact-input";
+export {
   Card,
   CardContent,
   CardDescription,
@@ -107,6 +115,12 @@ export {
   type ShellSidebarProps,
 } from "./components/shell-layout";
 export {
+  CornerCount,
+  ShellTab,
+  ShellTabs,
+  type ShellTabProps,
+} from "./components/shell-tabs";
+export {
   Tabs,
   TabsIndicator,
   TabsList,
@@ -125,6 +139,7 @@ export {
 export { useSendKey, type SendKey } from "./components/send-key";
 export { cn } from "./lib/cn";
 export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
+export { keepOnlyTypedText, TYPED_TEXT_SCRIPT } from "./lib/typed-text";
 export {
   Command,
   CommandInput,
@@ -247,6 +262,7 @@ export {
 } from "./components/drawer";
 export {
   createFileInputController,
+  FileDropArea,
   FileInput,
   FileInputDropzone,
   FileInputItem,
@@ -254,6 +270,7 @@ export {
   FileInputList,
   FileInputTrigger,
   formatFileSize,
+  type FileDropAreaProps,
   type FileInputDropzoneProps,
   type FileInputItemProps,
   type FileInputItemRemoveProps,
@@ -434,3 +451,69 @@ export {
   TooltipTrigger,
   type TooltipContentProps,
 } from "./components/tooltip";
+export {
+  FilterChip,
+  FilterLine,
+  type FilterChipProps,
+  type FilterLineProps,
+} from "./components/filter-line";
+export {
+  ColumnHeads,
+  ListCells,
+  ListPlot,
+  type ColumnHeadsProps,
+  type ListCellsProps,
+  type ListColumn,
+  type ListColumnStep,
+  type ListPlotProps,
+} from "./components/list-columns";
+export {
+  ListGroup,
+  ListLine,
+  type ListGroupFold,
+  type ListGroupProps,
+  type ListLineProps,
+} from "./components/list-group";
+export {
+  Board,
+  BoardCard,
+  type BoardCardProps,
+  type BoardProps,
+} from "./components/board";
+export { ListPage, type ListPageProps } from "./components/list-page";
+export { announce } from "@ui-sdk/core";
+export {
+  MessageField,
+  type MessageFieldProps,
+} from "./components/message-field";
+export {
+  ListRow,
+  type ListRowProps,
+  type RowLinkProps,
+} from "./components/list-row";
+export { NoticeLine, type NoticeLineProps } from "./components/notice-line";
+export {
+  PageBar,
+  PageFact,
+  PageFactFilter,
+  type PageBarProps,
+  type PageFactFilterProps,
+  type PageFactProps,
+} from "./components/page-bar";
+export {
+  QuestionAnswer,
+  QuestionAnswerRow,
+  type QuestionAnswerProps,
+  type QuestionAnswerRowProps,
+} from "./components/question-answer";
+export {
+  PaneSection,
+  SidePane,
+  type PaneSectionProps,
+  type SidePaneProps,
+} from "./components/side-pane";
+export {
+  StateMark,
+  type StateMarkProps,
+  type StateMarkState,
+} from "./components/state-mark";

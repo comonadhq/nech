@@ -32,6 +32,7 @@ import {
   type HandoffSummarySnapshot,
   type HandoffTransitionSnapshot,
 } from "@nech/domain";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import {
   ArtefactObjectStore,
@@ -427,6 +428,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     storedObjects.set(bundledKey, bundledBytes);
     const deletedKeys: string[] = [];
     const completedCommands: CompleteHandoffExportCommand[] = [];
+    let hasStorage = true;
     let completeOutcomeMode: "committed" | "stale_lease" | "db_error" =
       "committed";
     let putGate: {
@@ -512,6 +514,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(hasStorage),
       completeHandoffExport: (
         _principal,
         command,
@@ -578,6 +581,19 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
       "files/02_checklist.txt",
       "manifest.json",
     ]);
+
+    const storedBefore = storedObjects.size;
+    hasStorage = false;
+    const fullResult = await Effect.runPromise(
+      commitHandoffExport(dec1).pipe(Effect.provide(baseLayer)),
+    );
+    hasStorage = true;
+    expect(fullResult.outcome).toBe("failed");
+    expect(completedCommands.at(-1)).toMatchObject({
+      resultStatus: "failed",
+      errorReason: "NECH_HAS_NO_SPACE_FOR_NEW_FILES",
+    });
+    expect(storedObjects.size).toBe(storedBefore);
 
     completeOutcomeMode = "stale_lease";
     const staleResult = await Effect.runPromise(
@@ -811,6 +827,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(true),
       completeHandoffExport: (_principal, command) =>
         Effect.succeed({
           kind: "committed",
@@ -1063,6 +1080,7 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
             memories: [],
           },
         }),
+      hasStorageFor: () => Effect.succeed(true),
       completeHandoffExport: (_principal, command) =>
         Effect.succeed({
           kind: command.resultStatus === "retry" ? "requeued" : "committed",
@@ -1249,5 +1267,40 @@ describe("B13 application HandoffService and uninterruptible export pipeline", (
     );
     expect(exhaustedRes.outcome).toBe("requeued");
     expect(observedDeleteTimeouts).toEqual([]);
+
+    for (const [reason, deletes] of [
+      ["the database refused the row", 1],
+      [COMMIT_OUTCOME_UNKNOWN, 0],
+    ] as const) {
+      observedDeleteTimeouts.length = 0;
+      const lostCommitLayer = Layer.mergeAll(
+        Layer.succeed(HandoffExportUnitOfWork, {
+          ...uowService,
+          hasStorageFor: () => Effect.succeed(true),
+          completeHandoffExport: () =>
+            Effect.fail(new StorageUnavailable({ reason })),
+        }),
+        Layer.succeed(ArtefactObjectStore, {
+          ...uploadTimeoutStore,
+          putObject: () => Effect.void,
+        }),
+        Layer.succeed(HandoffExportEnvironment, {
+          ...DEFAULT_HANDOFF_EXPORT_ENVIRONMENT,
+          nowMs: () => 5_000_000,
+          defaultBudgetMs: 45_000,
+        }),
+      );
+      const exit = await Effect.runPromiseExit(
+        handoffExportPipeline({
+          workspaceId: wsId,
+          handoffExportId: exportId,
+        }).pipe(Effect.provide(lostCommitLayer)),
+      );
+      expect(Exit.isFailure(exit)).toBe(true);
+      expect({ reason, deletes: observedDeleteTimeouts.length }).toEqual({
+        reason,
+        deletes,
+      });
+    }
   });
 });

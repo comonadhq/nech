@@ -1,8 +1,21 @@
 "use client";
 
-import { Dialog, DialogBackdrop, DialogContent } from "@nech/ui";
-import type * as React from "react";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  Button,
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+} from "@nech/ui";
+import Link from "next/link";
+import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
+import { isTyped, useAiTopicsDraft } from "../ai-topics/ai-topics-draft";
 import { AiSetupView } from "./ai-setup-view";
 import { useAiSetup } from "./use-ai-setup";
 
@@ -22,12 +35,24 @@ export function AiSetupDialog({
   links,
 }: AiSetupDialogProps): React.JSX.Element {
   const setup = useAiSetup({ workspaceSlug, open });
+  const participantId = setup.snapshot?.approval?.participantId ?? null;
+  const { draft } = useAiTopicsDraft(participantId ?? "");
+  const [pending, setPending] = React.useState<
+    { kind: "close" } | { kind: "projects"; href: string } | null
+  >(null);
+  const unsaved = draft !== null && isTyped(draft);
+
+  const close = (participantToOpen: string | null): void => {
+    setPending(null);
+    onOpenChange(false);
+    setup.restart();
+    onClosed(participantToOpen);
+  };
 
   const handleOpenChange = (nextOpen: boolean): void => {
-    onOpenChange(nextOpen);
-    if (nextOpen) return;
-    setup.restart();
-    onClosed(setup.snapshot?.approval?.participantId ?? null);
+    if (nextOpen) onOpenChange(true);
+    else if (unsaved) setPending({ kind: "close" });
+    else close(participantId);
   };
 
   return (
@@ -40,7 +65,49 @@ export function AiSetupDialog({
           snapshot={setup.snapshot}
           pollFailed={setup.pollFailed}
           onSendAgain={setup.sendAgain}
+          onProjectNavigation={(event, href) => {
+            if (unsaved) {
+              event.preventDefault();
+              setPending({ kind: "projects", href });
+            } else close(null);
+          }}
         />
+        <AlertDialog
+          open={pending !== null}
+          onOpenChange={(open) => {
+            if (!open) setPending(null);
+          }}
+        >
+          <AlertDialogBackdrop />
+          <AlertDialogContent>
+            <AlertDialogTitle>Close without saving?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Nobody else sees your text yet. It waits on the profile of{" "}
+              {draft?.seen.displayName} until you reload this page.
+            </AlertDialogDescription>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <AlertDialogClose>Keep writing</AlertDialogClose>
+              {pending?.kind === "projects" ? (
+                <Button
+                  variant="secondary"
+                  render={
+                    <Link href={pending.href} onNavigate={() => close(null)} />
+                  }
+                >
+                  Set up projects
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => close(participantId)}
+                >
+                  Close
+                </Button>
+              )}
+            </div>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

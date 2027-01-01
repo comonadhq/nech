@@ -239,6 +239,7 @@ export interface MemoryRecordAggregate {
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly terminalAt: Date | null;
+  readonly fact?: FactState;
 }
 
 export interface MemoryCreateCheck {
@@ -854,6 +855,87 @@ export type MemorySourceViewWire = Schema.Schema.Type<
   typeof MemorySourceViewWireSchema
 >;
 
+const factStateFields = {
+  endsAt: Schema.NullOr(IsoUtcTimestampSchema),
+  answerMessageId: Schema.NullOr(UuidStringSchema),
+  saidByDisplayName: Schema.NullOr(Schema.String),
+  confirmedByDisplayName: Schema.NullOr(Schema.String),
+  doesNotAgreeWith: Schema.NullOr(
+    Schema.Struct({
+      memoryId: Schema.NullOr(UuidStringSchema),
+      text: Schema.NullOr(Schema.String),
+      reason: Schema.String,
+    }),
+  ),
+};
+export const FactStateWireSchema = Schema.Struct(factStateFields);
+
+export const SimilarFactWireSchema = Schema.Struct({
+  memoryId: UuidStringSchema,
+  question: Schema.String,
+  answer: Schema.String,
+  isAnswerCut: Schema.optionalKey(Schema.Literal(true)),
+  isSaidToBeWrong: Schema.optionalKey(Schema.Literal(true)),
+  saidByParticipantId: UuidStringSchema,
+  keptAt: IsoUtcTimestampSchema,
+  confirmedByParticipantId: Schema.NullOr(UuidStringSchema),
+  confirmedAt: Schema.NullOr(IsoUtcTimestampSchema),
+  ...factStateFields,
+});
+
+export interface FactState {
+  readonly endsAt: Date | null;
+  readonly answerMessageId: MessageId | null;
+  readonly saidByDisplayName: string | null;
+  readonly confirmedByDisplayName: string | null;
+  readonly doesNotAgreeWith: {
+    readonly memoryId: MemoryId | null;
+    readonly text: string | null;
+    readonly reason: string;
+  } | null;
+}
+
+export interface SimilarFact extends FactState {
+  readonly memoryId: MemoryId;
+  readonly question: string;
+  readonly answer: string;
+  readonly isAnswerCut: boolean;
+  readonly isSaidToBeWrong: boolean;
+  readonly saidByParticipantId: ParticipantId;
+  readonly keptAt: Date;
+  readonly confirmedByParticipantId: ParticipantId | null;
+  readonly confirmedAt: Date | null;
+}
+
+const toFactStateWireRecord = ({
+  endsAt,
+  answerMessageId,
+  saidByDisplayName,
+  confirmedByDisplayName,
+  doesNotAgreeWith,
+}: FactState): typeof FactStateWireSchema.Type => ({
+  endsAt: endsAt?.toISOString() ?? null,
+  answerMessageId,
+  saidByDisplayName,
+  confirmedByDisplayName,
+  doesNotAgreeWith,
+});
+
+export const toSimilarFactWireRecord = (
+  fact: SimilarFact,
+): typeof SimilarFactWireSchema.Type => ({
+  memoryId: fact.memoryId,
+  question: fact.question,
+  answer: fact.answer,
+  ...(fact.isAnswerCut ? { isAnswerCut: true as const } : {}),
+  ...(fact.isSaidToBeWrong ? { isSaidToBeWrong: true as const } : {}),
+  saidByParticipantId: fact.saidByParticipantId,
+  keptAt: fact.keptAt.toISOString(),
+  confirmedByParticipantId: fact.confirmedByParticipantId,
+  confirmedAt: fact.confirmedAt?.toISOString() ?? null,
+  ...toFactStateWireRecord(fact),
+});
+
 export const MemoryRecordWireSchema = Schema.Struct({
   id: UuidStringSchema,
   workspaceId: UuidStringSchema,
@@ -878,6 +960,7 @@ export const MemoryRecordWireSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
   terminalAt: Schema.NullOr(IsoUtcTimestampSchema),
+  fact: Schema.optionalKey(FactStateWireSchema),
 });
 export type MemoryRecordWire = Schema.Schema.Type<
   typeof MemoryRecordWireSchema
@@ -1048,6 +1131,7 @@ export type CreateMemoryInput = Schema.Schema.Type<
 >;
 
 export const ListMemoriesInputSchema = Schema.Struct({
+  includeFact: Schema.optionalKey(Schema.Boolean),
   scope: Schema.optionalKey(MemoryScopeSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
   kinds: Schema.optionalKey(
@@ -1096,6 +1180,7 @@ export type ListMemoriesResponse = Schema.Schema.Type<
 >;
 
 export const GetMemoryInputSchema = Schema.Struct({
+  includeFact: Schema.optionalKey(Schema.Boolean),
   memoryId: UuidStringSchema,
 });
 export type GetMemoryInput = Schema.Schema.Type<typeof GetMemoryInputSchema>;
@@ -1112,6 +1197,7 @@ export type GetMemoryResponse = Schema.Schema.Type<
 >;
 
 export const MemorySearchInputSchema = Schema.Struct({
+  includeFact: Schema.optionalKey(Schema.Boolean),
   text: nonBlankStringSchema(MAX_MEMORY_SEARCH_QUERY_CODE_POINTS),
   scope: Schema.optionalKey(MemoryScopeSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
@@ -1438,11 +1524,13 @@ export interface MemoryConflictCursor {
 
 export interface GetMemoryQuery {
   readonly _tag: "GetMemoryQuery";
+  readonly includeFact: boolean;
   readonly memoryId: MemoryId;
 }
 
 export interface ListMemoriesQuery {
   readonly _tag: "ListMemoriesQuery";
+  readonly includeFact: boolean;
   readonly filters: MemorySearchFilters;
   readonly limit: number;
   readonly cursor: MemoryListCursor | null;
@@ -1451,6 +1539,7 @@ export interface ListMemoriesQuery {
 
 export interface SearchMemoriesQuery {
   readonly _tag: "SearchMemoriesQuery";
+  readonly includeFact: boolean;
   readonly mode: "fts";
   readonly text: string;
   readonly filters: MemorySearchFilters;
@@ -2116,7 +2205,7 @@ function parseMemoryFilters(
     issues,
   );
   const statuses: readonly [MemoryStatus, ...MemoryStatus[]] =
-    parsedStatuses ?? ["active"];
+    parsedStatuses ?? ["active", "disputed"];
   const tags = parseUniqueLabelFilterList(
     input.tags,
     MAX_MEMORY_TAGS,
@@ -2222,7 +2311,11 @@ export function parseGetMemoryQuery(
       }),
     );
   }
-  return Effect.succeed({ _tag: "GetMemoryQuery", memoryId: parsed.value });
+  return Effect.succeed({
+    _tag: "GetMemoryQuery",
+    includeFact: input.includeFact ?? false,
+    memoryId: parsed.value,
+  });
 }
 
 export function parseListMemoriesQuery(
@@ -2255,6 +2348,7 @@ export function parseListMemoriesQuery(
   }
   return Effect.succeed({
     _tag: "ListMemoriesQuery",
+    includeFact: input.includeFact ?? false,
     filters,
     limit,
     cursor,
@@ -2298,6 +2392,7 @@ export function parseSearchMemoriesQuery(
   }
   return Effect.succeed({
     _tag: "SearchMemoriesQuery",
+    includeFact: input.includeFact ?? false,
     mode: "fts",
     text,
     filters,
@@ -2931,6 +3026,9 @@ export function toMemoryRecordWireRecord(
     updatedAt: record.updatedAt.toISOString(),
     terminalAt:
       record.terminalAt === null ? null : record.terminalAt.toISOString(),
+    ...(record.fact === undefined
+      ? {}
+      : { fact: toFactStateWireRecord(record.fact) }),
   };
 }
 

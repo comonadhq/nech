@@ -165,7 +165,9 @@ export function pageWords(path: string, document: PublicDocument): string {
 
 export function currentWords(): ReadonlyMap<string, string> {
   return new Map(
-    PUBLIC_PATHS.map((path) => [path, pageWords(path, publicDocument(path))]),
+    PUBLIC_PATHS.map((path) => [path, publicDocument(path)] as const)
+      .filter(([, { family }]) => family !== "changelog")
+      .map(([path, document]) => [path, pageWords(path, document)]),
   );
 }
 

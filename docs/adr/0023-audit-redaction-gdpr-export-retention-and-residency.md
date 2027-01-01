@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-17
 Supersedes: none
 Amends: 0011, 0012, 0016, 0019, 0022
-Amended by: 0024, 0025, 0026, 0034, 0047
+Amended by: 0024, 0025, 0026, 0034, 0047, 0079
 
 ## Context
 
@@ -35,6 +35,9 @@ It takes one `messageId` of a correlated kind and one reason code: `personal_dat
 The function inserts a row in `private.compliance_operations` for its transaction id and deletes the row before it returns.
 Each redefined guard opens only when `private.compliance_scrub_allowed` finds that row and only scrub columns change. A session setting alone never opens a guard.
 `messages_blocks_live_or_tombstone_check` gains one branch for redacted correlated rows.
+
+The app asks before it redacts. The question says what goes away in all Messages of the entity, what stays, and that nobody can bring it back. The first button works after a moment, so a second quick press redacts nothing.
+After a lost answer or a fault of the server, the app says that it does not know if the text is gone. A repeat is safe. Each later refusal keeps these words, because the first try can have arrived. The CLI has no question.
 
 ### D2. Read audit events only through definer functions owned by nech_audit_reader
 
@@ -87,6 +90,7 @@ The ZIP from `packages/domain/src/zip.ts` holds `manifest.json` and one JSONL fi
 A binary past the cap appears in the manifest with `truncated: true`.
 No `private` table enters the export. Keys with `token`, `hash`, `secret`, `challenge`, `idempotency`, a storage key, a search vector, or a frozen email body never enter.
 Personal memories enter only for the requester (ADR 0015 D1).
+The worker asks for the space before it stores the ZIP, and one workspace holds 256 MiB of exports at most (`ADR 0069 D4`).
 
 `GET /v1/exports/:exportId/download` and its BFF proxy stream the ZIP to an admin with `no-store`, `nosniff`, `sandbox`, `no-referrer`, `same-origin`, `X-Nech-Sha256`, and `Accept-Ranges: none`. `HEAD` answers 405.
 After 7 days, the worker deletes each object under the export prefix and sets `expired`. It also sweeps the prefix of a failed export. A later download answers 409.

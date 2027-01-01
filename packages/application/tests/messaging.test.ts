@@ -21,9 +21,11 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer } from "effect";
 import {
+  deleteMessage,
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
+  previewMessageDeletion,
   sendMessage,
   UnitOfWork,
   type MessageTransactionScope,
@@ -123,10 +125,25 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         Effect.fail(new Forbidden({ reason: "not used in send test" }));
       return {
         appendMessage: () => appendResult,
+        channelSyncList: notUsed,
+        channelSyncListDeliveries: notUsed,
+        writeChannelSync: notUsed,
+        scheduleMessage: notUsed,
+        listScheduledMessages: notUsed,
+        cancelScheduledMessage: notUsed,
+        changeThreadPreference: notUsed,
+        changeLabel: notUsed,
+        changeReaction: notUsed,
         editMessage: notUsed,
         deleteMessage: notUsed,
+        previewMessageDeletion: notUsed,
         listConversationMessages: notUsed,
-        listAgentReportFacts: notUsed,
+        listHomeFacts: notUsed,
+        readWork: notUsed,
+        readWorkItem: notUsed,
+        readWorkLines: notUsed,
+        listSharedChats: notUsed,
+        listReportReplies: notUsed,
         listThreadMessages: notUsed,
         listMessageRevisions: notUsed,
         searchMessages: notUsed,
@@ -223,10 +240,25 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       const deny = () => Effect.fail(new Forbidden({ reason: "not a member" }));
       return {
         appendMessage: deny,
+        channelSyncList: deny,
+        channelSyncListDeliveries: deny,
+        writeChannelSync: deny,
+        scheduleMessage: deny,
+        listScheduledMessages: deny,
+        cancelScheduledMessage: deny,
+        changeThreadPreference: deny,
+        changeLabel: deny,
+        changeReaction: deny,
         editMessage: deny,
         deleteMessage: deny,
+        previewMessageDeletion: deny,
         listConversationMessages: deny,
-        listAgentReportFacts: deny,
+        listHomeFacts: deny,
+        readWork: deny,
+        readWorkItem: deny,
+        readWorkLines: deny,
+        listSharedChats: deny,
+        listReportReplies: deny,
         listThreadMessages: deny,
         listMessageRevisions: deny,
         searchMessages: deny,
@@ -414,5 +446,43 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         expect(failure.success.error._tag).toBe("InvalidInput");
       }
     }
+  });
+
+  test("[control:message-deletion-preview-reads] the preview of a deletion only reads, and the deletion writes", async () => {
+    const conversationId = parseConversationId(randomUUID());
+    const messageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !messageId.ok) throw new Error("bad test ids");
+    const target = {
+      conversationId: conversationId.value,
+      messageId: messageId.value,
+    };
+    const principal = await makeVerifiedMachinePrincipal();
+    const answer = (reason: string) => () =>
+      Effect.fail(new StorageUnavailable({ reason }));
+    const run = <E>(
+      program: Effect.Effect<unknown, E, ParticipantInvocation | UnitOfWork>,
+    ) =>
+      Effect.runPromise(
+        Effect.flip(program).pipe(
+          Effect.provideService(UnitOfWork, {
+            transaction: answer("opened a write"),
+            readSnapshot: answer("opened a read"),
+          }),
+          Effect.provideService(ParticipantInvocation, {
+            currentPrincipal: Effect.succeed(principal),
+          }),
+        ),
+      );
+    expect(
+      await run(
+        previewMessageDeletion({
+          _tag: "PreviewMessageDeletionQuery",
+          ...target,
+        }),
+      ),
+    ).toEqual(new StorageUnavailable({ reason: "opened a read" }));
+    expect(
+      await run(deleteMessage({ _tag: "DeleteMessageCommand", ...target })),
+    ).toEqual(new StorageUnavailable({ reason: "opened a write" }));
   });
 });

@@ -1,3 +1,4 @@
+import { parseChannelGroupPrefix } from "./channel-group";
 import type { QuotaExceeded } from "./billing";
 import type { PolicyBudgetExceeded } from "./governance";
 import {
@@ -17,13 +18,21 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  type DataPayload,
+  isDataBlock,
+  withinDataBlockLimits,
+  isDataPayload,
+  isDataTitle,
+  DATA_SCHEMA_PATTERN,
   MAX_SENDER_HARNESS_CODE_POINTS,
   normalizeSenderHarness,
   toPlainMessagePreview,
   type PreviewMentionLike,
 } from "@nech/contracts";
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, Schema, SchemaGetter } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
+import { isServerKey } from "./message-keys";
+import { MAX_PICTURE_POINTS } from "./pictures";
 
 export const MAX_MESSAGE_MENTIONS = 50;
 export const MAX_RAW_MESSAGE_MENTIONS = 200;
@@ -236,6 +245,22 @@ export const RequestRefBlockSchema = Schema.Struct({
   status: RequestStatusSchema,
 });
 
+const PicturePointsSchema = Schema.Int.check(
+  Schema.isGreaterThanOrEqualTo(1),
+  Schema.isLessThanOrEqualTo(MAX_PICTURE_POINTS),
+);
+
+export const SHARED_FILE_STATE_VALUES = [
+  "checking",
+  "ready",
+  "wrong_type",
+  "program",
+  "virus",
+  "check_failed",
+  "revoked",
+] as const;
+export type SharedFileState = (typeof SHARED_FILE_STATE_VALUES)[number];
+
 export const ArtefactRefBlockSchema = Schema.Struct({
   type: Schema.Literal("artefact_ref"),
   artefactId: UuidStringSchema,
@@ -261,6 +286,10 @@ export const ArtefactRefBlockSchema = Schema.Struct({
       toJsonSchema: () => ({ pattern: "^[0-9a-f]{64}$" }),
     }),
   ),
+  state: Schema.optionalKey(Schema.Literals([...SHARED_FILE_STATE_VALUES])),
+  picture: Schema.optionalKey(
+    Schema.Struct({ width: PicturePointsSchema, height: PicturePointsSchema }),
+  ),
 });
 
 export const HandoffRefBlockSchema = Schema.Struct({
@@ -284,21 +313,79 @@ export const RedactedBlockSchema = Schema.Struct({
 });
 export type RedactedBlock = Schema.Schema.Type<typeof RedactedBlockSchema>;
 
+const DataBlockFields = Schema.Struct({
+  type: Schema.Literal("data"),
+  data: Schema.declare(isDataPayload, {
+    toCodecJson: () =>
+      Schema.link<DataPayload>()(
+        Schema.Record(Schema.String, Schema.Unknown)
+          .annotate({ title: "DataPayload" })
+          .pipe(
+            Schema.refine(isDataPayload, {
+              description:
+                "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries",
+              toJsonSchema: () => ({ minProperties: 1, maxProperties: 200 }),
+            }),
+          ),
+        {
+          decode: SchemaGetter.passthrough(),
+          encode: SchemaGetter.passthrough(),
+        },
+      ),
+  }),
+  title: Schema.optionalKey(
+    Schema.String.check(
+      Schema.makeFilter(isDataTitle, {
+        toJsonSchema: () => ({ minLength: 1, maxLength: 120 }),
+      }),
+    ),
+  ),
+  schema: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(DATA_SCHEMA_PATTERN, {
+        toJsonSchema: () => ({ pattern: DATA_SCHEMA_PATTERN.source }),
+      }),
+    ),
+  ),
+});
+export const DataBlockSchema = Schema.StructWithRest(DataBlockFields, [
+  Schema.Record(Schema.String, Schema.Unknown),
+]).check(
+  Schema.makeFilter(isDataBlock, {
+    toJsonSchema: () => ({
+      propertyNames: {
+        type: "string",
+        enum: Object.keys(DataBlockFields.fields),
+      },
+    }),
+  }),
+);
+export const ClientMessageBlockSchema = Schema.Union([
+  TextBlockSchema,
+  DataBlockSchema,
+]);
+export type ClientMessageBlock = typeof ClientMessageBlockSchema.Type;
+const dataLimit = Schema.makeFilter(withinDataBlockLimits, {
+  description: "At most eight data blocks",
+  toJsonSchema: () => ({}),
+});
 export const StoredBlockSchema = Schema.Union([
   RedactedBlockSchema,
   TextBlockSchema,
+  DataBlockSchema,
   RequestRefBlockSchema,
   ArtefactRefBlockSchema,
   HandoffRefBlockSchema,
   KnowledgeRefBlockSchema,
 ]);
 
-export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
-  Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
-);
+export const LiveBlocksSchema = Schema.NonEmptyArray(
+  ClientMessageBlockSchema,
+).check(dataLimit, Schema.isMaxLength(MAX_MESSAGE_BLOCKS));
 
 export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
   Schema.isMaxLength(MAX_STORED_MESSAGE_BLOCKS),
+  dataLimit,
 );
 
 export const MESSAGE_MENTION_SOURCE_VALUES = ["explicit", "inline"] as const;
@@ -430,7 +517,270 @@ export const ThreadReplyPreviewSchema = Schema.Struct({
   postedAt: IsoUtcTimestampSchema,
 });
 
+const LabelKeySchema = Schema.String.check(
+  Schema.isPattern(/^(?!nech\.)[a-z0-9][a-z0-9._-]{0,31}$/u),
+);
+const LabelValueSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(64),
+  Schema.isPattern(/^(?!\s)(?!.*\s$)[^\p{Cc}\u2028\u2029]+$/u),
+);
+export const ThreadTargetSchema = Schema.Struct({
+  threadRootMessageId: UuidStringSchema,
+});
+export const SnoozeThreadInputSchema = Schema.Struct({
+  ...ThreadTargetSchema.fields,
+  until: IsoUtcTimestampSchema,
+});
+export const ThreadPreferenceSchema = Schema.Struct({
+  following: Schema.Boolean,
+  snoozedUntil: Schema.NullOr(IsoUtcTimestampSchema),
+});
+export const ThreadPreferenceResponseSchema = Schema.Struct({
+  ...ThreadTargetSchema.fields,
+  ...ThreadPreferenceSchema.fields,
+});
+export type ThreadTarget = Schema.Schema.Type<typeof ThreadTargetSchema>;
+export type SnoozeThreadInput = Schema.Schema.Type<
+  typeof SnoozeThreadInputSchema
+>;
+export type ThreadPreference = Schema.Schema.Type<
+  typeof ThreadPreferenceSchema
+>;
+export type ThreadPreferenceResponse = Schema.Schema.Type<
+  typeof ThreadPreferenceResponseSchema
+>;
+export type ThreadAction = "unsnooze" | "follow" | "unfollow";
+export type ChangeThreadPreference = {
+  readonly threadRootMessageId: MessageId;
+} & (
+  | { readonly action: ThreadAction }
+  | { readonly action: "snooze"; readonly until: string }
+);
+
+export function parseThreadPreference(
+  input:
+    | (ThreadTarget & { readonly action: ThreadAction })
+    | (SnoozeThreadInput & { readonly action: "snooze" }),
+  now: number,
+): Effect.Effect<ChangeThreadPreference, InvalidInput> {
+  const root = parseMessageId(input.threadRootMessageId);
+  if (!root.ok)
+    return Effect.fail(
+      new InvalidInput({ reason: root.error, issues: [root.error] }),
+    );
+  if (input.action !== "snooze")
+    return Effect.succeed({
+      threadRootMessageId: root.value,
+      action: input.action,
+    });
+  return validateFutureTime(input.until, now).pipe(
+    Effect.map(() => ({
+      threadRootMessageId: root.value,
+      action: "snooze" as const,
+      until: input.until,
+    })),
+  );
+}
+function isUtcTimestamp(value: string): boolean {
+  const time = Date.parse(value);
+  return (
+    Schema.is(IsoUtcTimestampSchema)(value) &&
+    Number.isFinite(time) &&
+    new Date(time).toISOString().slice(0, 19) === value.slice(0, 19)
+  );
+}
+
+function validateFutureTime(
+  until: string,
+  now: number,
+): Effect.Effect<void, InvalidInput> {
+  const time = Date.parse(until);
+  const transitAllowanceMs = 10_000;
+  if (
+    !isUtcTimestamp(until) ||
+    time - now < 60_000 - transitAllowanceMs ||
+    time - now > 30 * 86400000
+  ) {
+    const reason = "Choose a UTC time between one minute and 30 days from now.";
+    return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+  }
+  return Effect.void;
+}
+
+const ThreadLabelSchema = Schema.Struct({
+  key: LabelKeySchema,
+  value: LabelValueSchema,
+});
+export type ThreadLabel = Schema.Schema.Type<typeof ThreadLabelSchema>;
+
+export function parseGroupFilter(input: string | undefined) {
+  if (input === undefined) return undefined;
+  const prefix = parseChannelGroupPrefix(input);
+  if (prefix !== null) return prefix;
+  const reason = "Use a channel group such as ops/billing.";
+  return new InvalidInput({ reason, issues: [reason] });
+}
+
+export function parseLabelFilter(label: string | undefined) {
+  if (label === undefined) return undefined;
+  const separator = label.indexOf("=");
+  const pair = {
+    key: label.slice(0, separator),
+    value: label.slice(separator + 1),
+  };
+  if (separator > 0 && Schema.is(ThreadLabelSchema)(pair)) return pair;
+  const reason = "Use a label such as invoice=paid.";
+  return new InvalidInput({ reason, issues: [reason] });
+}
+
+const labelTarget = { messageId: UuidStringSchema, key: LabelKeySchema };
+export const RemoveThreadLabelInputSchema = Schema.Struct({
+  ...labelTarget,
+  expectedValue: Schema.optionalKey(LabelValueSchema),
+});
+export const SetThreadLabelInputSchema = Schema.Struct({
+  ...RemoveThreadLabelInputSchema.fields,
+  value: LabelValueSchema,
+  ifUnset: Schema.optionalKey(Schema.Boolean),
+});
+const labelReceipt = {
+  ...labelTarget,
+  labels: Schema.Array(ThreadLabelSchema),
+};
+export const SetThreadLabelResponseSchema = Schema.Struct({
+  ...labelReceipt,
+  value: LabelValueSchema,
+  changed: Schema.Boolean,
+});
+export const RemoveThreadLabelResponseSchema = Schema.Struct({
+  ...labelReceipt,
+  removed: Schema.Boolean,
+});
+export type SetThreadLabelInput = Schema.Schema.Type<
+  typeof SetThreadLabelInputSchema
+>;
+export type RemoveThreadLabelInput = Schema.Schema.Type<
+  typeof RemoveThreadLabelInputSchema
+>;
+export type SetThreadLabelResponse = Schema.Schema.Type<
+  typeof SetThreadLabelResponseSchema
+>;
+export type RemoveThreadLabelResponse = Schema.Schema.Type<
+  typeof RemoveThreadLabelResponseSchema
+>;
+export type ChangeThreadLabel = {
+  readonly messageId: MessageId;
+  readonly key: string;
+} & (
+  | { readonly action: "remove"; readonly expectedValue?: string }
+  | ({ readonly action: "set"; readonly value: string } & (
+      | { readonly ifUnset: true; readonly expectedValue?: never }
+      | { readonly ifUnset: false; readonly expectedValue?: string }
+    ))
+);
+export interface LabelChange {
+  readonly changed: boolean;
+  readonly labels: readonly ThreadLabel[];
+}
+export function parseThreadLabel(
+  input: SetThreadLabelInput | RemoveThreadLabelInput,
+): Effect.Effect<ChangeThreadLabel, InvalidInput> {
+  const id = parseMessageId(input.messageId);
+  if (!id.ok)
+    return Effect.fail(
+      new InvalidInput({ reason: id.error, issues: [id.error] }),
+    );
+  const target = { messageId: id.value, key: input.key };
+  const expected =
+    input.expectedValue === undefined
+      ? {}
+      : { expectedValue: input.expectedValue };
+  if (!("value" in input))
+    return Effect.succeed({ ...target, action: "remove", ...expected });
+  if (input.ifUnset) {
+    if (input.expectedValue !== undefined) {
+      const reason = "Choose either ifUnset or expectedValue.";
+      return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+    }
+    return Effect.succeed({
+      ...target,
+      action: "set",
+      value: input.value,
+      ifUnset: true,
+    });
+  }
+  return Effect.succeed({
+    ...target,
+    action: "set",
+    value: input.value,
+    ifUnset: false,
+    ...expected,
+  });
+}
+
+const ReactionSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(32),
+  Schema.isPattern(/^[^\s\p{Cc}]+$/u, {
+    description: "Use 1 to 32 characters without spaces or control characters.",
+  }),
+);
+const ReactionSummarySchema = Schema.Struct({
+  reaction: ReactionSchema,
+  count: NonNegativeIntSchema,
+  reactedByMe: Schema.Boolean,
+});
+export type ReactionSummary = Schema.Schema.Type<typeof ReactionSummarySchema>;
+export const MessageReactionInputSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  reaction: ReactionSchema,
+});
+export type MessageReactionInput = Schema.Schema.Type<
+  typeof MessageReactionInputSchema
+>;
+const reactionReceipt = {
+  messageId: UuidStringSchema,
+  reaction: ReactionSchema,
+  reactions: Schema.Array(ReactionSummarySchema),
+};
+export const ReactToMessageResponseSchema = Schema.Struct({
+  ...reactionReceipt,
+  added: Schema.Boolean,
+});
+export const UnreactToMessageResponseSchema = Schema.Struct({
+  ...reactionReceipt,
+  removed: Schema.Boolean,
+});
+export type ReactToMessageResponse = Schema.Schema.Type<
+  typeof ReactToMessageResponseSchema
+>;
+export type UnreactToMessageResponse = Schema.Schema.Type<
+  typeof UnreactToMessageResponseSchema
+>;
+export interface ChangeMessageReaction {
+  readonly messageId: MessageId;
+  readonly reaction: string;
+  readonly action: "add" | "remove";
+}
+export interface ReactionChange {
+  readonly changed: boolean;
+  readonly reactions: readonly ReactionSummary[];
+}
+export function parseMessageReaction(
+  input: MessageReactionInput,
+  action: ChangeMessageReaction["action"],
+): Effect.Effect<ChangeMessageReaction, InvalidInput> {
+  const id = parseMessageId(input.messageId);
+  return id.ok
+    ? Effect.succeed({ messageId: id.value, reaction: input.reaction, action })
+    : Effect.fail(new InvalidInput({ reason: id.error, issues: [id.error] }));
+}
+
 const HYDRATED_MESSAGE_FIELDS = {
+  syncExternal: Schema.Boolean,
+  labels: Schema.Array(ThreadLabelSchema),
+  reactions: Schema.optionalKey(Schema.Array(ReactionSummarySchema)),
   senderHandle: Schema.NullOr(HandleSchema),
   senderKind: Schema.optionalKey(MessageSenderKindSchema),
   senderPrimaryProvider: Schema.optionalKey(
@@ -487,7 +837,26 @@ export const ArtefactVersionIdsInputSchema = Schema.Array(
   ),
 );
 
+const TEXT_OR_FILE_RULE = "Write a text or add a file";
+const SERVER_KEY_RULE =
+  "idempotencyKey has the form of a key that Nech makes for its own messages. Use a new key, such as a UUID";
+
+const hasTextOrFile = (input: {
+  readonly blocks: readonly unknown[];
+  readonly artefactVersionIds?: readonly string[] | undefined;
+}) => input.blocks.length > 0 || (input.artefactVersionIds?.length ?? 0) > 0;
+
+const withinBlockLimit = (input: {
+  readonly blocks: readonly unknown[];
+  readonly artefactVersionIds?: readonly string[] | undefined;
+}) =>
+  input.blocks.length +
+    new Set(input.artefactVersionIds?.map((id) => id.toLowerCase())).size <=
+  MAX_MESSAGE_BLOCKS;
+const BLOCK_LIMIT_RULE = "A message can have up to 64 blocks including files";
+
 export const SendMessageInputSchema = Schema.Struct({
+  syncExternal: Schema.optionalKey(Schema.Boolean),
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
     Schema.isMinCodePoints(1),
@@ -496,21 +865,174 @@ export const SendMessageInputSchema = Schema.Struct({
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
   ),
-  blocks: LiveBlocksSchema,
+  blocks: Schema.Array(ClientMessageBlockSchema).check(
+    dataLimit,
+    Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
+  ),
   causationId: Schema.optionalKey(UuidStringSchema),
   correlationId: Schema.optionalKey(UuidStringSchema),
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
+  expectedLatestMessageId: Schema.optionalKey(UuidStringSchema),
   senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
-});
+}).check(
+  Schema.makeFilter(
+    (input) =>
+      input.blocks.length > MAX_MESSAGE_BLOCKS || withinBlockLimit(input),
+    {
+      description: BLOCK_LIMIT_RULE,
+      message: BLOCK_LIMIT_RULE,
+      toJsonSchema: () => ({}),
+    },
+  ),
+  Schema.makeFilter(hasTextOrFile, {
+    description: TEXT_OR_FILE_RULE,
+    message: TEXT_OR_FILE_RULE,
+    toJsonSchema: () => ({}),
+  }),
+);
 
-export const SendMessageResponseSchema = Schema.Struct({
-  id: UuidStringSchema,
+export const ScheduleMessageInputSchema = Schema.Struct({
+  conversationId: SendMessageInputSchema.fields.conversationId,
+  idempotencyKey: SendMessageInputSchema.fields.idempotencyKey,
+  threadRootMessageId: SendMessageInputSchema.fields.threadRootMessageId,
+  broadcastToChannel: SendMessageInputSchema.fields.broadcastToChannel,
+  mentionParticipantIds: SendMessageInputSchema.fields.mentionParticipantIds,
+  senderHarness: SendMessageInputSchema.fields.senderHarness,
+
+  blocks: LiveBlocksSchema,
+  sendAt: IsoUtcTimestampSchema,
+});
+const scheduledStates = [
+  "pending",
+  "sent",
+  "held",
+  "cancelled",
+  "failed",
+] as const;
+export const ScheduleMessageResponseSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+  status: Schema.Literals(scheduledStates),
+  replayed: Schema.Boolean,
+});
+export const CancelScheduledMessageInputSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+});
+export const CancelScheduledMessageResponseSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+  status: Schema.Literal("cancelled"),
+});
+export const ListScheduledMessagesInputSchema = Schema.Struct({
+  conversationId: Schema.optionalKey(UuidStringSchema),
+  status: Schema.optionalKey(Schema.Literals([...scheduledStates, "all"])),
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(250),
+    ),
+  ),
+});
+const scheduledFields = {
+  scheduledMessageId: UuidStringSchema,
   conversationId: UuidStringSchema,
-  sequence: SequenceStringSchema,
-  postedAt: IsoUtcTimestampSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: Schema.String,
+  senderHarness: Schema.NullOr(Schema.String),
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  mentionParticipantIds: Schema.Array(UuidStringSchema),
+  blocks: LiveBlocksSchema,
+  sendAt: IsoUtcTimestampSchema,
+};
+export const ListScheduledMessagesResponseSchema = Schema.Struct({
+  items: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ ...scheduledFields, status: Schema.Literal("pending") }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("sent"),
+        sentMessageId: UuidStringSchema,
+        sentAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("held"),
+        heldPendingAnswerId: UuidStringSchema,
+        heldAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("cancelled"),
+        cancelledByParticipantId: UuidStringSchema,
+        cancelledAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("failed"),
+        failedAt: IsoUtcTimestampSchema,
+        failureReason: Schema.Literals([
+          "sender_revoked",
+          "connection_revoked",
+          "scope_revoked",
+          "membership_ended",
+          "conversation_archived",
+          "thread_deleted",
+          "workspace_locked",
+          "policy_blocked",
+          "invalid_mentions",
+        ]),
+      }),
+    ]),
+  ),
+});
+export const isScheduledMessageList = Schema.is(
+  ListScheduledMessagesResponseSchema,
+);
+export const isScheduleReceipt = Schema.is(ScheduleMessageResponseSchema);
+export function parseScheduleMessage(input: ScheduleMessageInput, now: number) {
+  return Effect.gen(function* () {
+    if (!isUtcTimestamp(input.sendAt)) {
+      const reason = "Choose a valid UTC time.";
+      return yield* Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+    }
+    const command = yield* parseSendMessageCommand(input);
+    return {
+      ...command,
+      sendAt: input.sendAt,
+      receivedAt: new Date(now).toISOString(),
+    };
+  });
+}
+export type ScheduleMessage = SendMessage & {
+  readonly sendAt: string;
+  readonly receivedAt: string;
+};
+export type ScheduleMessageInput = Schema.Schema.Type<
+  typeof ScheduleMessageInputSchema
+>;
+export type ScheduleMessageResponse = Schema.Schema.Type<
+  typeof ScheduleMessageResponseSchema
+>;
+export type ListScheduledMessagesInput = Schema.Schema.Type<
+  typeof ListScheduledMessagesInputSchema
+>;
+export type ListScheduledMessagesResponse = Schema.Schema.Type<
+  typeof ListScheduledMessagesResponseSchema
+>;
+export type CancelScheduledMessageInput = Schema.Schema.Type<
+  typeof CancelScheduledMessageInputSchema
+>;
+export type CancelScheduledMessageResponse = Schema.Schema.Type<
+  typeof CancelScheduledMessageResponseSchema
+>;
+export const SendMessageResponseSchema = Schema.Struct({
+  syncExternal: Schema.Boolean,
+  id: Schema.NullOr(UuidStringSchema),
+  conversationId: UuidStringSchema,
+  sequence: Schema.NullOr(SequenceStringSchema),
+  postedAt: Schema.NullOr(IsoUtcTimestampSchema),
   inboxCount: NonNegativeIntSchema,
   replayed: Schema.Boolean,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
@@ -518,6 +1040,8 @@ export const SendMessageResponseSchema = Schema.Struct({
   mentionParticipantIds: Schema.Array(UuidStringSchema).check(
     Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
   ),
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const EditMessageInputSchema = Schema.Struct({
@@ -546,10 +1070,47 @@ export const EditMessageResponseSchema = Schema.Struct({
   ),
 });
 
+export const FILE_STAYS_BECAUSE_VALUES = [
+  "closed",
+  "other_person",
+  "task",
+  "message",
+  "approval",
+  "elsewhere",
+  "newer_version",
+  "no_right",
+] as const;
+export type FileStaysBecause = (typeof FILE_STAYS_BECAUSE_VALUES)[number];
+
+const DELETED_FILE_RESULT_VALUES = [
+  "gone",
+  "kept",
+  ...FILE_STAYS_BECAUSE_VALUES,
+] as const;
+export type DeletedFileResult = (typeof DELETED_FILE_RESULT_VALUES)[number];
+
 export const DeleteMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   messageId: UuidStringSchema,
-});
+  deleteFiles: Schema.optionalKey(Schema.Boolean),
+  artefactIds: Schema.optionalKey(
+    Schema.Array(UuidStringSchema).check(
+      Schema.isMaxLength(MAX_MESSAGE_ARTEFACT_ATTACHMENTS),
+    ),
+  ),
+}).check(
+  Schema.makeFilter(
+    (input: {
+      readonly deleteFiles?: boolean;
+      readonly artefactIds?: readonly string[];
+    }) => input.artefactIds === undefined || input.deleteFiles === true,
+    {
+      description: "Name files in artefactIds only with deleteFiles true",
+      message: "Name files in artefactIds only with deleteFiles true",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
 
 export const DeleteMessageResponseSchema = Schema.Struct({
   id: UuidStringSchema,
@@ -558,6 +1119,31 @@ export const DeleteMessageResponseSchema = Schema.Struct({
   deletedAt: IsoUtcTimestampSchema,
   deletedByParticipantId: UuidStringSchema,
   alreadyDeleted: Schema.Boolean,
+  files: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        artefactId: UuidStringSchema,
+        filename: ArtefactRefBlockSchema.fields.filename,
+        result: Schema.Literals(DELETED_FILE_RESULT_VALUES),
+      }),
+    ),
+  ),
+});
+
+export const PreviewMessageDeletionInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+});
+
+export const PreviewMessageDeletionResponseSchema = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      artefactId: UuidStringSchema,
+      filename: ArtefactRefBlockSchema.fields.filename,
+      staysBecause: Schema.NullOr(Schema.Literals(FILE_STAYS_BECAUSE_VALUES)),
+      uploadedByParticipantId: Schema.NullOr(UuidStringSchema),
+    }),
+  ),
 });
 
 export const ListThreadMessagesInputSchema = Schema.Struct({
@@ -573,6 +1159,7 @@ export const ListThreadMessagesInputSchema = Schema.Struct({
 });
 
 export const ListThreadMessagesResponseSchema = Schema.Struct({
+  threadPreference: Schema.optionalKey(ThreadPreferenceSchema),
   root: ConversationMessageSchema,
   replies: Schema.Array(ConversationMessageSchema),
   hasMore: Schema.Boolean,
@@ -580,6 +1167,7 @@ export const ListThreadMessagesResponseSchema = Schema.Struct({
 });
 
 export const ListMessagesInputSchema = Schema.Struct({
+  label: Schema.optionalKey(Schema.String),
   conversationId: UuidStringSchema,
   beforeSequence: Schema.optionalKey(SequenceStringSchema),
   limit: Schema.optionalKey(
@@ -627,6 +1215,7 @@ export const SearchConversationKindSchema = Schema.Literals([
 ]);
 
 export const SearchMessagesInputSchema = Schema.Struct({
+  groupPrefix: Schema.optionalKey(Schema.String),
   query: Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(MAX_SEARCH_QUERY_CODE_POINTS),
@@ -743,6 +1332,12 @@ export type DeleteMessageInput = Schema.Schema.Type<
 export type DeleteMessageResponse = Schema.Schema.Type<
   typeof DeleteMessageResponseSchema
 >;
+export type PreviewMessageDeletionInput = Schema.Schema.Type<
+  typeof PreviewMessageDeletionInputSchema
+>;
+export type PreviewMessageDeletionResponse = Schema.Schema.Type<
+  typeof PreviewMessageDeletionResponseSchema
+>;
 export type ListThreadMessagesInput = Schema.Schema.Type<
   typeof ListThreadMessagesInputSchema
 >;
@@ -830,6 +1425,7 @@ export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
 }> {}
 
 export type AppendFailure =
+  | Conflict
   | PolicyBudgetExceeded
   | InvalidInput
   | Forbidden
@@ -953,6 +1549,9 @@ export interface ThreadReplyPreviewSnapshot {
 }
 
 interface HydratedMessageSnapshotFields {
+  readonly syncExternal?: boolean | undefined;
+  readonly labels?: readonly ThreadLabel[];
+  readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
@@ -971,6 +1570,7 @@ export type ConversationMessageSnapshot =
   LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
 
 export interface ListMessagesQuery {
+  readonly label?: ThreadLabel;
   readonly correlationId?: string | undefined;
   readonly _tag: "ListMessagesQuery";
   readonly conversationId: ConversationId;
@@ -985,13 +1585,15 @@ export interface ConversationFeedSnapshot {
 }
 
 export interface SendMessage {
+  readonly expectedLatestMessageId?: MessageId;
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
@@ -1001,12 +1603,28 @@ export interface SendMessage {
 }
 
 export interface PostedMessage {
+  readonly syncExternal?: boolean | undefined;
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly sequence: bigint;
   readonly postedAt: Date;
   readonly outboxId: OutboxId | undefined;
   readonly inboxCount: number;
+  readonly replayed: boolean;
+  readonly threadRootMessageId: MessageId | null;
+  readonly broadcastToChannel: boolean;
+  readonly mentionParticipantIds: readonly ParticipantId[];
+  readonly waitsForPerson?: undefined;
+  readonly wasChangedByPerson?: true;
+  readonly tookPlaceOfReply?: true;
+}
+
+export interface HeldMessage {
+  readonly syncExternal?: boolean | undefined;
+  readonly waitsForPerson: true;
+  readonly conversationId: ConversationId;
+  readonly isNewerText: boolean;
+  readonly tookPlaceOfReply?: true;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -1030,7 +1648,7 @@ export interface EditMessageCommand {
   readonly _tag: "EditMessageCommand";
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [ClientMessageBlock, ...ClientMessageBlock[]];
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly expectedRevision?: number | undefined;
 }
@@ -1053,6 +1671,14 @@ export interface DeleteMessageCommand {
   readonly _tag: "DeleteMessageCommand";
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
+  readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
+}
+
+export interface DeletedFileSnapshot {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly result: DeletedFileResult;
 }
 
 export interface DeletedMessageSnapshot {
@@ -1062,6 +1688,22 @@ export interface DeletedMessageSnapshot {
   readonly deletedAt: Date;
   readonly deletedByParticipantId: ParticipantId;
   readonly alreadyDeleted: boolean;
+  readonly files?: readonly DeletedFileSnapshot[] | undefined;
+}
+
+export interface PreviewMessageDeletionQuery {
+  readonly _tag: "PreviewMessageDeletionQuery";
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+}
+
+export interface MessageDeletionPreviewSnapshot {
+  readonly files: readonly {
+    readonly artefactId: string;
+    readonly filename: string;
+    readonly staysBecause: FileStaysBecause | null;
+    readonly uploadedByParticipantId: ParticipantId | null;
+  }[];
 }
 
 export interface ListThreadMessagesQuery {
@@ -1073,6 +1715,7 @@ export interface ListThreadMessagesQuery {
 }
 
 export interface ThreadMessagesSnapshot {
+  readonly threadPreference?: ThreadPreference;
   readonly root: ConversationMessageSnapshot;
   readonly replies: readonly ConversationMessageSnapshot[];
   readonly hasMore: boolean;
@@ -1104,6 +1747,7 @@ export interface MessageRevisionsListSnapshot {
 }
 
 export interface SearchMessagesQueryCommand {
+  readonly groupPrefix?: string | undefined;
   readonly _tag: "SearchMessagesQueryCommand";
   readonly query: string;
   readonly conversationId?: ConversationId | undefined;
@@ -1216,13 +1860,17 @@ export function parseSendMessageCommand(
   const parsedKey = parseIdempotencyKey(input.idempotencyKey);
   if (!parsedKey.ok) {
     issues.push(parsedKey.error);
+  } else if (isServerKey(parsedKey.value)) {
+    issues.push(SERVER_KEY_RULE);
   }
-  const [firstBlock, ...restBlocks] = input.blocks;
-  if (firstBlock === undefined) {
-    issues.push("blocks must contain at least one text block");
-  }
+  if (!withinBlockLimit(input)) issues.push(BLOCK_LIMIT_RULE);
+  if (!hasTextOrFile(input)) issues.push(TEXT_OR_FILE_RULE);
   function reference(
-    field: "threadRootMessageId" | "causationId" | "correlationId",
+    field:
+      | "expectedLatestMessageId"
+      | "threadRootMessageId"
+      | "causationId"
+      | "correlationId",
   ) {
     const raw = input[field];
     if (raw === undefined) return undefined;
@@ -1231,6 +1879,7 @@ export function parseSendMessageCommand(
     issues.push(`invalid ${field}`);
     return undefined;
   }
+  const expectedLatestMessageId = reference("expectedLatestMessageId");
   const parsedRoot = reference("threadRootMessageId");
   const causationId = reference("causationId");
   const correlationId = reference("correlationId");
@@ -1261,12 +1910,7 @@ export function parseSendMessageCommand(
       parsedSenderHarness = normalizedHarness.value;
     }
   }
-  if (
-    !parsedConversation.ok ||
-    !parsedKey.ok ||
-    firstBlock === undefined ||
-    issues.length > 0
-  ) {
+  if (!parsedConversation.ok || !parsedKey.ok || issues.length > 0) {
     return Effect.fail(
       new InvalidInput({
         reason: issues[0] ?? "invalid send message input",
@@ -1278,10 +1922,14 @@ export function parseSendMessageCommand(
     _tag: "SendMessage",
     conversationId: parsedConversation.value,
     idempotencyKey: parsedKey.value,
-    blocks: [firstBlock, ...restBlocks],
+    blocks: input.blocks,
     ...(causationId === undefined ? {} : { causationId }),
     ...(correlationId === undefined ? {} : { correlationId }),
+    ...(expectedLatestMessageId === undefined
+      ? {}
+      : { expectedLatestMessageId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
+    ...(input.syncExternal === false ? { syncExternal: false } : {}),
     ...(input.broadcastToChannel !== undefined
       ? { broadcastToChannel: input.broadcastToChannel }
       : {}),
@@ -1348,9 +1996,13 @@ export function parseEditMessageCommand(
   });
 }
 
-export function parseDeleteMessageCommand(
-  input: DeleteMessageInput,
-): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+function parseMessageTarget(input: {
+  readonly conversationId: string;
+  readonly messageId: string;
+}): Effect.Effect<
+  { readonly conversationId: ConversationId; readonly messageId: MessageId },
+  InvalidInput
+> {
   const parsedConv = parseConversationId(input.conversationId);
   const parsedMsg = parseMessageId(input.messageId);
   if (!parsedConv.ok || !parsedMsg.ok) {
@@ -1360,10 +2012,37 @@ export function parseDeleteMessageCommand(
     return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
   }
   return Effect.succeed({
-    _tag: "DeleteMessageCommand",
     conversationId: parsedConv.value,
     messageId: parsedMsg.value,
   });
+}
+
+export function parseDeleteMessageCommand(
+  input: DeleteMessageInput,
+): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+  return parseMessageTarget(input).pipe(
+    Effect.map((target) => ({
+      _tag: "DeleteMessageCommand",
+      ...target,
+      ...(input.deleteFiles !== undefined
+        ? { deleteFiles: input.deleteFiles }
+        : {}),
+      ...(input.artefactIds !== undefined
+        ? { artefactIds: input.artefactIds }
+        : {}),
+    })),
+  );
+}
+
+export function parsePreviewMessageDeletionQuery(
+  input: PreviewMessageDeletionInput,
+): Effect.Effect<PreviewMessageDeletionQuery, InvalidInput> {
+  return parseMessageTarget(input).pipe(
+    Effect.map((target) => ({
+      _tag: "PreviewMessageDeletionQuery",
+      ...target,
+    })),
+  );
 }
 
 export function parseListThreadMessagesQuery(
@@ -1466,7 +2145,10 @@ export function parseListMessagesQuery(
       }),
     );
   }
+  const label = parseLabelFilter(input.label);
+  if (label instanceof InvalidInput) return Effect.fail(label);
   return Effect.succeed({
+    ...(label ? { label } : {}),
     _tag: "ListMessagesQuery",
     conversationId: parsedConv.value,
     limit,
@@ -1497,6 +2179,8 @@ export function parseListMessageRevisionsQuery(
 export function parseSearchMessagesQuery(
   input: SearchMessagesInput,
 ): Effect.Effect<SearchMessagesQueryCommand, InvalidInput> {
+  const groupPrefix = parseGroupFilter(input.groupPrefix);
+  if (groupPrefix instanceof InvalidInput) return Effect.fail(groupPrefix);
   const trimmed = input.query.trim();
   const codePointLen = Array.from(trimmed).length;
   if (codePointLen < 1 || codePointLen > MAX_SEARCH_QUERY_CODE_POINTS) {
@@ -1546,6 +2230,7 @@ export function parseSearchMessagesQuery(
   }
   return Effect.succeed({
     _tag: "SearchMessagesQueryCommand",
+    ...(groupPrefix !== undefined ? { groupPrefix } : {}),
     query: trimmed,
     ...(parsedConv !== undefined ? { conversationId: parsedConv } : {}),
     ...(parsedSender !== undefined
@@ -1668,6 +2353,11 @@ export function toConversationMessageWireRecord(
 ): ConversationMessage {
   return {
     ...toDeliveryMessageWireRecord(message),
+    syncExternal: message.syncExternal ?? true,
+    labels: message.labels ?? [],
+    ...(message.reactions === undefined
+      ? {}
+      : { reactions: message.reactions }),
     senderHandle: message.senderHandle,
     ...(message.senderKind !== undefined
       ? { senderKind: message.senderKind }
@@ -1708,10 +2398,7 @@ export function toDeliveryMessageWireRecord(
     case "redacted":
     case "live":
       return {
-        status:
-          message.kind !== "message" && message.blocks[0].type === "redacted"
-            ? "redacted"
-            : "live",
+        status: message.blocks[0].type === "redacted" ? "redacted" : "live",
         id: message.id,
         conversationId: message.conversationId,
         senderParticipantId: message.senderParticipantId,
@@ -1779,9 +2466,46 @@ export function toDeliveryMessageWireRecord(
   }
 }
 
+export const HELD_TEXT_PLACE = "Library, then Knowledge";
+export const TOOK_THE_PLACE =
+  "This text took the place of your earlier reply here, and nobody reads that reply now. If it had something more, send one text with all of it.";
+
+const NEXT_STEP_OF_A_SEND = {
+  waits: `Your person must say yes before this message goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again. Do not write it in a different place. Continue with other work.`,
+  waitsAsReply:
+    "When this thread began with an open question to you, this message can become your answer after the yes.",
+  newerText:
+    "An earlier message of yours still waits here, so Nech did not keep this one. Your person sees that you wrote again. Wait for the decision, or tell your person what changed.",
+  changedByPerson:
+    "Your person sent a different text in place of yours. Read it with messages_list, and do not send your text again.",
+} as const;
+
 export function toSendMessageWireRecord(
-  posted: PostedMessage,
+  posted: PostedMessage | HeldMessage,
 ): SendMessageResponse {
+  if (posted.waitsForPerson === true)
+    return {
+      id: null,
+      conversationId: posted.conversationId,
+      sequence: null,
+      postedAt: null,
+      inboxCount: 0,
+      replayed: posted.replayed,
+      threadRootMessageId: posted.threadRootMessageId,
+      syncExternal: posted.syncExternal ?? true,
+      broadcastToChannel: posted.broadcastToChannel,
+      mentionParticipantIds: [...posted.mentionParticipantIds],
+      waitsForPerson: true,
+      nextStep: posted.isNewerText
+        ? NEXT_STEP_OF_A_SEND.newerText
+        : [
+            NEXT_STEP_OF_A_SEND.waits,
+            ...(posted.threadRootMessageId === null
+              ? []
+              : [NEXT_STEP_OF_A_SEND.waitsAsReply]),
+            ...(posted.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+          ].join(" "),
+    };
   return {
     id: posted.id,
     conversationId: posted.conversationId,
@@ -1790,8 +2514,14 @@ export function toSendMessageWireRecord(
     inboxCount: posted.inboxCount,
     replayed: posted.replayed,
     threadRootMessageId: posted.threadRootMessageId,
+    syncExternal: posted.syncExternal ?? true,
     broadcastToChannel: posted.broadcastToChannel,
     mentionParticipantIds: [...posted.mentionParticipantIds],
+    ...(posted.wasChangedByPerson === true
+      ? { nextStep: NEXT_STEP_OF_A_SEND.changedByPerson }
+      : posted.tookPlaceOfReply === true
+        ? { nextStep: TOOK_THE_PLACE }
+        : {}),
   };
 }
 
@@ -1826,6 +2556,28 @@ export function toDeleteMessageWireRecord(
     deletedAt: deleted.deletedAt.toISOString(),
     deletedByParticipantId: deleted.deletedByParticipantId,
     alreadyDeleted: deleted.alreadyDeleted,
+    ...(deleted.files !== undefined
+      ? {
+          files: deleted.files.map(({ artefactId, filename, result }) => ({
+            artefactId,
+            filename,
+            result,
+          })),
+        }
+      : {}),
+  };
+}
+
+export function toPreviewMessageDeletionWireRecord(
+  preview: MessageDeletionPreviewSnapshot,
+): PreviewMessageDeletionResponse {
+  return {
+    files: preview.files.map((file) => ({
+      artefactId: file.artefactId,
+      filename: file.filename,
+      staysBecause: file.staysBecause,
+      uploadedByParticipantId: file.uploadedByParticipantId,
+    })),
   };
 }
 
@@ -1833,6 +2585,9 @@ export function toListThreadMessagesWireRecord(
   thread: ThreadMessagesSnapshot,
 ): ListThreadMessagesResponse {
   return {
+    ...(thread.threadPreference
+      ? { threadPreference: thread.threadPreference }
+      : {}),
     root: toConversationMessageWireRecord(thread.root),
     replies: thread.replies.map(toConversationMessageWireRecord),
     hasMore: thread.hasMore,

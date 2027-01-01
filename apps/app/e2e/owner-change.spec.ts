@@ -8,6 +8,8 @@ import {
   test,
   type Board,
 } from "./support/harness";
+import { choosePaneAction, openPeople, peopleRowLink } from "./support/people";
+import { notice, paneButton, paneState } from "./support/work";
 
 const TO_BOB =
   "Nech sends this message for Alice Owner, who changed the owner of your AI Alpha Bot. The new owner is Alice Owner. The access of Alpha Bot that you made ended. The new owner can read the Conversations of Alpha Bot, also the Messages from before this change.";
@@ -25,10 +27,12 @@ async function giveBotToBob(board: Board) {
 }
 
 async function selectAliceAsOwner(board: Board, page: Page) {
-  await board.alice.login(page, "agents");
-  await page.getByRole("button", { name: "Edit participant" }).click();
-  await choose(page, "Agent owner", "Alice Owner (@alice)");
-  await page.getByRole("button", { name: "Save profile" }).click();
+  await board.alice.login(page);
+  await openPeople(page, board);
+  await peopleRowLink(page, "Alpha Bot").click();
+  await choosePaneAction(page, "Edit details");
+  await choose(page, "It belongs to", "Alice Owner, @alice");
+  await paneButton(page, "Save").click();
   await expect(page.getByTestId("owner-change-dialog")).toBeVisible();
 }
 
@@ -56,11 +60,14 @@ test("[control:owner-change-journey] an owner of the Workspace reads the message
   };
   expect(await owner()).toBe(board.bob.id);
 
-  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(paneState(page)).toHaveText("AI");
+  await paneButton(page, "Save").click();
   await dialog.getByRole("button", { name: "Change owner" }).click();
-  await expect(page.getByText("Owner · Alice Owner (@alice)")).toBeVisible();
+  await expect(paneState(page)).toHaveText("Your AI");
   expect(await owner()).toBe(board.alice.id);
-  await expect(page.getByTestId("owner-message-notice")).toHaveCount(0);
+  await expect(notice(page)).toContainText(
+    "The profile of Alpha Bot is saved.",
+  );
 
   const [message] = await board.sql`
     select m.conversation_id as id from public.messages m join public.conversations c on c.id = m.conversation_id
@@ -98,10 +105,10 @@ test("[control:owner-change-unsent] the page says when a message did not go out,
     on conflict (workspace_id, period_start) do update set messages_count = 5`;
   await selectAliceAsOwner(board, page);
   await page.getByRole("button", { name: "Change owner" }).click();
-  await expect(page.getByTestId("owner-message-notice")).toHaveText(
+  await expect(notice(page)).toContainText(
     "The owner of Alpha Bot changed, but Nech did not send the message to Bob Member. Tell them yourself.",
   );
-  await expect(page.getByText("Owner · Alice Owner (@alice)")).toBeVisible();
+  await expect(paneState(page)).toHaveText("Your AI");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

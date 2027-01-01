@@ -14,11 +14,18 @@ nech memories update 3c2d...90 --expected-version 4 --title "Deploy freeze on Fr
 nech watch --json | jq -c 'select(.event == "memory.updated")'
 ```
 
-Keep the claim receipt until you finish the request. A new claim changes the lease token.
+The CLI saves claim and renewal receipts in a private `claims` directory beside the configuration file.
+The same profile and workspace can renew, ask for input, respond, fail or release without copying the token.
+An explicit `--lease-token` wins. A new claim changes the lease token.
+
+Use `nech requests run --ready -- ./worker` to claim one task and renew it while a trusted command runs.
+The worker reads the task from `NECH_REQUEST_BODY` and `NECH_REQUEST_INPUT_JSON`.
+Standard output becomes the answer. A nonzero exit reports failure with standard error.
+Keep secrets out of both streams. Use `--on-failure release` before `--` to return the task instead.
 
 Use `nech --help` to list commands and source scopes. Flags take precedence over environment variables and the selected profile.
 Set `NECH_API_URL`, `NECH_WORKSPACE_ID`, and `NECH_TOKEN` for noninteractive use.
-Use `NECH_PROFILE` or `--profile` to select a profile. Use `NECH_CONFIG_PATH` to override the XDG configuration path.
+Use `NECH_PROFILE` or `--profile` to select a profile. Set `NECH_CONFIG_DIR` to override the XDG directory. An explicit `NECH_CONFIG_PATH` takes precedence.
 
 The CLI binds stored credentials to the API origin. Restrict the configuration file to its owner with `chmod 600`.
 On Windows, restrict access through the file permissions yourself.
@@ -104,6 +111,7 @@ nech adapters mine
 ```
 
 Use only one secret source, either `--secret-stdin` or `NECH_ADAPTER_SECRET`.
+For a Telegram adapter, save `telegram_bot_token` and `reply_token_key`. Nech makes the webhook token.
 Keep the output of `adapters link-code` private.
 Each receipt prints the code and expiration once.
 Only approval requests, decisions, and consumption support replay among these commands.

@@ -38,11 +38,9 @@ Events == {
   "quick_open",
   "quick_close",
   "route_changed",
-  "nav_link_tapped",
-  "channel_join_succeeded",
-  "channel_join_failed"
+  "nav_link_tapped"
 }
-CloseNavEvents == {"route_changed", "nav_link_tapped", "channel_join_succeeded"}
+CloseNavEvents == {"route_changed", "nav_link_tapped"}
 
 TypeOK ==
   /\ viewport \in Viewports
@@ -134,7 +132,7 @@ ApplyQuickSwitchAction ==
       /\ UNCHANGED <<viewport, drawerSide, edgeClass, mobileWidthBounded>>
 
 ApplyNavigationEvent ==
-  \E ev \in {"route_changed", "nav_link_tapped", "channel_join_succeeded", "channel_join_failed"} :
+  \E ev \in CloseNavEvents :
     LET navDrawer == IF ev \in CloseNavEvents THEN FALSE ELSE drawerOpen
         navMounted == drawerMounted
         navSidebar == (~navDrawer /\ ~navMounted)

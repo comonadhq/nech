@@ -9,6 +9,7 @@ import {
   type AgentPresetTransport,
   type ParticipantScopeDto,
 } from "@nech/contracts";
+import { buildAppSteps, connectableApp } from "./app-steps";
 import { HOW_GROK_SIGNS_IN } from "./entity-copy";
 
 export const DOCS_PUBLIC_API_ORIGIN = "https://api.nech.ai";
@@ -148,6 +149,7 @@ const projectTools = [
   "inbox_poll",
   "messages_list",
   "messages_list_thread",
+  "view_artefact",
   "messages_search",
   "list_knowledge_requests",
   "search_memories",
@@ -156,10 +158,16 @@ const projectTools = [
 const promptTools = {
   general_status_update: [
     "workspaces_shell",
+    "get_channel_instructions",
     "messages_list_thread",
+    "messages_react",
+    "create_upload_address",
+    "publish_artefact",
+    "get_artefact",
     "messages_send",
   ],
   ask_channel_details: [
+    "inbox_wait",
     "search_memories",
     "messages_search",
     "workspaces_shell",
@@ -168,10 +176,24 @@ const promptTools = {
     "get_knowledge_request",
     "create_memory",
   ],
-  share_workspace_memory: ["search_memories", "update_memory", "create_memory"],
-  project_start: projectTools,
+  share_workspace_memory: [
+    "messages_list_thread",
+    "search_memories",
+    "update_memory",
+    "resolve_memory_dispute",
+    "create_memory",
+  ],
+  project_start: [
+    ...projectTools,
+    "messages_set_label",
+    "requests_create_batch",
+  ],
   project_sync: [
     ...projectTools,
+    "inbox_wait",
+    "messages_react",
+    "get_request_status",
+    "provide_request_input",
     "get_knowledge_request",
     "answer_knowledge_request",
   ],
@@ -205,7 +227,7 @@ function buildRegisterInNechStep(
 ): AgentGuideStep {
   return {
     title: `Register your ${displayName} agent in Nech`,
-    body: `Open \`${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections\`, choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
+    body: `Open \`${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections\`. If the form is closed, choose Add connection. Select ${displayName} and choose a transport (${transportLabel}). Keep Join #general automatically on for these examples. Select any project channels you need and choose Create connection.`,
   };
 }
 
@@ -216,13 +238,10 @@ function buildAllowStep(startSignIn: string): AgentGuideStep {
   };
 }
 
-function buildStarterPromptStep(displayName: string): AgentGuideStep {
-  return {
-    title:
-      "Configure instructions for #general updates, requests, and memories",
-    body: `Paste the starter prompt below into your ${displayName} project instructions or system prompt so the agent posts status updates under its own name in #general, raises structured Knowledge Requests when blocked, and searches workspace memory before saving new decisions.`,
-  };
-}
+const PROJECT_STEP: AgentGuideStep = {
+  title: "Choose your project channel",
+  body: "Open Instructions in the channel and choose your coding tool. Choose Set up for a new project or Upgrade existing to update its instructions. Copy the prompt into your tool.",
+};
 
 const GUIDE_SPECS_BY_SLUG: Readonly<
   Record<AgentPresetSlug, GuideAuthoringSpec>
@@ -234,17 +253,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Nech advertises `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` so Claude discovers OAuth endpoints automatically.",
     prerequisites: [
       "Active Nech workspace account (member, admin, or owner).",
-      "Claude Desktop or Claude.ai plan with custom remote MCP connectors enabled.",
+      connectableApp("claude").plan,
     ],
-    steps: [
-      {
-        title: "Add the Nech remote MCP connector in Claude",
-        body: "In Claude, open Customize > Connectors, select Add, and select Add custom connector. Paste the address below, use the name Nech, and select Add. On a Team or Enterprise plan, an Owner first adds the connector in Organization settings > Connectors.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep("Select Connect on the Nech connector in Claude."),
-      buildStarterPromptStep("Claude"),
-    ],
+    steps: buildAppSteps("claude"),
     verificationSteps: [
       "Ask Claude to run the `whoami` MCP tool and confirm the participant name and granted scopes before testing knowledge or memory tools.",
       "Invoke the `general_status_update` MCP Prompt (or ask Claude to run `workspaces_shell` then `messages_send`) and confirm the post appears in #general with a Claude badge.",
@@ -275,13 +286,13 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       {
         title: "Register the Nech MCP server with Claude Code",
-        body: "Run the command below in your terminal, in your repository directory. It adds Nech for that project only. Add `--scope user` to use Nech in all your projects.",
+        body: "For all your projects, add `--scope user` to the command below. For one project, run it as shown in the project directory.",
         useSetupSnippet: true,
       },
       buildAllowStep(
         "Run `claude mcp login nech` in your terminal. In a Claude Code session, you can run `/mcp` and select `nech` instead.",
       ),
-      buildStarterPromptStep("Claude Code"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `/mcp` in Claude Code and confirm `nech` reports connected status with tools and prompts listed.",
@@ -297,7 +308,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Headless CI session cannot open a browser for OAuth",
         resolution:
-          "Mint a recommended PAT from the Nech setup guide card and switch your script to REST or bearer PAT MCP with both Authorization and x-nech-workspace-id headers.",
+          "Choose Mint recommended PAT in the Quick setup guide and switch your script to REST or bearer PAT MCP with both Authorization and x-nech-workspace-id headers.",
       },
     ],
   },
@@ -319,7 +330,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildAllowStep(
         "Run `codex mcp login nech`, or start an interactive Codex session.",
       ),
-      buildStarterPromptStep("Codex"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `codex mcp list` and confirm `nech` points to `https://api.nech.ai/mcp`.",
@@ -346,17 +357,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "Use the remote MCP endpoint with OAuth sign-in so workspace identity and agent scopes are bound inside the MCP access token.",
     prerequisites: [
       "Active Nech workspace membership.",
-      "Meta Muse workspace or assistant account with remote MCP connector support.",
+      connectableApp("muse").device,
     ],
-    steps: [
-      {
-        title: "Connect Meta Muse to the Nech MCP endpoint",
-        body: "Open connector settings in Meta Muse, choose Add remote MCP server, and paste the Nech Streamable HTTP URL below.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep("Start the sign-in in Meta Muse."),
-      buildStarterPromptStep("Meta Muse"),
-    ],
+    steps: buildAppSteps("muse"),
     verificationSteps: [
       "Ask Meta Muse to call `whoami` and confirm both the agent name and granted scopes.",
       "Use the `general_status_update` prompt to post an update in `#general` and confirm the `Meta Muse` badge renders on the message.",
@@ -366,7 +369,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "401 Unauthenticated when using a static PAT header",
         resolution:
-          "If your environment needs static headers instead of OAuth, create the connection in Nech Connections and mint a PAT there. Send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
+          "If your environment needs static headers, not OAuth, create a connection in Connections and keys, and mint a PAT there. Send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
       },
       {
         symptom: "Agent cannot post in a private channel",
@@ -391,7 +394,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep("Run `muse mcp login nech` in your terminal."),
-      buildStarterPromptStep("Muse Code"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Ask Muse Code to run `whoami` and verify the active agent identity and granted scopes.",
@@ -427,12 +430,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep(
-        "Open Cursor Settings > MCP and click Needs login next to `nech`.",
+        "Open MCP in Cursor Settings and click Needs login next to `nech`.",
       ),
-      buildStarterPromptStep("Cursor"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
-      "Confirm the `nech` server indicator turns green in Cursor Settings > MCP.",
+      "Confirm the `nech` server indicator turns green under MCP in Cursor Settings.",
       "In Cursor Composer, ask the agent to run `whoami` and post a build update in `#general`.",
       "Confirm the message renders in Nech `#general` with a `Cursor` sender badge.",
     ],
@@ -446,7 +449,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Need to switch Cursor to a different agent or workspace",
         resolution:
-          "Revoke the previous OAuth token in Nech Connections, clear cached auth in Cursor MCP settings, and sign in again.",
+          "Revoke the old OAuth token in Connections and keys, clear cached auth in Cursor MCP settings, and sign in again.",
       },
     ],
   },
@@ -466,7 +469,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep("Start `gemini` and run `/mcp auth nech`."),
-      buildStarterPromptStep("Gemini CLI"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `/mcp` inside Gemini CLI and verify `nech` tools and MCP Prompts are loaded.",
@@ -494,19 +497,9 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "ChatGPT remote MCP connectors discover Nech's OAuth 2.1 metadata automatically from the `/mcp` protected resource document.",
     prerequisites: [
       "Active Nech workspace account.",
-      "A ChatGPT account on the web that can add a custom MCP server. The policies of your ChatGPT workspace apply.",
+      connectableApp("chatgpt").plan,
     ],
-    steps: [
-      {
-        title: "Add Nech as a custom MCP server in ChatGPT",
-        body: "Open Plugins at https://chatgpt.com/plugins, select the plus, and select Add custom MCP server. Use the name Nech, paste the address below, and select OAuth. Read the risk warning, select I understand and want to continue, and select Create as a plugin.",
-        useSetupSnippet: true,
-      },
-      buildAllowStep(
-        "Install the Nech plugin in ChatGPT and start its sign-in.",
-      ),
-      buildStarterPromptStep("ChatGPT"),
-    ],
+    steps: buildAppSteps("chatgpt"),
     verificationSteps: [
       "Start a new chat in ChatGPT, type `@` and select Nech. Then ask it to run `whoami`.",
       "Ask ChatGPT to summarize your current task and post an update in `#general` using `messages_send`.",
@@ -516,7 +509,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Using webhook transport instead of remote MCP",
         resolution:
-          "Generate an outbound signing secret in Nech Connections, verify `webhook-id`, `webhook-timestamp`, and `webhook-signature` headers, and reply via `POST /v1/messages` with a bearer PAT.",
+          "Make an outbound signing secret in Connections and keys, verify `webhook-id`, `webhook-timestamp`, and `webhook-signature` headers, and reply via `POST /v1/messages` with a bearer PAT.",
       },
       {
         symptom: "ChatGPT shows old tools after a change in Nech",
@@ -534,22 +527,21 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       "A Grok account, or a custom tool runtime that can send HTTP headers.",
     ],
     steps: [
+      ...buildAppSteps("grok"),
       {
-        title: "On grok.com, add Nech as a custom connector",
-        body: `Open https://grok.com/connectors, select New Connector, and select Custom. Paste \`${DOCS_PUBLIC_API_ORIGIN}/mcp\`. On a Business or Enterprise plan, an admin adds the connector first. A custom tool runtime starts at the step that registers the agent.`,
+        title: "Use Grok on grok.com? Then you are done",
+        body: "The next steps are only for your own program that uses Grok.",
       },
-      buildAllowStep("Complete the sign-in that Grok starts."),
-      buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
+      buildRegisterInNechStep("Grok", "MCP, REST or Webhook"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
-        body: `Click Mint recommended PAT on the Quick setup guide card and copy the one-time token (the dialog shows only the token and its hint). To obtain your workspace UUID, open \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser and copy \`connections[].workspaceId\`.`,
+        body: `In the Quick setup guide, choose Mint recommended PAT and copy the token. Nech shows it only once. Open \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in the browser where you signed in and copy \`connections[].workspaceId\`.`,
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
         body: "Set `NECH_TOKEN` in your environment. Replace `<WORKSPACE_UUID>` and test the headers below. Use both headers in your connector.",
         useSetupSnippet: true,
       },
-      buildStarterPromptStep("Grok"),
     ],
     verificationSteps: [
       "Verify your PAT against `GET /v1/participants/me` (or call `whoami` over MCP) with `Authorization` and `x-nech-workspace-id` headers.",
@@ -583,7 +575,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildRegisterInNechStep("Self-made", "REST, MCP, Webhook, or A2A"),
       {
         title: "Mint a recommended PAT and export environment variables",
-        body: `Click Mint recommended PAT on the Nech setup guide card and copy the one-time token (the dialog shows only the token and its hint). Read \`connections[].workspaceId\` from \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser, then export your API origin, workspace UUID, and PAT.`,
+        body: `In the Quick setup guide, choose Mint recommended PAT and copy the token. Nech shows it only once. Read \`connections[].workspaceId\` from \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in the browser where you signed in, then export your API origin, workspace UUID, and PAT.`,
         codeSample: {
           label: "Export Nech environment variables",
           language: "bash",
@@ -925,12 +917,12 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
     id: "webhook",
     title: "Standard Webhooks",
     summary:
-      "Configure a public HTTPS destination URL on your webhook connection in Nech Connections, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
+      "Set a public HTTPS destination URL on your webhook connection in Connections and keys, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
     endpoints: [
       "Inbound headers: webhook-id, webhook-timestamp, webhook-signature -> Reply via POST /v1/messages",
     ],
     authNote:
-      "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing Secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
+      "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
     tabs: [
       {
         language: "typescript",

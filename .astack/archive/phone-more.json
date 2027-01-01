@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "change": "phone-more",
+  "base": "b2e8b57ea72b27554da9cba2ad40e2ab73538d48",
+  "scope": [
+    {
+      "path": ".astack/archive/phone-safe-area.json",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": ".astack/phone-more-links.json",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": ".astack/proof/phone-more.json",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": ".astack/proof/phone-safe-area.json",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/e2e/one-bar.spec.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/e2e/phone-more.spec.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-tabs.spec.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/phone.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/more/page.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/account-menu.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/src/components/chrome/menu-sign.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-nav-drawer.tsx",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/page-back.tsx",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/src/components/chrome/phone-tabs.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/realtime-label.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-chat-steps.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-page-name-focus.ts",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu-items.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/components/more/more-client.tsx",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "apps/app/src/lib/step-below.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/src/lib/step-of-chats.ts",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/app/tests/phone-more.test.ts",
+      "obligation": "PHONE-MORE-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
+      "path": "formal/OneBar.cfg",
+      "obligation": "PHONE-MORE-02"
+    },
+    {
+      "path": "formal/OneBar.tla",
+      "obligation": "PHONE-MORE-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "symbol": "FramePageBarProps"
+    },
+    "terms": ["Workspace", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A phone shows one bar on each page",
+        "modelRef": "APhoneHasOneBar"
+      },
+      {
+        "name": "Each phone page has one way out.",
+        "modelRef": "APhoneAlwaysHasAWayOut"
+      },
+      {
+        "name": "The page, its bars and the safe edges use the height of the screen once.",
+        "modelRef": "ThePageEndsAtTheLowerEdge"
+      },
+      {
+        "name": "A low window links to More and a page below a tab has Back.",
+        "modelRef": "APhoneLeavesTheSection"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/phone-more-links.json",
+      "criteria": ["PHONE-MORE-01", "PHONE-MORE-02", "PHONE-MORE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which control leaves a page on a phone and which history step it uses.",
+    "callersKnow": [
+      "The main pages request tabs. Chats request Back to Chats. Other pages get Back.",
+      "The Workspace and the account share their menus with the sidebar."
+    ],
+    "deletionTest": "Without the frame, each page chooses between tabs, More and Back and handles short windows itself.",
+    "alternatives": [
+      {
+        "name": "A drawer on More",
+        "rejectedBecause": "A second copy of the navigation needs its own focus and resize rules."
+      },
+      {
+        "name": "A link that adds More to the history",
+        "rejectedBecause": "The next browser gesture takes the person back to the page they left."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "Draw"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+          "symbol": "FramePageBar"
+        },
+        "modelAction": "Draw"
+      }
+    ],
+    "omitted": [
+      "The model checks the visible way out. Browser and unit tests check the actual history, counts, menus and questions about drafts."
+    ]
+  },
+  "model": {
+    "module": "formal/OneBar.tla",
+    "config": "formal/OneBar.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Seventeen pages, three widths, two height bands, the sidebar and an open item. The top inset is 47 and the bottom inset is 34."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "APhoneHasOneBar",
+      "APhoneAlwaysHasAWayOut",
+      "ThePageEndsAtTheLowerEdge",
+      "APhoneLeavesTheSection"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "ELSE \"back\"",
+      "replacement": "ELSE \"more\"",
+      "defect": "N01: A page below More links to More instead of returning to the previous page.",
+      "expect": {
+        "kind": "invariant",
+        "name": "APhoneLeavesTheSection"
+      }
+    }
+  ],
+  "limits": [
+    "Chromium simulates the safe area. Nobody has checked the change on a physical iPhone."
+  ]
+}

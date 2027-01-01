@@ -1,11 +1,12 @@
 "use client";
+import { Subpage } from "../chrome/subpage";
 
 import type {
   CreateBillingCheckoutInputDto,
   GetBillingResponseDto,
   ListBillingPlansResponseDto,
 } from "@nech/contracts/schemas";
-import { Alert, Badge, Button, Separator } from "@nech/ui";
+import { Alert, Badge, CompactButton, Separator } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useOptionalQueryClient } from "../providers";
@@ -98,41 +99,48 @@ export function BillingClient({
   }
 
   return (
-    <section className="mx-auto w-full max-w-5xl space-y-6 overflow-y-auto p-4 sm:p-6 text-ink">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold">Billing</h1>
-        <Badge>
-          {plans.plans.find((p) => p.id === view.plan)?.name ?? view.plan}
-        </Badge>
-        {canManage && view.hasPaymentAccount && (
-          <Button
-            disabled={billingMutation.isPending}
-            onClick={() => openBilling()}
-          >
-            Manage payment
-          </Button>
+    <main>
+      <Subpage
+        title="Billing"
+        className="max-w-5xl"
+        facts={
+          <Badge>
+            {plans.plans.find((p) => p.id === view.plan)?.name ?? view.plan}
+          </Badge>
+        }
+        actions={
+          canManage &&
+          view.hasPaymentAccount && (
+            <CompactButton
+              disabled={billingMutation.isPending}
+              onClick={() => openBilling()}
+            >
+              Manage payment
+            </CompactButton>
+          )
+        }
+      >
+        <Alert>{billingStatusText(view)}</Alert>
+        {checkoutResult === "success" && (
+          <Alert>
+            Checkout finished. The plan changes when the payment provider
+            confirms it.
+          </Alert>
         )}
-      </div>
-      <Alert>{billingStatusText(view)}</Alert>
-      {checkoutResult === "success" && (
-        <Alert>
-          Checkout finished. The plan changes when the payment provider confirms
-          it.
-        </Alert>
-      )}
-      {checkoutResult === "cancel" && <Alert>Checkout canceled.</Alert>}
-      {error && <Alert tone="danger">{error}</Alert>}
-      <BillingQuotaCard quotas={view.quotas} />
-      <Separator />
-      <BillingPlansSection
-        view={view}
-        plans={plans}
-        canManage={canManage}
-        interval={interval}
-        setIntervalChoice={setIntervalChoice}
-        pending={billingMutation.isPending}
-        onOpenBilling={(plan) => openBilling(plan)}
-      />
-    </section>
+        {checkoutResult === "cancel" && <Alert>Checkout canceled.</Alert>}
+        {error && <Alert tone="danger">{error}</Alert>}
+        <BillingQuotaCard quotas={view.quotas} />
+        <Separator />
+        <BillingPlansSection
+          view={view}
+          plans={plans}
+          canManage={canManage}
+          interval={interval}
+          setIntervalChoice={setIntervalChoice}
+          pending={billingMutation.isPending}
+          onOpenBilling={(plan) => openBilling(plan)}
+        />
+      </Subpage>
+    </main>
   );
 }

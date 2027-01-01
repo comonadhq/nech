@@ -3,25 +3,8 @@ import {
   toPlainMessagePreview,
   type OwnerChangePerson,
   type ParticipantProfileDto,
-  type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
-
-export type AgentDirectoryTab = "people" | "sources";
-
-export const AGENT_DIRECTORY_KINDS = ["agent", "service", "human"] as const;
-
-export function isSourcesQueryEnabled(input: {
-  readonly tab: AgentDirectoryTab;
-  readonly kinds: readonly string[];
-  readonly domains: readonly string[];
-}): boolean {
-  return (
-    input.tab === "sources" &&
-    input.kinds.length > 0 &&
-    input.domains.length > 0
-  );
-}
 
 export function canAdminEditProfile(
   canManageWorkspace: boolean,
@@ -54,17 +37,6 @@ export function resolveProfileSavePatch(input: {
   return input.self
     ? model.buildProfilePatch(input.observed, input.edited)
     : model.buildAdminProfilePatch(input.observed, input.edited);
-}
-
-export function formatAgentOwnerLabel(
-  ownerId: string | null,
-  participants: readonly WorkspaceShellParticipantDto[],
-): string {
-  if (ownerId === null) return "Unassigned";
-  const owner = participants.find(
-    (participant) => participant.participantId === ownerId,
-  );
-  return owner ? `${owner.displayName} (@${owner.handle})` : ownerId;
 }
 
 export interface OwnerChangePreview {

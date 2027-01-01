@@ -18,7 +18,14 @@ import {
   type RequestId,
   type Result,
   type WorkspaceId,
+  UPLOAD_ADDRESS_OWNER_KINDS,
 } from "@nech/auth";
+import {
+  MAX_ARTEFACT_TITLE_CODE_POINTS,
+  UPLOAD_SENDER_KINDS,
+  type PictureShape,
+  type UploadAddressOwner,
+} from "@nech/domain";
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   getInternalRlsClient,
@@ -50,6 +57,7 @@ export type ArtefactScanResultStatus =
   "clean" | "quarantined" | "scan_failed" | "retry";
 
 export interface ArtefactVersionRecord {
+  readonly picture?: PictureShape;
   readonly id: ArtefactVersionId;
   readonly artefactId: ArtefactId;
   readonly versionNumber: number;
@@ -85,10 +93,12 @@ export interface ArtefactSummaryRecord {
   readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListItemRecord extends ArtefactSummaryRecord {
   readonly latestVersion: ArtefactVersionRecord | null;
+  readonly isInUse?: boolean;
 }
 
 export interface PublishedArtefactRecord {
@@ -118,6 +128,12 @@ export interface PublishArtefactVersionInputRecord extends PreflightPublishArtef
   readonly versionId: ArtefactVersionId;
 }
 
+export interface ArtefactPictureShapeInputRecord {
+  readonly versionId: ArtefactVersionId;
+  readonly width: number;
+  readonly height: number;
+}
+
 export type PreflightPublishArtefactOutcome =
   | { readonly _tag: "Ready" }
   | { readonly _tag: "Replayed"; readonly value: PublishedArtefactRecord };
@@ -133,6 +149,8 @@ export interface ResolvedArtefactDownloadRecord {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListCursorRecord {
@@ -270,7 +288,9 @@ export type ArtefactDbFailure =
   | { readonly _tag: "Conflict"; readonly reason: string }
   | DbFailure;
 
-function isArtefactScanStatus(value: unknown): value is ArtefactScanStatus {
+export function isArtefactScanStatus(
+  value: unknown,
+): value is ArtefactScanStatus {
   return (
     value === "pending" ||
     value === "scanning" ||
@@ -461,7 +481,7 @@ function parsePublishedRow(
   };
 }
 
-function mapPublishOutcomeFailure(outcome: string): ArtefactDbFailure {
+export function mapPublishOutcomeFailure(outcome: string): ArtefactDbFailure {
   switch (outcome) {
     case "invalid_input":
       return { _tag: "InvalidInput", reason: "invalid artefact publish input" };
@@ -510,13 +530,43 @@ function mapPublishOutcomeFailure(outcome: string): ArtefactDbFailure {
   }
 }
 
+async function readPublishedRow(
+  tx: RlsTx,
+  row: Readonly<Record<string, unknown>>,
+  replayed: boolean,
+): Promise<Result<PublishedArtefactRecord, StorageFailure>> {
+  const parsed = parsePublishedRow(row, replayed);
+  if (!parsed.ok || row.is_guest !== true) return parsed;
+  const { artefact, version } = parsed.value;
+  const seen = await tx
+    .select({
+      filename: artefactVersions.filename,
+      updatedAt: artefactVersions.updatedAt,
+      versionNumber: artefactVersions.versionNumber,
+    })
+    .from(artefactVersions)
+    .where(eq(artefactVersions.artefactId, artefact.id))
+    .orderBy(desc(artefactVersions.versionNumber));
+  return {
+    ok: true,
+    value: {
+      ...parsed.value,
+      artefact: asReaderSees(artefact, seen[0] ?? version, {
+        isGuest: true,
+        readsFirstVersion:
+          version.versionNumber === 1 || seen.at(-1)?.versionNumber === 1,
+      }),
+    },
+  };
+}
+
 export async function preflightPublishArtefactInTx(
   tx: RlsTx,
   input: PreflightPublishArtefactInputRecord,
 ): Promise<Result<PreflightPublishArtefactOutcome, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select *, private.current_principal_kind() = 'external-contact' as is_guest
       from private.preflight_publish_artefact_in_tx(
         ${input.conversationId}::uuid,
         ${input.artefactId}::uuid,
@@ -546,7 +596,7 @@ export async function preflightPublishArtefactInTx(
       return { ok: true, value: { _tag: "Ready" } };
     }
     if (first.outcome === "replayed") {
-      const parsed = parsePublishedRow(first, true);
+      const parsed = await readPublishedRow(tx, first, true);
       if (!parsed.ok) return parsed;
       return { ok: true, value: { _tag: "Replayed", value: parsed.value } };
     }
@@ -579,7 +629,7 @@ export async function publishArtefactVersionInTx(
 ): Promise<Result<PublishedArtefactRecord, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select *, private.current_principal_kind() = 'external-contact' as is_guest
       from private.publish_artefact_version_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionId}::uuid,
@@ -605,7 +655,7 @@ export async function publishArtefactVersionInTx(
       };
     }
     if (first.outcome === "ok") {
-      return parsePublishedRow(first, first.replayed === true);
+      return await readPublishedRow(tx, first, first.replayed === true);
     }
     return { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
   } catch (error) {
@@ -630,23 +680,107 @@ export async function publishArtefactVersion(
   );
 }
 
-export async function resolveArtefactDownloadInTx(
+export async function recordArtefactPictureShapeInTx(
+  tx: RlsTx,
+  input: ArtefactPictureShapeInputRecord,
+): Promise<Result<true, ArtefactDbFailure>> {
+  try {
+    const rows = await tx.execute(sql`
+      select outcome
+      from private.record_artefact_picture_shape_in_tx(
+        ${input.versionId}::uuid,
+        ${input.width}::integer,
+        ${input.height}::integer
+      )
+    `);
+    const first = rows[0];
+    if (!isRecord(first) || typeof first.outcome !== "string") {
+      return {
+        ok: false,
+        error: storageFailure(
+          "record_artefact_picture_shape_in_tx returned no row",
+        ),
+      };
+    }
+    return first.outcome === "ok"
+      ? { ok: true, value: true }
+      : { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `record_artefact_picture_shape_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
+    };
+  }
+}
+
+const UPLOAD_ADDRESS_OWNER = sql<unknown>`pg_catalog.jsonb_build_object('name', address.owner_name, 'kind', address.owner_kind)`;
+
+function readUploadAddressOwner(value: unknown): {
+  readonly uploadAddressOwner?: UploadAddressOwner;
+} {
+  if (!isRecord(value) || typeof value.name !== "string") return {};
+  const kind = UPLOAD_ADDRESS_OWNER_KINDS.find((known) => known === value.kind);
+  return {
+    uploadAddressOwner: {
+      name: value.name,
+      kind: kind === undefined ? null : UPLOAD_SENDER_KINDS[kind],
+    },
+  };
+}
+
+export const resolveArtefactDownloadInTx = (
   tx: RlsTx,
   input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
     readonly recordAudit: boolean;
   },
-): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
-  try {
-    const rows = await tx.execute(sql`
-      select *
+) =>
+  resolveDownloadWith(
+    tx,
+    sql`
+      select file.*, version.picture_width::float8 * version.picture_height as picture_points,
+             case when ${input.recordAudit}::boolean and file.version_number = 1 then (select ${UPLOAD_ADDRESS_OWNER} from private.upload_address_owners(array[file.artefact_id]) as address) end as upload_address_owner
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionNumber}::integer,
         ${input.recordAudit}::boolean
+      ) as file
+      left join public.artefact_versions as version on version.id = file.version_id
+    `,
+  );
+
+export const resolveHeldFileInTx = (
+  tx: RlsTx,
+  input: {
+    readonly pendingAnswerId: string;
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly recordAudit: boolean;
+  },
+) =>
+  resolveDownloadWith(
+    tx,
+    sql`
+      select * from private.resolve_held_file_in_tx(
+        ${input.pendingAnswerId}::uuid,
+        ${input.artefactId}::uuid,
+        ${input.versionNumber}::integer,
+        ${input.recordAudit}::boolean
       )
-    `);
+    `,
+  );
+
+async function resolveDownloadWith(
+  tx: RlsTx,
+  query: SQL,
+): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
+  try {
+    const rows = await tx.execute(query);
     const first = rows[0];
     if (!isRecord(first) || typeof first.outcome !== "string") {
       return {
@@ -701,6 +835,11 @@ export async function resolveArtefactDownloadInTx(
             detectedMimeType: first.detected_mime_type,
             sizeBytes: sizeBytes.value,
             sha256: first.sha256,
+            picturePoints:
+              typeof first.picture_points === "number"
+                ? first.picture_points
+                : null,
+            ...readUploadAddressOwner(first.upload_address_owner),
           },
         };
       }
@@ -930,6 +1069,45 @@ function parseSelectedArtefactRow(row: {
   };
 }
 
+export const nameOfFile = (
+  title: string,
+  filename: string,
+  readsFirstVersion: boolean,
+): string =>
+  readsFirstVersion
+    ? title
+    : Array.from(filename).slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS).join("");
+
+function asReaderSees(
+  artefact: ArtefactSummaryRecord,
+  newest: Pick<
+    ArtefactVersionRecord,
+    "filename" | "updatedAt" | "versionNumber"
+  >,
+  {
+    isGuest,
+    readsFirstVersion,
+    uploadAddressOwner,
+  }: {
+    readonly isGuest: boolean;
+    readonly readsFirstVersion: boolean;
+    readonly uploadAddressOwner?: unknown;
+  },
+): ArtefactSummaryRecord {
+  return {
+    ...artefact,
+    title: nameOfFile(artefact.title, newest.filename, readsFirstVersion),
+    description: readsFirstVersion ? artefact.description : null,
+    latestVersionNumber: newest.versionNumber,
+    updatedAt: isGuest
+      ? (artefact.revokedAt ?? newest.updatedAt)
+      : artefact.updatedAt,
+    ...(newest.versionNumber > 1
+      ? {}
+      : readUploadAddressOwner(uploadAddressOwner)),
+  };
+}
+
 const PUBLIC_ARTEFACT_COLUMNS = {
   id: artefacts.id,
   conversationId: artefacts.conversationId,
@@ -946,6 +1124,13 @@ const PUBLIC_ARTEFACT_COLUMNS = {
   createdAt: artefacts.createdAt,
   updatedAt: artefacts.updatedAt,
 };
+
+const idsForSql = (ids: readonly ArtefactId[]) => `{${ids.join(",")}}`;
+
+const ownersOfAddresses = (ids: readonly ArtefactId[]) => ({
+  owners: sql`private.upload_address_owners(${idsForSql(ids)}::uuid[]) as address`,
+  isOfFile: sql`address.artefact_id = ${artefactVersions.artefactId}`,
+});
 
 const PUBLIC_ARTEFACT_VERSION_COLUMNS = {
   id: artefactVersions.id,
@@ -979,7 +1164,10 @@ export async function listArtefactsInTx(
 
   try {
     const scopeCheck = await tx.execute(
-      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active`,
+      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active,
+        private.current_principal_kind() = 'external-contact' as is_guest,
+        private.has_scope('messages:read') and private.has_scope('handoffs:read')
+          and private.has_scope('knowledge:read') and private.has_scope('requests:read') as reads_each_use`,
     );
     const firstCheck = scopeCheck[0];
     if (!isRecord(firstCheck) || firstCheck.allowed !== true) {
@@ -995,6 +1183,8 @@ export async function listArtefactsInTx(
       };
     }
 
+    const readsEachUse =
+      firstCheck.reads_each_use === true && firstCheck.is_guest !== true;
     const conditions: SQL[] = [];
     if (query.conversationId !== undefined) {
       conditions.push(eq(artefacts.conversationId, query.conversationId));
@@ -1033,18 +1223,27 @@ export async function listArtefactsInTx(
       cursorStrings.push(row.createdAtCursor);
     }
 
-    const latestByArtefact = new Map<ArtefactId, ArtefactVersionRecord>();
+    const seenByArtefact = new Map<
+      ArtefactId,
+      {
+        readonly newest: ArtefactVersionRecord;
+        readonly readsFirstVersion: boolean;
+        readonly uploadAddressOwner: unknown;
+      }
+    >();
+    const inUse = new Set<string>();
     if (summaries.length > 0) {
       const ids = summaries.map((item) => item.id);
-      const latestMap = new Map<ArtefactId, number>(
-        summaries.map((item) => [item.id, item.latestVersionNumber]),
-      );
+      const { owners, isOfFile } = ownersOfAddresses(ids);
       const versionRows = await tx
-        .selectDistinctOn(
-          [artefactVersions.artefactId],
-          PUBLIC_ARTEFACT_VERSION_COLUMNS,
-        )
+        .selectDistinctOn([artefactVersions.artefactId], {
+          ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
+          readsFirstVersion: sql<boolean>`min(${artefactVersions.versionNumber}) over (partition by ${artefactVersions.artefactId}) = 1`,
+          isInUse: sql<boolean>`${artefactVersions.artefactId} in (select artefact_id from private.artefact_ids_in_use(${idsForSql(ids)}::uuid[]))`,
+          uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
+        })
         .from(artefactVersions)
+        .leftJoin(owners, isOfFile)
         .where(inArray(artefactVersions.artefactId, ids))
         .orderBy(
           artefactVersions.artefactId,
@@ -1052,23 +1251,32 @@ export async function listArtefactsInTx(
         );
 
       for (const verRow of versionRows) {
+        if (verRow.isInUse) inUse.add(verRow.artefactId);
         const parsedVer = parseSelectedVersionRow(verRow);
         if (!parsedVer.ok) return parsedVer;
-        const wanted = latestMap.get(parsedVer.value.artefactId);
-        if (
-          wanted !== undefined &&
-          parsedVer.value.versionNumber === wanted &&
-          !latestByArtefact.has(parsedVer.value.artefactId)
-        ) {
-          latestByArtefact.set(parsedVer.value.artefactId, parsedVer.value);
-        }
+        seenByArtefact.set(parsedVer.value.artefactId, {
+          newest: parsedVer.value,
+          readsFirstVersion: verRow.readsFirstVersion,
+          uploadAddressOwner: verRow.uploadAddressOwner,
+        });
       }
     }
 
-    const items: ArtefactListItemRecord[] = summaries.map((summary) => ({
-      ...summary,
-      latestVersion: latestByArtefact.get(summary.id) ?? null,
-    }));
+    const items: ArtefactListItemRecord[] = summaries.map((summary) => {
+      const seen = seenByArtefact.get(summary.id);
+      const isInUse = readsEachUse ? { isInUse: inUse.has(summary.id) } : {};
+      return seen === undefined
+        ? { ...summary, latestVersion: null, ...isInUse }
+        : {
+            ...isInUse,
+            ...asReaderSees(summary, seen.newest, {
+              isGuest: firstCheck.is_guest === true,
+              readsFirstVersion: seen.readsFirstVersion,
+              uploadAddressOwner: seen.uploadAddressOwner,
+            }),
+            latestVersion: seen.newest,
+          };
+    });
 
     const lastSummary = summaries[summaries.length - 1];
     const lastCursorStr = cursorStrings[cursorStrings.length - 1];
@@ -1113,7 +1321,8 @@ export async function getArtefactInTx(
 ): Promise<Result<GetArtefactResultRecord, ArtefactDbFailure>> {
   try {
     const scopeCheck = await tx.execute(
-      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active`,
+      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active,
+        private.current_principal_kind() = 'external-contact' as is_guest`,
     );
     const firstCheck = scopeCheck[0];
     if (!isRecord(firstCheck) || firstCheck.allowed !== true) {
@@ -1148,9 +1357,16 @@ export async function getArtefactInTx(
     const parsedArt = parseSelectedArtefactRow(artRow);
     if (!parsedArt.ok) return parsedArt;
 
+    const { owners, isOfFile } = ownersOfAddresses([parsedArt.value.id]);
     const verRows = await tx
-      .select(PUBLIC_ARTEFACT_VERSION_COLUMNS)
+      .select({
+        ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
+        width: artefactVersions.pictureWidth,
+        height: artefactVersions.pictureHeight,
+        uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
+      })
       .from(artefactVersions)
+      .leftJoin(owners, isOfFile)
       .where(eq(artefactVersions.artefactId, parsedArt.value.id))
       .orderBy(desc(artefactVersions.versionNumber));
 
@@ -1158,13 +1374,26 @@ export async function getArtefactInTx(
     for (const verRow of verRows) {
       const parsedVer = parseSelectedVersionRow(verRow);
       if (!parsedVer.ok) return parsedVer;
-      versions.push(parsedVer.value);
+      const { width, height } = verRow;
+      versions.push(
+        width === null || height === null
+          ? parsedVer.value
+          : { ...parsedVer.value, picture: { width, height } },
+      );
     }
 
+    const newest = versions[0];
     return {
       ok: true,
       value: {
-        artefact: parsedArt.value,
+        artefact:
+          newest === undefined
+            ? parsedArt.value
+            : asReaderSees(parsedArt.value, newest, {
+                isGuest: firstCheck.is_guest === true,
+                readsFirstVersion: versions.at(-1)?.versionNumber === 1,
+                uploadAddressOwner: verRows[0]?.uploadAddressOwner,
+              }),
         versions,
       },
     };

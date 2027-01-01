@@ -13,6 +13,8 @@ import {
 import {
   GUEST_CONTACT_HEADER,
   GUEST_EXPIRES_AT_HEADER,
+  guestDeadline,
+  isGuestSessionExpired,
   isTransientGuestBootError,
   parseContactSelfDto,
   parseGuestGrantScopes,
@@ -120,10 +122,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       historyMode: contact.historyMode,
       pinnedThreadRootId: contact.pinnedThreadRootId,
       scopes: liveScopes,
-      hardExpiresAt:
-        contact.hardExpiresAt ??
-        contact.credentialExpiresAt ??
-        session.hardExpiresAt,
+      hardExpiresAt: guestDeadline(
+        guestDeadline(session.hardExpiresAt, contact.hardExpiresAt),
+        contact.credentialExpiresAt,
+      ),
       retryAfterSeconds: null,
     };
     return NextResponse.json(publicView, {
@@ -132,6 +134,25 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     });
   }
 
+  if (upstream.status === 401) {
+    const serverTime = Date.parse(
+      upstream.headers.get("x-nech-server-time") ?? "",
+    );
+    if (
+      isGuestSessionExpired(
+        session.hardExpiresAt,
+        Math.max(Date.now(), Number.isFinite(serverTime) ? serverTime : 0),
+      )
+    )
+      return guestJsonError(
+        401,
+        "GUEST_SESSION_EXPIRED",
+        "Guest session has expired.",
+        {
+          [GUEST_CONTACT_HEADER]: session.contactId,
+        },
+      );
+  }
   const error = readApiErrorBody(body);
   if (upstream.status === 403 && error.code === "CONTACT_PENDING_APPROVAL") {
     const publicView: GuestSessionPublicView = {

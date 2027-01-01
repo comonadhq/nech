@@ -40,16 +40,17 @@ import {
 } from "@nech/domain";
 import {
   sendMessage,
+  type AnswerKnowledgeReceipt,
   type ParticipantInvocation,
   type UnitOfWork,
 } from "@nech/application";
-import type { ParticipantPrincipal, Result } from "@nech/auth";
+import type { ParticipantId, ParticipantPrincipal, Result } from "@nech/auth";
 import {
   CreateInvitationInputSchema,
   CreateShareLinkMcpInputSchema,
   InvitationSummarySchema,
   ContactSelfSchema,
-  ContactSummarySchema,
+  ManagedContactSchema,
   ConnectLimitsSchema,
   ConnectTextSchema,
   UuidStringSchema,
@@ -66,10 +67,22 @@ import {
   AdminCancelRequestResponseSchema,
   AdminRevokeArtefactInputSchema,
   AdminRevokeArtefactResponseSchema,
+  DescribeAgentInputSchema,
+  DescribeAgentResponseSchema,
   RenameAgentInputSchema,
   AdminUpdateParticipantProfileInputSchema,
   RenameAgentResponseSchema,
   AdminUpdateParticipantProfileResponseSchema,
+  ListHeldFilesInputSchema,
+  ListHeldFilesResponseSchema,
+  ListPendingAnswersInputSchema,
+  ListPendingAnswersResponseSchema,
+  DecidePendingAnswerInputSchema,
+  DecidePendingAnswerResponseSchema,
+  ListAnswerPermissionsInputSchema,
+  ListAnswerPermissionsResponseSchema,
+  EndAnswerPermissionInputSchema,
+  EndAnswerPermissionResponseSchema,
   AnswerKnowledgeInputSchema,
   AnswerKnowledgeResponseSchema,
   ApproveOAuthInputSchema,
@@ -98,6 +111,12 @@ import {
   CreateHandoffInputSchema,
   CreateHandoffResponseSchema,
   CreateMemoryInputSchema,
+  CreateRequestBatchInputSchema,
+  CreateRequestBatchResponseSchema,
+  type CreateRequestBatchInput,
+  type CreateRequestBatchResponse,
+  parseCreateRequestBatchCommand,
+  toRequestSummaryWireRecord,
   CreateRequestInputSchema,
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
@@ -108,7 +127,41 @@ import {
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
+  PreviewMessageDeletionInputSchema,
+  PreviewMessageDeletionResponseSchema,
   DisputeMemoryInputSchema,
+  ThreadTargetSchema,
+  SnoozeThreadInputSchema,
+  ChannelSyncCreateInputSchema,
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncListDeliveriesInputSchema,
+  ChannelSyncListDeliveriesResponseSchema,
+  ChannelSyncListInputSchema,
+  ChannelSyncListResponseSchema,
+  ChannelSyncReceiptSchema,
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncUpdateInputSchema,
+  ScheduleMessageInputSchema,
+  ScheduleMessageResponseSchema,
+  ListScheduledMessagesInputSchema,
+  ListScheduledMessagesResponseSchema,
+  CancelScheduledMessageInputSchema,
+  CancelScheduledMessageResponseSchema,
+  ThreadPreferenceResponseSchema,
+  type SetThreadLabelInput,
+  SetThreadLabelInputSchema,
+  type SetThreadLabelResponse,
+  SetThreadLabelResponseSchema,
+  type RemoveThreadLabelInput,
+  RemoveThreadLabelInputSchema,
+  type RemoveThreadLabelResponse,
+  RemoveThreadLabelResponseSchema,
+  type MessageReactionInput,
+  type ReactToMessageResponse,
+  type UnreactToMessageResponse,
+  MessageReactionInputSchema,
+  ReactToMessageResponseSchema,
+  UnreactToMessageResponseSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
   ExportHandoffInputSchema,
@@ -122,6 +175,10 @@ import {
   FindKnowledgeSourcesResponseSchema,
   GetArtefactInputSchema,
   GetArtefactResponseSchema,
+  parseViewArtefactQuery,
+  toViewArtefactWireRecord,
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
   GetChannelInstructionsInputSchema,
   GetChannelInstructionsResponseSchema,
   GetHandoffExportInputSchema,
@@ -140,9 +197,26 @@ import {
   GetRequestStatusResponseSchema,
   HandoffRefBlockSchema,
   HumanWorkspacesResponseSchema,
+  InboxWaitInputSchema,
+  InboxWaitResultSchema,
+  type InboxWaitInput,
+  type InboxWaitResult,
+  parseInboxWaitQuery,
   InboxPollInputSchema,
   InboxPollResponseSchema,
   InvalidInput,
+  type CreateSandboxTokenInput,
+  type CreateSandboxTokenResponse,
+  type ListSandboxTokensInput,
+  type ListSandboxTokensResponse,
+  type RevokeSandboxTokenInput,
+  type RevokeSandboxTokenResponse,
+  CreateSandboxTokenInputSchema,
+  CreateSandboxTokenResponseSchema,
+  ListSandboxTokensInputSchema,
+  ListSandboxTokensResponseSchema,
+  RevokeSandboxTokenInputSchema,
+  RevokeSandboxTokenResponseSchema,
   IssueCredentialInputSchema,
   IssueCredentialResponseSchema,
   IssueStreamTicketInputSchema,
@@ -239,6 +313,7 @@ import {
   parseAdminCancelHandoffCommand,
   parseAdminCancelRequestCommand,
   parseAdminRevokeArtefactCommand,
+  parseDescribeAgentCommand,
   parseRenameAgentCommand,
   parseAdminUpdateParticipantProfileCommand,
   parseAnswerKnowledgeCommand,
@@ -262,6 +337,7 @@ import {
   parseRenameWorkspaceCommand,
   parseDeclineRequestCommand,
   parseDeleteMessageCommand,
+  parsePreviewMessageDeletionQuery,
   parseDisputeMemoryCommand,
   parseEditMessageCommand,
   parseExtractMemoriesCommand,
@@ -291,6 +367,8 @@ import {
   parseListRequestsQuery,
   parseListSigningSecretsCommand,
   parseAgentReportQuery,
+  parseReadWorkQuery,
+  parseWorkChatsQuery,
   parseListMessagesQuery,
   parseListThreadMessagesQuery,
   parseMarkConversationReadCommand,
@@ -348,6 +426,12 @@ import {
   RespondToRequestInputSchema,
   ReturnHandoffResultInputSchema,
   ReturnRequestInputSchema,
+  CloseUploadInputSchema,
+  CloseUploadResponseSchema,
+  StartUploadInputSchema,
+  StartUploadResponseSchema,
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
   RevokeArtefactInputSchema,
   RevokeArtefactResponseSchema,
   RevokeConnectionInputSchema,
@@ -369,6 +453,7 @@ import {
   SupersedeMemoryInputSchema,
   toAdminCancelRequestWireRecord,
   toAnswerKnowledgeWireRecord,
+  toWaitingAnswerWireRecord,
   toAskKnowledgeWireRecord,
   toCancelKnowledgeRequestWireRecord,
   toChannelInstructionsWireRecord,
@@ -381,6 +466,7 @@ import {
   toCreateWorkspaceWireRecord,
   toRenameWorkspaceWireRecord,
   toDeleteMessageWireRecord,
+  toPreviewMessageDeletionWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
   toExtractMemoriesWireRecord,
@@ -410,6 +496,8 @@ import {
   toListRequestsWireRecord,
   toListSigningSecretsWireRecord,
   toListAgentReportsWireRecord,
+  toOpenWorkItemWireRecord,
+  toReadWorkWireRecord,
   toListMessagesWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
@@ -459,13 +547,15 @@ import {
   type AdminRevokeArtefactCommand,
   type AdminRevokeArtefactInput,
   type AdminRevokeArtefactResponse,
+  type DescribeAgentCommand,
+  type DescribeAgentInput,
+  type DescribeAgentResponse,
   type RenameAgentCommand,
   type AdminUpdateParticipantProfileCommand,
   type RenameAgentInput,
   type AdminUpdateParticipantProfileInput,
   type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
-  type AnsweredKnowledgeSnapshot,
   type AnswerKnowledgeCommand,
   type AnswerKnowledgeInput,
   type AnswerKnowledgeResponse,
@@ -535,6 +625,10 @@ import {
   type DeleteMessageCommand,
   type DeleteMessageInput,
   type DeleteMessageResponse,
+  type MessageDeletionPreviewSnapshot,
+  type PreviewMessageDeletionInput,
+  type PreviewMessageDeletionQuery,
+  type PreviewMessageDeletionResponse,
   type DestinationPolicyOptions,
   type DestinationRejected,
   type DisputeMemoryInput,
@@ -560,6 +654,10 @@ import {
   type GetArtefactInput,
   type GetArtefactQuery,
   type GetArtefactResponse,
+  type ViewArtefactInput,
+  type ViewArtefactQuery,
+  type ViewArtefactResponse,
+  type ViewedArtefact,
   type GetArtefactSnapshot,
   type GetChannelInstructionsInput,
   type GetChannelInstructionsResponse,
@@ -642,6 +740,12 @@ import {
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
   type PublishArtefactCommand,
+  type CloseUploadInput,
+  type CloseUploadResponse,
+  type CreateUploadAddressInput,
+  type CreateUploadAddressResponse,
+  type StartUploadInput,
+  type StartUploadResponse,
   type PublishArtefactInput,
   type PublishArtefactResponse,
   type PublishedArtefactSnapshot,
@@ -696,6 +800,23 @@ import {
   type AgentReportQuery,
   type ListAgentReportsInput,
   type ListAgentReportsResponse,
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  ReadWorkInputSchema,
+  ReadWorkResponseSchema,
+  type AgentReportConversation,
+  type ListWorkChatsInput,
+  type ListWorkChatsResponse,
+  type OpenWorkItem,
+  type OpenWorkItemInput,
+  type OpenWorkItemResponse,
+  type ReadWorkInput,
+  type ReadWorkResponse,
+  type WorkItemRef,
+  type WorkPageAnswer,
+  type WorkQuery,
   type ListMessagesQuery,
   type ListMessagesResponse,
   type ListThreadMessagesInput,
@@ -709,6 +830,7 @@ import {
   type MarkConversationReadInput,
   type MarkConversationReadResponse,
   type MessageRevisionsListSnapshot,
+  type HeldMessage,
   type PostedMessage,
   type PostMessageFailure,
   type PreviewWorkspaceInviteCommand,
@@ -974,7 +1096,7 @@ const contactReason = Schema.Struct({
     ConnectTextSchema.check(Schema.isMinLength(1), Schema.isMaxLength(240)),
   ),
 });
-const contactResult = Schema.Struct({ contact: ContactSummarySchema });
+const contactResult = Schema.Struct({ contact: ManagedContactSchema });
 export const createInvitationContract = createContractBridge(
   "invitations.create",
   CreateInvitationInputSchema,
@@ -1004,7 +1126,7 @@ export const revokeInvitationContract = createContractBridge(
 export const listContactsContract = createContractBridge(
   "contacts.list",
   noConnectInput,
-  Schema.Struct({ contacts: Schema.Array(ContactSummarySchema) }),
+  Schema.Struct({ contacts: Schema.Array(ManagedContactSchema) }),
   { input: "ListContactsInput", output: "ListContactsResponse" },
 );
 export const approveContactContract = createContractBridge(
@@ -1142,6 +1264,39 @@ export const decideApprovalContract = createContractBridge(
   DecideApprovalInputSchema,
   DecideApprovalResponseSchema,
   { input: "DecideApprovalInput", output: "DecideApprovalResponse" },
+);
+export const listHeldFilesContract = createContractBridge(
+  "knowledge.listHeldFiles",
+  ListHeldFilesInputSchema,
+  ListHeldFilesResponseSchema,
+  { input: "ListHeldFilesInput", output: "ListHeldFilesResponse" },
+);
+export const listPendingAnswersContract = createContractBridge(
+  "knowledge.listPendingAnswers",
+  ListPendingAnswersInputSchema,
+  ListPendingAnswersResponseSchema,
+  { input: "ListPendingAnswersInput", output: "ListPendingAnswersResponse" },
+);
+export const decidePendingAnswerContract = createContractBridge(
+  "knowledge.decidePendingAnswer",
+  DecidePendingAnswerInputSchema,
+  DecidePendingAnswerResponseSchema,
+  { input: "DecidePendingAnswerInput", output: "DecidePendingAnswerResponse" },
+);
+export const listAnswerPermissionsContract = createContractBridge(
+  "knowledge.listAnswerPermissions",
+  ListAnswerPermissionsInputSchema,
+  ListAnswerPermissionsResponseSchema,
+  {
+    input: "ListAnswerPermissionsInput",
+    output: "ListAnswerPermissionsResponse",
+  },
+);
+export const endAnswerPermissionContract = createContractBridge(
+  "knowledge.endAnswerPermission",
+  EndAnswerPermissionInputSchema,
+  EndAnswerPermissionResponseSchema,
+  { input: "EndAnswerPermissionInput", output: "EndAnswerPermissionResponse" },
 );
 export const setPolicyContract = createContractBridge(
   "policies.set",
@@ -1537,6 +1692,11 @@ const namedContracts = [
   ["ConsumeApproval", consumeApprovalContract],
   ["CancelApproval", cancelApprovalContract],
   ["DecideApproval", decideApprovalContract],
+  ["ListPendingAnswers", listPendingAnswersContract],
+  ["ListHeldFiles", listHeldFilesContract],
+  ["DecidePendingAnswer", decidePendingAnswerContract],
+  ["ListAnswerPermissions", listAnswerPermissionsContract],
+  ["EndAnswerPermission", endAnswerPermissionContract],
   ["SetPolicy", setPolicyContract],
   ["GetBilling", getBillingContract],
   ["ListBillingPlans", listBillingPlansContract],
@@ -1585,6 +1745,144 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const channelSyncCreateContract = createContractBridge(
+  "channelSync.create",
+  ChannelSyncCreateInputSchema,
+  ChannelSyncReceiptSchema,
+  { input: "ChannelSyncCreateInput", output: "ChannelSyncCreateResponse" },
+);
+export const channelSyncListContract = createContractBridge(
+  "channelSync.list",
+  ChannelSyncListInputSchema,
+  ChannelSyncListResponseSchema,
+  { input: "ChannelSyncListInput", output: "ChannelSyncListResponse" },
+);
+export const channelSyncUpdateContract = createContractBridge(
+  "channelSync.update",
+  ChannelSyncUpdateInputSchema,
+  ChannelSyncReceiptSchema,
+  { input: "ChannelSyncUpdateInput", output: "ChannelSyncUpdateResponse" },
+);
+export const channelSyncSetCredentialsContract = createContractBridge(
+  "channelSync.setCredentials",
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncSetCredentialsInput",
+    output: "ChannelSyncSetCredentialsResponse",
+  },
+);
+export const channelSyncListDeliveriesContract = createContractBridge(
+  "channelSync.listDeliveries",
+  ChannelSyncListDeliveriesInputSchema,
+  ChannelSyncListDeliveriesResponseSchema,
+  {
+    input: "ChannelSyncListDeliveriesInput",
+    output: "ChannelSyncListDeliveriesResponse",
+  },
+);
+export const channelSyncApproveDeliveryContract = createContractBridge(
+  "channelSync.approveDelivery",
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncApproveDeliveryInput",
+    output: "ChannelSyncApproveDeliveryResponse",
+  },
+);
+export const channelSyncRejectDeliveryContract = createContractBridge(
+  "channelSync.rejectDelivery",
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncRejectDeliveryInput",
+    output: "ChannelSyncRejectDeliveryResponse",
+  },
+);
+export const scheduleMessageContract = createContractBridge(
+  "messages.schedule",
+  ScheduleMessageInputSchema,
+  ScheduleMessageResponseSchema,
+  { input: "ScheduleMessageInput", output: "ScheduleMessageResponse" },
+);
+export const listScheduledMessagesContract = createContractBridge(
+  "messages.listScheduled",
+  ListScheduledMessagesInputSchema,
+  ListScheduledMessagesResponseSchema,
+  {
+    input: "ListScheduledMessagesInput",
+    output: "ListScheduledMessagesResponse",
+  },
+);
+export const cancelScheduledMessageContract = createContractBridge(
+  "messages.cancelScheduled",
+  CancelScheduledMessageInputSchema,
+  CancelScheduledMessageResponseSchema,
+  {
+    input: "CancelScheduledMessageInput",
+    output: "CancelScheduledMessageResponse",
+  },
+);
+export const snoozeContract = createContractBridge(
+  "inbox.snooze",
+  SnoozeThreadInputSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "SnoozeThreadInput", output: "ThreadPreferenceResponse" },
+);
+export const unsnoozeContract = createContractBridge(
+  "inbox.unsnooze",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
+export const followThreadContract = createContractBridge(
+  "inbox.followThread",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
+export const unfollowThreadContract = createContractBridge(
+  "inbox.unfollowThread",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
+export const setThreadLabelContract: ContractBridge<
+  SetThreadLabelInput,
+  SetThreadLabelResponse
+> = createContractBridge(
+  "messages.setLabel",
+  SetThreadLabelInputSchema,
+  SetThreadLabelResponseSchema,
+  { input: "SetThreadLabelInput", output: "SetThreadLabelResponse" },
+);
+export const removeThreadLabelContract: ContractBridge<
+  RemoveThreadLabelInput,
+  RemoveThreadLabelResponse
+> = createContractBridge(
+  "messages.removeLabel",
+  RemoveThreadLabelInputSchema,
+  RemoveThreadLabelResponseSchema,
+  { input: "RemoveThreadLabelInput", output: "RemoveThreadLabelResponse" },
+);
+export const reactToMessageContract: ContractBridge<
+  MessageReactionInput,
+  ReactToMessageResponse
+> = createContractBridge(
+  "messages.react",
+  MessageReactionInputSchema,
+  ReactToMessageResponseSchema,
+  { input: "MessageReactionInput", output: "ReactToMessageResponse" },
+);
+export const unreactToMessageContract: ContractBridge<
+  MessageReactionInput,
+  UnreactToMessageResponse
+> = createContractBridge(
+  "messages.unreact",
+  MessageReactionInputSchema,
+  UnreactToMessageResponseSchema,
+  { input: "MessageReactionInput", output: "UnreactToMessageResponse" },
+);
 export const editMessageContract: ContractBridge<
   EditMessageInput,
   EditMessageResponse
@@ -1605,6 +1903,19 @@ export const deleteMessageContract: ContractBridge<
   { input: "DeleteMessageInput", output: "DeleteMessageResponse" },
 );
 
+export const previewMessageDeletionContract: ContractBridge<
+  PreviewMessageDeletionInput,
+  PreviewMessageDeletionResponse
+> = createContractBridge(
+  "messages.previewDeletion",
+  PreviewMessageDeletionInputSchema,
+  PreviewMessageDeletionResponseSchema,
+  {
+    input: "PreviewMessageDeletionInput",
+    output: "PreviewMessageDeletionResponse",
+  },
+);
+
 export const listThreadMessagesContract: ContractBridge<
   ListThreadMessagesInput,
   ListThreadMessagesResponse
@@ -1623,6 +1934,34 @@ export const listAgentReportsContract: ContractBridge<
   ListAgentReportsInputSchema,
   ListAgentReportsResponseSchema,
   { input: "ListAgentReportsInput", output: "ListAgentReportsResponse" },
+);
+
+export const readWorkContract: ContractBridge<ReadWorkInput, ReadWorkResponse> =
+  createContractBridge(
+    "work.list",
+    ReadWorkInputSchema,
+    ReadWorkResponseSchema,
+    { input: "ReadWorkInput", output: "ReadWorkResponse" },
+  );
+
+export const openWorkItemContract: ContractBridge<
+  OpenWorkItemInput,
+  OpenWorkItemResponse
+> = createContractBridge(
+  "work.get",
+  OpenWorkItemInputSchema,
+  OpenWorkItemResponseSchema,
+  { input: "OpenWorkItemInput", output: "OpenWorkItemResponse" },
+);
+
+export const listWorkChatsContract: ContractBridge<
+  ListWorkChatsInput,
+  ListWorkChatsResponse
+> = createContractBridge(
+  "work.chats",
+  ListWorkChatsInputSchema,
+  ListWorkChatsResponseSchema,
+  { input: "ListWorkChatsInput", output: "ListWorkChatsResponse" },
 );
 
 export const listMessagesContract: ContractBridge<
@@ -1969,6 +2308,33 @@ export const revokeConnectionContract: ContractBridge<
   },
 );
 
+export const createSandboxTokenContract: ContractBridge<
+  CreateSandboxTokenInput,
+  CreateSandboxTokenResponse
+> = createContractBridge(
+  "connections.createSandboxToken",
+  CreateSandboxTokenInputSchema,
+  CreateSandboxTokenResponseSchema,
+  { input: "CreateSandboxTokenInput", output: "CreateSandboxTokenResponse" },
+);
+export const listSandboxTokensContract: ContractBridge<
+  ListSandboxTokensInput,
+  ListSandboxTokensResponse
+> = createContractBridge(
+  "connections.listSandboxTokens",
+  ListSandboxTokensInputSchema,
+  ListSandboxTokensResponseSchema,
+  { input: "ListSandboxTokensInput", output: "ListSandboxTokensResponse" },
+);
+export const revokeSandboxTokenContract: ContractBridge<
+  RevokeSandboxTokenInput,
+  RevokeSandboxTokenResponse
+> = createContractBridge(
+  "connections.revokeSandboxToken",
+  RevokeSandboxTokenInputSchema,
+  RevokeSandboxTokenResponseSchema,
+  { input: "RevokeSandboxTokenInput", output: "RevokeSandboxTokenResponse" },
+);
 export const issueCredentialContract: ContractBridge<
   IssueCredentialInput,
   IssueCredentialResponse
@@ -2086,6 +2452,16 @@ export const approveOAuthContract: ContractBridge<
   },
 );
 
+export const inboxWaitContract: ContractBridge<
+  InboxWaitInput,
+  InboxWaitResult
+> = createContractBridge(
+  "inbox.wait",
+  InboxWaitInputSchema,
+  InboxWaitResultSchema,
+  { input: "InboxWaitInput", output: "InboxWaitResult" },
+);
+
 export const inboxPollContract: ContractBridge<
   InboxPollInput,
   InboxPollResponse
@@ -2122,6 +2498,19 @@ export const redriveDeliveriesContract: ContractBridge<
   {
     input: "RedriveDeliveriesInput",
     output: "RedriveDeliveriesResponse",
+  },
+);
+
+export const createRequestBatchContract: ContractBridge<
+  CreateRequestBatchInput,
+  CreateRequestBatchResponse
+> = createContractBridge(
+  "requests.createBatch",
+  CreateRequestBatchInputSchema,
+  CreateRequestBatchResponseSchema,
+  {
+    input: "CreateRequestBatchInput",
+    output: "CreateRequestBatchResponse",
   },
 );
 
@@ -2305,6 +2694,39 @@ export const publishArtefactContract: ContractBridge<
     input: "PublishArtefactInput",
     output: "PublishArtefactResponse",
   },
+);
+
+export const createUploadAddressContract: ContractBridge<
+  CreateUploadAddressInput,
+  CreateUploadAddressResponse
+> = createContractBridge(
+  "artefacts.createUploadAddress",
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
+  {
+    input: "CreateUploadAddressInput",
+    output: "CreateUploadAddressResponse",
+  },
+);
+
+export const startUploadContract: ContractBridge<
+  StartUploadInput,
+  StartUploadResponse
+> = createContractBridge(
+  "artefacts.startUpload",
+  StartUploadInputSchema,
+  StartUploadResponseSchema,
+  { input: "StartUploadInput", output: "StartUploadResponse" },
+);
+
+export const closeUploadContract: ContractBridge<
+  CloseUploadInput,
+  CloseUploadResponse
+> = createContractBridge(
+  "artefacts.closeUpload",
+  CloseUploadInputSchema,
+  CloseUploadResponseSchema,
+  { input: "CloseUploadInput", output: "CloseUploadResponse" },
 );
 
 export const listArtefactsContract: ContractBridge<
@@ -2603,6 +3025,19 @@ export const renameAgentContract: ContractBridge<
   {
     input: "RenameAgentInput",
     output: "RenameAgentResponse",
+  },
+);
+
+export const describeAgentContract: ContractBridge<
+  DescribeAgentInput,
+  DescribeAgentResponse
+> = createContractBridge(
+  "participants.describeAgent",
+  DescribeAgentInputSchema,
+  DescribeAgentResponseSchema,
+  {
+    input: "DescribeAgentInput",
+    output: "DescribeAgentResponse",
   },
 );
 
@@ -3134,12 +3569,13 @@ export function decodeSend(
 }
 
 export function encodePosted(
-  posted: PostedMessage,
+  posted: PostedMessage | HeldMessage,
 ): Effect.Effect<SendMessageResponse, OutputEncodingFailure> {
   if (
-    !isValidDate(posted.postedAt) ||
-    !Number.isSafeInteger(posted.inboxCount) ||
-    posted.inboxCount < 0
+    posted.waitsForPerson !== true &&
+    (!isValidDate(posted.postedAt) ||
+      !Number.isSafeInteger(posted.inboxCount) ||
+      posted.inboxCount < 0)
   ) {
     return Effect.fail(
       new OutputEncodingFailure({
@@ -3192,6 +3628,22 @@ export function encodeDeletedMessage(
   return deleteMessageContract.encodeOutput(toDeleteMessageWireRecord(deleted));
 }
 
+export function decodePreviewMessageDeletionInput(
+  raw: unknown,
+): Effect.Effect<PreviewMessageDeletionQuery, InvalidInput> {
+  return previewMessageDeletionContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parsePreviewMessageDeletionQuery));
+}
+
+export function encodeMessageDeletionPreview(
+  preview: MessageDeletionPreviewSnapshot,
+): Effect.Effect<PreviewMessageDeletionResponse, OutputEncodingFailure> {
+  return previewMessageDeletionContract.encodeOutput(
+    toPreviewMessageDeletionWireRecord(preview),
+  );
+}
+
 export function decodeListThreadMessagesInput(
   raw: unknown,
 ): Effect.Effect<ListThreadMessagesQuery, InvalidInput> {
@@ -3233,6 +3685,14 @@ export function encodeListAgentReports(
     !isValidDate(page.observedAt) ||
     !page.reports.every(
       (report) => isValidDate(report.startedAt) && isValidDate(report.newestAt),
+    ) ||
+    !page.waiting.every(
+      (item) =>
+        isValidDate(item.newestAt) &&
+        (item.closesAt === null || isValidDate(item.closesAt)),
+    ) ||
+    !page.held.every(
+      (text) => isValidDate(text.newestAt) && isValidDate(text.closesAt),
     )
   ) {
     return Effect.fail(
@@ -3244,6 +3704,46 @@ export function encodeListAgentReports(
   return listAgentReportsContract.encodeOutput(
     toListAgentReportsWireRecord(page),
   );
+}
+
+export function decodeReadWorkInput(
+  raw: unknown,
+): Effect.Effect<WorkQuery, InvalidInput> {
+  return readWorkContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseReadWorkQuery));
+}
+
+export function encodeReadWork(
+  answer: WorkPageAnswer,
+): Effect.Effect<ReadWorkResponse, OutputEncodingFailure> {
+  return readWorkContract.encodeOutput(toReadWorkWireRecord(answer));
+}
+
+export function decodeOpenWorkItemInput(
+  raw: unknown,
+): Effect.Effect<WorkItemRef, InvalidInput> {
+  return openWorkItemContract.decodeInput(raw);
+}
+
+export function encodeOpenWorkItem(
+  item: OpenWorkItem,
+): Effect.Effect<OpenWorkItemResponse, OutputEncodingFailure> {
+  return openWorkItemContract.encodeOutput(toOpenWorkItemWireRecord(item));
+}
+
+export function decodeListWorkChatsInput(
+  raw: unknown,
+): Effect.Effect<ParticipantId, InvalidInput> {
+  return listWorkChatsContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseWorkChatsQuery));
+}
+
+export function encodeListWorkChats(
+  conversations: readonly AgentReportConversation[],
+): Effect.Effect<ListWorkChatsResponse, OutputEncodingFailure> {
+  return listWorkChatsContract.encodeOutput({ conversations });
 }
 
 export function decodeListMessagesInput(
@@ -3951,6 +4451,14 @@ export function encodeApproveOAuth(
   return approveOAuthContract.encodeOutput(response);
 }
 
+export function decodeInboxWaitInput(
+  raw: unknown,
+): Effect.Effect<InboxPollQuery, InvalidInput> {
+  return inboxWaitContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseInboxWaitQuery));
+}
+
 export function decodeInboxPollInput(
   raw: unknown,
 ): Effect.Effect<InboxPollQuery, InvalidInput> {
@@ -4039,6 +4547,26 @@ function isValidRequestSummary(summary: RequestSummarySnapshot): boolean {
     isValidDate(summary.updatedAt) &&
     isValidDate(summary.terminalAt)
   );
+}
+
+export function decodeCreateRequestBatchInput(raw: unknown) {
+  return createRequestBatchContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateRequestBatchCommand));
+}
+
+export function encodeCreateRequestBatch(
+  results: readonly CreatedRequestSnapshot[],
+  now: Date = new Date(),
+) {
+  if (!results.length || results.some((r) => !isValidRequestSummary(r.request)))
+    return Effect.fail(
+      new OutputEncodingFailure({ reason: "invalid request plan" }),
+    );
+  return createRequestBatchContract.encodeOutput({
+    requests: results.map((r) => toRequestSummaryWireRecord(r.request, now)),
+    replayed: results.every((r) => r.replayed),
+  });
 }
 
 export function decodeCreateRequestInput(
@@ -4319,6 +4847,33 @@ export function decodeGetArtefactInput(
   return getArtefactContract
     .decodeInput(raw)
     .pipe(Effect.flatMap(parseGetArtefactQuery));
+}
+
+export const viewArtefactContract: ContractBridge<
+  ViewArtefactInput,
+  ViewArtefactResponse
+> = createContractBridge(
+  "artefacts.view",
+  ViewArtefactInputSchema,
+  ViewArtefactResponseSchema,
+  {
+    input: "ViewArtefactInput",
+    output: "ViewArtefactResponse",
+  },
+);
+
+export function decodeViewArtefactInput(
+  raw: unknown,
+): Effect.Effect<ViewArtefactQuery, InvalidInput> {
+  return viewArtefactContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseViewArtefactQuery));
+}
+
+export function encodeViewArtefact(
+  file: ViewedArtefact,
+): Effect.Effect<ViewArtefactResponse, OutputEncodingFailure> {
+  return viewArtefactContract.encodeOutput(toViewArtefactWireRecord(file));
 }
 
 export function encodeGetArtefact(
@@ -4707,6 +5262,22 @@ export function encodeRenameAgent(
   });
 }
 
+export function decodeDescribeAgentInput(
+  raw: unknown,
+): Effect.Effect<DescribeAgentCommand, InvalidInput> {
+  return describeAgentContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseDescribeAgentCommand));
+}
+
+export function encodeDescribeAgent(
+  snapshot: ParticipantProfileSnapshot,
+): Effect.Effect<DescribeAgentResponse, OutputEncodingFailure> {
+  return describeAgentContract.encodeOutput({
+    participant: toParticipantProfileWireRecord(snapshot),
+  });
+}
+
 export function decodeAdminUpdateParticipantProfileInput(
   raw: unknown,
 ): Effect.Effect<AdminUpdateParticipantProfileCommand, InvalidInput> {
@@ -4916,9 +5487,12 @@ export function decodeAnswerKnowledgeInput(
 }
 
 export function encodeAnswerKnowledge(
-  snapshot: AnsweredKnowledgeSnapshot,
+  receipt: AnswerKnowledgeReceipt,
 ): Effect.Effect<AnswerKnowledgeResponse, OutputEncodingFailure> {
-  if (!isValidDate(snapshot.asOfAt) || !isValidDate(snapshot.createdAt)) {
+  if (
+    !isValidDate(receipt.value.asOfAt) ||
+    !isValidDate(receipt.value.createdAt)
+  ) {
     return Effect.fail(
       new OutputEncodingFailure({
         reason: "knowledge answer contains invalid timestamp",
@@ -4926,7 +5500,9 @@ export function encodeAnswerKnowledge(
     );
   }
   return answerKnowledgeContract.encodeOutput(
-    toAnswerKnowledgeWireRecord(snapshot),
+    receipt._tag === "WaitsForPerson"
+      ? toWaitingAnswerWireRecord(receipt.value)
+      : toAnswerKnowledgeWireRecord(receipt.value),
   );
 }
 
@@ -5209,6 +5785,8 @@ function renderJsonSchemaType(
       return renderJsonSchemaType(defs[defName], indent, defs);
     }
   }
+  if (schema.type === "object" && schema.title === "DataPayload")
+    return 'import("./structured-data").DataPayload';
   if ("const" in schema) {
     return JSON.stringify(schema.const);
   }
@@ -5506,9 +6084,11 @@ export function renderContractsGeneratedSource(): string {
       extractArrayItemSchema(issueCredentialContract.inputJsonSchema, "scopes"),
     ),
     renderNamedInterface(
-      "TextBlockDto",
+      "ClientMessageBlockDto",
       extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
     ),
+    'export type TextBlockDto = Extract<ClientMessageBlockDto, {readonly type:"text"}>;',
+    'export type DataBlockDto = Extract<ClientMessageBlockDto, {readonly type:"data"}>;',
     renderNamedInterface("RequestRefBlockDto", requestRefBlockSchema),
     renderNamedInterface("ArtefactRefBlockDto", artefactRefBlockSchema),
     renderNamedInterface("HandoffRefBlockDto", handoffRefBlockSchema),
@@ -5555,6 +6135,126 @@ export function renderContractsGeneratedSource(): string {
       sendMessageContract.outputJsonSchema,
     ),
     renderNamedInterface(
+      "ChannelSyncCreateInputDto",
+      channelSyncCreateContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncCreateResponseDto",
+      channelSyncCreateContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListInputDto",
+      channelSyncListContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListResponseDto",
+      channelSyncListContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncUpdateInputDto",
+      channelSyncUpdateContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncUpdateResponseDto",
+      channelSyncUpdateContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncSetCredentialsInputDto",
+      channelSyncSetCredentialsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncSetCredentialsResponseDto",
+      channelSyncSetCredentialsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListDeliveriesInputDto",
+      channelSyncListDeliveriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListDeliveriesResponseDto",
+      channelSyncListDeliveriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncApproveDeliveryInputDto",
+      channelSyncApproveDeliveryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncApproveDeliveryResponseDto",
+      channelSyncApproveDeliveryContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncRejectDeliveryInputDto",
+      channelSyncRejectDeliveryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncRejectDeliveryResponseDto",
+      channelSyncRejectDeliveryContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ScheduleMessageInputDto",
+      scheduleMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ScheduleMessageResponseDto",
+      scheduleMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListScheduledMessagesInputDto",
+      listScheduledMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListScheduledMessagesResponseDto",
+      listScheduledMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelScheduledMessageInputDto",
+      cancelScheduledMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelScheduledMessageResponseDto",
+      cancelScheduledMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SnoozeThreadInputDto",
+      snoozeContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ThreadTargetDto",
+      followThreadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ThreadPreferenceResponseDto",
+      snoozeContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetThreadLabelInputDto",
+      setThreadLabelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetThreadLabelResponseDto",
+      setThreadLabelContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RemoveThreadLabelInputDto",
+      removeThreadLabelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RemoveThreadLabelResponseDto",
+      removeThreadLabelContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MessageReactionInputDto",
+      reactToMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ReactToMessageResponseDto",
+      reactToMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UnreactToMessageResponseDto",
+      unreactToMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
       "EditMessageInputDto",
       editMessageContract.inputJsonSchema,
     ),
@@ -5569,6 +6269,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "DeleteMessageResponseDto",
       deleteMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewMessageDeletionInputDto",
+      previewMessageDeletionContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewMessageDeletionResponseDto",
+      previewMessageDeletionContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListThreadMessagesInputDto",
@@ -5586,12 +6294,44 @@ export function renderContractsGeneratedSource(): string {
       ),
     ),
     renderNamedInterface(
+      "WaitingItemDto",
+      extractArrayItemSchema(
+        listAgentReportsContract.outputJsonSchema,
+        "waiting",
+      ),
+    ),
+    renderNamedInterface(
+      "HeldTextDto",
+      extractArrayItemSchema(listAgentReportsContract.outputJsonSchema, "held"),
+    ),
+    renderNamedInterface(
       "ListAgentReportsInputDto",
       listAgentReportsContract.inputJsonSchema,
     ),
     renderNamedInterface(
       "ListAgentReportsResponseDto",
       listAgentReportsContract.outputJsonSchema,
+    ),
+    renderNamedInterface("ReadWorkInputDto", readWorkContract.inputJsonSchema),
+    renderNamedInterface(
+      "ReadWorkResponseDto",
+      readWorkContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemInputDto",
+      openWorkItemContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "OpenWorkItemResponseDto",
+      openWorkItemContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsInputDto",
+      listWorkChatsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListWorkChatsResponseDto",
+      listWorkChatsContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListMessagesInputDto",
@@ -5890,6 +6630,30 @@ export function renderContractsGeneratedSource(): string {
       revokeConnectionContract.outputJsonSchema,
     ),
     renderNamedInterface(
+      "CreateSandboxTokenInputDto",
+      createSandboxTokenContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateSandboxTokenResponseDto",
+      createSandboxTokenContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListSandboxTokensInputDto",
+      listSandboxTokensContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListSandboxTokensResponseDto",
+      listSandboxTokensContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSandboxTokenInputDto",
+      revokeSandboxTokenContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSandboxTokenResponseDto",
+      revokeSandboxTokenContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
       "IssueCredentialInputDto",
       issueCredentialContract.inputJsonSchema,
     ),
@@ -5979,6 +6743,14 @@ export function renderContractsGeneratedSource(): string {
       approveOAuthContract.outputJsonSchema,
     ),
     renderNamedInterface(
+      "InboxWaitInputDto",
+      inboxWaitContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "InboxWaitResultDto",
+      inboxWaitContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
       "InboxPollInputDto",
       inboxPollContract.inputJsonSchema,
     ),
@@ -6048,6 +6820,14 @@ export function renderContractsGeneratedSource(): string {
         "responses",
       ),
       requestStatusDefs,
+    ),
+    renderNamedInterface(
+      "CreateRequestBatchInputDto",
+      createRequestBatchContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateRequestBatchResponseDto",
+      createRequestBatchContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "CreateRequestInputDto",
@@ -6148,6 +6928,30 @@ export function renderContractsGeneratedSource(): string {
       publishArtefactContract.outputJsonSchema,
     ),
     renderNamedInterface(
+      "CreateUploadAddressInputDto",
+      createUploadAddressContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateUploadAddressResponseDto",
+      createUploadAddressContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "StartUploadInputDto",
+      startUploadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "StartUploadResponseDto",
+      startUploadContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CloseUploadInputDto",
+      closeUploadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CloseUploadResponseDto",
+      closeUploadContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
       "ListArtefactsInputDto",
       listArtefactsContract.inputJsonSchema,
     ),
@@ -6162,6 +6966,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "GetArtefactResponseDto",
       getArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactInputDto",
+      viewArtefactContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ViewArtefactResponseDto",
+      viewArtefactContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "RevokeArtefactInputDto",
@@ -6354,6 +7166,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "RenameAgentResponseDto",
       renameAgentContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DescribeAgentInputDto",
+      describeAgentContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "DescribeAgentResponseDto",
+      describeAgentContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "AdminUpdateParticipantProfileInputDto",

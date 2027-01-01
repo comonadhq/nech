@@ -2,7 +2,12 @@ import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ConversationPanelWriteResult =
-  { readonly ok: true } | { readonly ok: false; readonly message: string };
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly isUnknown?: true;
+    };
 
 async function runPanelRequest(
   url: string,
@@ -14,7 +19,7 @@ async function runPanelRequest(
   try {
     response = await fetchWorkspaceApi(url, init);
   } catch {
-    return { ok: false, message: networkError };
+    return { ok: false, message: networkError, isUnknown: true };
   }
   const payload = await readJsonSafe(response);
   if (response.status === 401) {
@@ -22,7 +27,10 @@ async function runPanelRequest(
     return { ok: false, message: "Session expired." };
   }
   if (!response.ok) {
-    return { ok: false, message: readApiError(payload, fallbackError) };
+    const message = readApiError(payload, fallbackError);
+    return response.status >= 500
+      ? { ok: false, message, isUnknown: true }
+      : { ok: false, message };
   }
   return { ok: true };
 }
@@ -118,12 +126,16 @@ export function submitLeaveConversation(params: {
   );
 }
 
-export function submitPublishChannelInstructions(params: {
+const PUBLISH_TIMEOUT_MS = 30_000;
+
+const UNKNOWN_WORDS = "Check your connection and try again.";
+
+export async function submitPublishChannelInstructions(params: {
   readonly workspaceSlug: string;
   readonly conversationId: string;
   readonly body: string;
 }): Promise<ConversationPanelWriteResult> {
-  return runPanelRequest(
+  const result = await runPanelRequest(
     `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/channels/instructions`,
     {
       method: "POST",
@@ -135,8 +147,12 @@ export function submitPublishChannelInstructions(params: {
         conversationId: params.conversationId,
         body: params.body,
       }),
+      signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
     },
     "Unable to publish channel instructions.",
-    "Network error while publishing instructions.",
+    UNKNOWN_WORDS,
   );
+  return !result.ok && result.isUnknown === true
+    ? { ...result, message: UNKNOWN_WORDS }
+    : result;
 }

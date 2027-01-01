@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ai-listens.md"],
+  "tests": ["apps/api/tests/b18-mcp-sessions.test.ts"],
+  "links": [
+    {
+      "criterion": "NINTH-WORKS-01",
+      "controls": ["mcp-ninth-ai", "b18-mcp-binding", "b18-mcp-http-surface"]
+    },
+    {
+      "criterion": "NINTH-OTHERS-01",
+      "controls": ["b18-mcp-caps", "b18-mcp-teardown"]
+    },
+    {
+      "criterion": "NINTH-LIMIT-01",
+      "controls": ["mcp-ninth-limit", "b18-mcp-routing"]
+    }
+  ],
+  "exemptions": []
+}

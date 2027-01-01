@@ -23,35 +23,91 @@ import {
 } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
 import * as React from "react";
+import { fileStateWords } from "../../lib/file-words";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
 import type { ArtefactListFilter } from "./artefacts-model";
 
 interface ArtefactsListCardProps {
-  readonly conversations: readonly M4ConversationOption[];
   readonly artefacts: readonly ArtefactListItemDto[];
   readonly selectedId: string | null;
-  readonly filter: ArtefactListFilter;
   readonly loadingList: boolean;
   readonly loadingMore: boolean;
   readonly hasMore: boolean;
   readonly listError: string | null;
-  readonly onApplyFilter: (next: ArtefactListFilter) => void;
   readonly onRefresh: () => void;
   readonly onSelect: (id: string) => void;
   readonly onLoadMore: () => void;
 }
 
-export function ArtefactsListCard({
+export function ArtefactFilters({
+  filter,
   conversations,
+  onApplyFilter,
+}: {
+  readonly filter: ArtefactListFilter;
+  readonly conversations: readonly M4ConversationOption[];
+  readonly onApplyFilter: (next: ArtefactListFilter) => void;
+}) {
+  return (
+    <div className="grid gap-3 md:grid-cols-2 md:items-end">
+      <div>
+        <Select
+          value={filter.conversationId}
+          onValueChange={(val) => {
+            if (typeof val === "string") {
+              onApplyFilter({
+                conversationId: val,
+                includeRevoked: filter.includeRevoked,
+              });
+            }
+          }}
+        >
+          <SelectLabel className="mb-1 block text-xs font-medium text-ink">
+            Conversation filter
+          </SelectLabel>
+          <SelectTrigger>
+            <SelectValue placeholder="All conversations" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectList>
+              <SelectItem value="all">All conversations</SelectItem>
+              {conversations.map((conv) => (
+                <SelectItem key={conv.id} value={conv.id}>
+                  {conv.label}
+                </SelectItem>
+              ))}
+            </SelectList>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id="artefacts-include-revoked"
+          checked={filter.includeRevoked}
+          onCheckedChange={(checked) =>
+            onApplyFilter({
+              conversationId: filter.conversationId,
+              includeRevoked: checked === true,
+            })
+          }
+        />
+        <Label htmlFor="artefacts-include-revoked">
+          Include revoked artefacts
+        </Label>
+      </div>
+    </div>
+  );
+}
+
+export function ArtefactsListCard({
   artefacts,
   selectedId,
-  filter,
   loadingList,
   loadingMore,
   hasMore,
   listError,
-  onApplyFilter,
   onRefresh,
   onSelect,
   onLoadMore,
@@ -59,10 +115,10 @@ export function ArtefactsListCard({
   return (
     <section
       aria-label="Workspace artefacts list"
-      className="space-y-4 lg:col-span-5"
+      className="min-w-0 space-y-4 lg:col-span-5"
     >
       <Card>
-        <CardHeader>
+        <CardHeader className="max-md:hidden">
           <div className="flex items-center justify-between gap-2">
             <CardTitle>All artefacts ({artefacts.length})</CardTitle>
             <Button
@@ -77,56 +133,7 @@ export function ArtefactsListCard({
             </Button>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-3">
-            <div>
-              <Select
-                value={filter.conversationId}
-                onValueChange={(val) => {
-                  if (typeof val === "string") {
-                    onApplyFilter({
-                      conversationId: val,
-                      includeRevoked: filter.includeRevoked,
-                    });
-                  }
-                }}
-              >
-                <SelectLabel className="mb-1 block text-xs font-medium text-ink">
-                  Conversation filter
-                </SelectLabel>
-                <SelectTrigger>
-                  <SelectValue placeholder="All conversations" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectList>
-                    <SelectItem value="all">All conversations</SelectItem>
-                    {conversations.map((conv) => (
-                      <SelectItem key={conv.id} value={conv.id}>
-                        {conv.label}
-                      </SelectItem>
-                    ))}
-                  </SelectList>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="artefacts-include-revoked"
-                checked={filter.includeRevoked}
-                onCheckedChange={(checked) =>
-                  onApplyFilter({
-                    conversationId: filter.conversationId,
-                    includeRevoked: checked === true,
-                  })
-                }
-              />
-              <Label htmlFor="artefacts-include-revoked">
-                Include revoked artefacts
-              </Label>
-            </div>
-          </div>
-
+        <CardContent className="space-y-4 max-md:p-2">
           {listError !== null ? (
             <Alert tone="danger">
               <AlertDescription>{listError}</AlertDescription>
@@ -147,6 +154,11 @@ export function ArtefactsListCard({
                   const isRevoked =
                     item.revokedAt !== null ||
                     item.latestVersion?.revokedAt !== null;
+                  const state = fileStateWords({
+                    scanStatus,
+                    scanVerdict: item.latestVersion?.scanVerdict ?? null,
+                    revoked: isRevoked,
+                  });
                   return (
                     <li key={item.id}>
                       <Button
@@ -162,14 +174,17 @@ export function ArtefactsListCard({
                             {item.title}
                           </span>
                           <Badge tone={artefactScanTone(scanStatus, isRevoked)}>
-                            {isRevoked ? "revoked" : scanStatus}
+                            {state.label}
                           </Badge>
                         </span>
                         {item.latestVersion !== null ? (
-                          <span className="text-xs opacity-80">
+                          <span className="max-w-full truncate text-xs opacity-80">
                             {item.latestVersion.filename} · v
                             {item.latestVersion.versionNumber} ·{" "}
                             {formatByteSize(item.latestVersion.sizeBytes)}
+                            {item.isInUse === false && !isRevoked
+                              ? " · not used in your chats"
+                              : null}
                           </span>
                         ) : null}
                       </Button>

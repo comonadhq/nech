@@ -1,0 +1,555 @@
+{
+  "version": 1,
+  "change": "held-files",
+  "base": "06f39aec492e2f8277252a640d2b875b58d86d8b",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-own-limit.json",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": ".astack/held-files-links.json",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": ".astack/proof/guest-own-limit.json",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": ".astack/proof/held-files.json",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/src/connect.ts",
+      "obligation": "HELD-FILES-05"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/src/pictures.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/api/tests/guest-limits.test.ts",
+      "obligation": "HELD-FILES-05"
+    },
+    {
+      "path": "apps/api/tests/held-file-doors.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/held-files.spec.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/held-on-home.spec.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/download/route.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/picture/route.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/files/route.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/files/message-files.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-dialog.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-gallery.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/home/held-text-detail.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/held-files.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-facts.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers-api.ts",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-held-files.ts",
+      "obligation": "HELD-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/list-page/conversation-name.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/held-files.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/held-text-query.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/shared-files.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/held-files.test.tsx",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/one-page-for-its-steps.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/return-url.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/plans/guest-files.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/plans/held-files.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "formal/HeldFiles.cfg",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "formal/HeldFiles.tla",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/application/src/knowledge.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/auth/src/index.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/auth/src/principal.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/db/src/artefacts.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/src/held-files.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/held-files.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/domain/src/billing.ts",
+      "obligation": "HELD-FILES-05"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000350_held_files.sql",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhaa_held_files.sql",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "HELD-FILES-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "HELD-FILES-03"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HELD-FILES-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "HELD-FILES-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/held-files.md",
+    "aggregate": {
+      "path": "packages/db/src/held-files.ts",
+      "symbol": "HeldFileRecord"
+    },
+    "terms": ["Message", "Artefact", "Conversation", "Pending Answer"],
+    "invariants": [
+      {
+        "name": "Only the person of the AI opens the files of a held text",
+        "modelRef": "OnlyItsPerson"
+      },
+      {
+        "name": "The files open only while the text waits",
+        "modelRef": "OnlyWhileItWaits"
+      },
+      {
+        "name": "A file from a different Conversation stays closed",
+        "modelRef": "OnlyItsOpenFiles"
+      },
+      {
+        "name": "The button waits for the list and each picture, or the list did not load, or no file goes out",
+        "modelRef": "LookComesFirst"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/held-files-links.json",
+      "criteria": [
+        "HELD-FILES-01",
+        "HELD-FILES-02",
+        "HELD-FILES-03",
+        "HELD-FILES-04",
+        "HELD-FILES-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D9"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D10"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D11"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Who can decide a held text, how long it waits, and which of its files belong to its Conversation.",
+    "callersKnow": [
+      "A caller gives the ID of the held text, and gets its files or the refusal of a file that does not exist."
+    ],
+    "deletionTest": "Without the function, the list, the download and the picture each need the rule for the decision, the time and the Conversation.",
+    "alternatives": [
+      {
+        "name": "The person joins the Conversation for the look",
+        "rejectedBecause": "Each member then sees a new reader, and the person reads all other Messages."
+      },
+      {
+        "name": "A signed address",
+        "rejectedBecause": "An address must not work for a person who lost the access."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/held-files.ts",
+          "symbol": "listHeldFilesInTx"
+        },
+        "modelAction": "ReadList"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "resolveHeldFileInTx"
+        },
+        "modelAction": "OpenFile"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/held-files.ts",
+          "symbol": "lookAtFiles"
+        },
+        "modelAction": "Send"
+      }
+    ],
+    "omitted": [
+      "The records of the audit. The database test counts them for each opening and each download.",
+      "A press on Try again after the list came. The page shows the button only after a failure.",
+      "A file that is no picture. It never holds the button, and in the model it settles at once."
+    ]
+  },
+  "model": {
+    "module": "formal/HeldFiles.tla",
+    "config": "formal/HeldFiles.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two people, two files, each place of each file, one held text, and each order of the look, the decision and a new person of the AI."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyItsPerson",
+      "OnlyWhileItWaits",
+      "OnlyItsOpenFiles",
+      "LookComesFirst"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/HeldFiles.tla",
+      "action": "OpenFile",
+      "original": "p = person",
+      "replacement": "p \\in People",
+      "defect": "N01: Each person opens the files of a held text",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyItsPerson"
+      }
+    },
+    {
+      "file": "formal/HeldFiles.tla",
+      "action": "OpenFile",
+      "original": "held = \"waits\"",
+      "replacement": "held # \"none\"",
+      "defect": "N02: The address works after the decision",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyWhileItWaits"
+      }
+    },
+    {
+      "file": "formal/HeldFiles.tla",
+      "action": "OpenFile",
+      "original": "place[f] = \"chat\"",
+      "replacement": "place[f] # \"one_person\"",
+      "defect": "N03: A file from a different Conversation opens",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyItsOpenFiles"
+      }
+    },
+    {
+      "file": "formal/HeldFiles.tla",
+      "action": "Send",
+      "original": "list = \"failed\" \\/ SawFiles",
+      "replacement": "list # \"unread\"",
+      "defect": "N04: The yes works while a picture still loads",
+      "expect": {
+        "kind": "invariant",
+        "name": "LookComesFirst"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real PostgreSQL. The database tests hold the rights, the exact versions and the end of the time.",
+    "A look means that the picture loaded or failed. Nobody can prove that a person looked at it."
+  ]
+}

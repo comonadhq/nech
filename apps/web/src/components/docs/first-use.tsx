@@ -12,6 +12,15 @@ import {
 
 const FIRST_USE_EVENTS = ["pointerover", "focusin", "click"] as const;
 
+type FindButton = () => HTMLButtonElement | null | undefined;
+
+const findNothing: FindButton = () => null;
+
+const findIn =
+  (id: string): FindButton =>
+  () =>
+    document.getElementById(id)?.querySelector("button");
+
 function ReportReady({ report }: { readonly report: (isReady: true) => void }) {
   useEffect(() => report(true), [report]);
   return null;
@@ -33,32 +42,38 @@ export function onFirstUse<Props extends object>(
 
   return function FirstUse(props: Props) {
     const region = useRef<HTMLDivElement>(null);
-    const pressed = useRef<HTMLButtonElement | null>(null);
+    const findChosen = useRef(findNothing);
     const [isReady, setIsReady] = useState(false);
 
     useEffect(() => {
       if (isReady) {
-        pressed.current?.click();
+        findChosen.current()?.click();
         return;
       }
       const useControl = () =>
         load().then(markUsed, (error: unknown) => {
-          pressed.current = null;
+          findChosen.current = findNothing;
           throw error;
         });
       const address = location.hash.slice(1);
-      const named = document.getElementById(address);
-      const isInside = region.current?.contains(named) === true;
-      if (isInside) pressed.current = named?.querySelector("button") ?? null;
+      const isInside =
+        region.current?.contains(document.getElementById(address)) === true;
+      if (isInside) findChosen.current = findIn(address);
       if (isInside || ownsAddress(address)) void useControl();
       const listening = new AbortController();
       const onUse = (event: Event) => {
         const { type, target } = event;
-        if (!(target instanceof Element) || !region.current?.contains(target))
-          return;
+        const part = region.current;
+        if (!(target instanceof Element) || !part?.contains(target)) return;
         if (type === "click") {
-          pressed.current = target.closest("button");
-          if (pressed.current) event.stopImmediatePropagation();
+          const button = target.closest("button");
+          const row = target.closest("[id]");
+          if (button) {
+            const place = [...part.querySelectorAll("button")].indexOf(button);
+            findChosen.current = () => part.querySelectorAll("button")[place];
+            event.stopImmediatePropagation();
+          } else if (part.contains(row) && !row?.querySelector("button"))
+            findChosen.current = findIn(row?.id ?? "");
         }
         void useControl();
       };

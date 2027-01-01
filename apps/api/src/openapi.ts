@@ -9,7 +9,12 @@ import {
   redeemWorkspaceInviteContract,
   type JsonSchemaObject,
 } from "@nech/runtime";
-import { manifestContract, redeemContract, replayContract } from "./connect";
+import {
+  leaveContract,
+  manifestContract,
+  redeemContract,
+  replayContract,
+} from "./connect";
 import { usesQueryInput, type ProjectedDoor } from "./router";
 
 export interface OpenApiDocument {
@@ -251,6 +256,26 @@ export function buildOpenApiDocument(
             description: "Contact created with one-time credential",
             content: { ...redeemed, ...guide },
           },
+        },
+      },
+    },
+    "/v1/contact/leave": {
+      post: {
+        operationId: leaveContract.name,
+        description:
+          "End the access of this guest. The key stops, the guest leaves each chat, and their open questions are cancelled. A key that ended before gets the status ended, and nothing changes",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "The access is over",
+            content: {
+              "application/json": { schema: leaveContract.outputJsonSchema },
+            },
+          },
+          "401": apiErrorResponse("Unknown key", true),
+          "403": apiErrorResponse("A manager blocked this guest", true),
+          "429": connectErrors["429"],
+          "503": connectErrors["503"],
         },
       },
     },
@@ -555,7 +580,14 @@ export function buildOpenApiDocument(
             description: "Conflict, revoked Artefact, or idempotency conflict",
           },
           "413": { description: "Payload exceeds 25 MiB limit" },
-          "503": { description: "Storage temporarily unavailable" },
+          "503": {
+            description:
+              "With Retry-After, this request saved nothing, and the header has the seconds to wait. Without it, nobody knows. Send the same request again with the same idempotencyKey",
+          },
+          "504": {
+            description:
+              "Nobody knows if the file was saved. Send the same request again with the same idempotencyKey. The file is never saved two times",
+          },
         },
       },
     },
@@ -643,6 +675,17 @@ export function buildOpenApiDocument(
               type: "integer",
               minimum: 1,
               maximum: 2_147_483_647,
+            },
+          },
+          {
+            name: "pendingAnswerId",
+            in: "query",
+            required: false,
+            description:
+              "Optional ID of a text of your own agent that waits for your decision. It opens a file of this text while the text waits, also when you are not in its chat. Without version, it gives the version that the text names and not the latest one. An owner or admin can use the text of a service",
+            schema: {
+              type: "string",
+              format: "uuid",
             },
           },
         ],
@@ -778,7 +821,11 @@ export function buildOpenApiDocument(
       case "participant":
         operation = {
           operationId: door.procedurePath,
-          description: door.meta.mcp.description,
+          description:
+            door.procedurePath === "inbox.wait"
+              ? door.meta.mcp.description +
+                ". Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId."
+              : door.meta.mcp.description,
           security: [{ bearerAuth: [] }],
           parameters,
           "x-nech-scope": door.meta.scope,
@@ -849,6 +896,9 @@ export function buildOpenApiDocument(
           security: [{ bearerAuth: [] }],
           parameters,
           "x-nech-access": "self",
+          ...(door.meta.secretResponse
+            ? { "x-nech-secret-response": true }
+            : {}),
           "x-nech-mcp-tool": door.meta.mcp.name,
           responses: {
             [String(door.meta.rest.status)]: {
@@ -859,6 +909,11 @@ export function buildOpenApiDocument(
                 },
               },
             },
+            ...(door.meta.rest.method === "POST"
+              ? {
+                  "409": apiErrorResponse("Sandbox token limit reached", false),
+                }
+              : {}),
             "400": apiErrorResponse("Unknown query parameter", false),
             "401": apiErrorResponse(
               "Unknown, expired, or malformed credential",
@@ -903,10 +958,10 @@ export function buildOpenApiDocument(
               "Conflict, version conflict, or idempotency conflict",
               hasConflictUnion,
             ),
-            ...(door.procedurePath === "contacts.revoke"
-              ? { "413": connectErrors["413"] }
-              : {}),
             "429": apiErrorResponse("Rate limited", hasConflictUnion),
+            ...(door.procedurePath.startsWith("contacts.")
+              ? { "413": connectErrors["413"], "429": connectErrors["429"] }
+              : {}),
             "503": apiErrorResponse("Storage unavailable", hasConflictUnion),
           },
         };

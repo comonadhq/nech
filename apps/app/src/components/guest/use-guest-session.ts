@@ -1,8 +1,13 @@
 "use client";
 
-import type { ArtefactListItemDto } from "@nech/contracts";
+import type {
+  ArtefactListItemDto,
+  PublishArtefactResponseDto,
+} from "@nech/contracts";
 import * as React from "react";
+import { describeClosedStart, describeUnloaded } from "../../lib/guest-notices";
 import {
+  changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
   evaluateGuestSessionTransition,
@@ -13,11 +18,16 @@ import {
   type GuestSessionPublicView,
   type GuestSessionTransitionState,
 } from "../../lib/guest-session-model";
+import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
+import { openGuestTabs, type GuestTabs } from "../../lib/guest-tabs";
 import {
   computeRealtimeReconnectDelayMs,
   createSseParser,
   parseRealtimeEventFrame,
 } from "../../lib/realtime-client";
+import type { FormSendResult } from "../../lib/form-send";
+import { useGuestHistory } from "./use-guest-history";
+import { createSendOnce } from "../../lib/send-once";
 import { isRecord } from "../../lib/shared";
 import {
   buildGuestWebMcpTools,
@@ -35,6 +45,7 @@ import {
   fetchGuestSession,
   fetchGuestThread,
   fetchGuestThreadBatches,
+  leaveGuestChat,
   logoutGuestSession,
   postGuestKnowledgeAction,
   postGuestMessage,
@@ -42,8 +53,11 @@ import {
   uploadGuestArtefactMultipart,
 } from "./guest-api";
 
-export type GuestTerminalReason =
-  "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
+export type GuestTerminalReason = Extract<
+  GuestSessionTransitionState,
+  { phase: "terminal" }
+>["reason"];
+export type GuestLeaveResult = "confirmed" | "not_sent";
 
 function readStreamErrorCode(raw: unknown): string {
   if (
@@ -56,6 +70,38 @@ function readStreamErrorCode(raw: unknown): string {
   return "STREAM_ERROR";
 }
 
+const isClosedCopy = ({
+  artefact,
+  version,
+  replayed,
+}: PublishArtefactResponseDto): boolean =>
+  replayed &&
+  (artefact.revokedAt !== null ||
+    version.revokedAt !== null ||
+    version.scanStatus === "scan_failed" ||
+    version.scanStatus === "quarantined");
+
+export interface LeaveFailure {
+  readonly title: string;
+  readonly text: string;
+}
+
+const NOT_ENDED: LeaveFailure = {
+  title: "You did not leave the chat yet",
+  text: "Nech could not end your access, so this browser can still open the chat. Try again.",
+};
+const NOT_KNOWN: LeaveFailure = {
+  title: "Nech does not know if you left",
+  text: "No answer came from the server. Check your connection, and then press “Leave the chat” again.",
+};
+
+const NO_SESSION: FormSendResult = {
+  ok: false,
+  status: 0,
+  code: "NO_SESSION",
+  hasEnded: true,
+};
+
 export function useGuestSession() {
   const [loading, setLoading] = React.useState(true);
   const [bootNotice, setBootNotice] = React.useState<string | null>(null);
@@ -67,7 +113,7 @@ export function useGuestSession() {
     null,
   );
   const [nowMs, setNowMs] = React.useState(() => Date.now());
-  const [messages, setMessages] = React.useState<
+  const [replies, setReplies] = React.useState<
     readonly WebConversationMessage[]
   >([]);
   const [pinnedRoot, setPinnedRoot] =
@@ -78,6 +124,9 @@ export function useGuestSession() {
   const activeThreadRootIdRef = React.useRef<string | null>(null);
   const [loadingFeed, setLoadingFeed] = React.useState(false);
   const [sendingMessage, setSendingMessage] = React.useState(false);
+  const [toolSends] = React.useState(() =>
+    createSendOnce(() => crypto.randomUUID()),
+  );
   const [feedError, setFeedError] = React.useState<string | null>(null);
   const [artefacts, setArtefacts] = React.useState<
     readonly ArtefactListItemDto[]
@@ -85,7 +134,12 @@ export function useGuestSession() {
   const [loadingArtefacts, setLoadingArtefacts] = React.useState(false);
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
-  const [logoutError, setLogoutError] = React.useState<string | null>(null);
+  const [logoutError, setLogoutError] = React.useState<LeaveFailure | null>(
+    null,
+  );
+  const [leaveResult, setLeaveResult] = React.useState<GuestLeaveResult | null>(
+    null,
+  );
   const [streamStatus, setStreamStatus] = React.useState<
     "idle" | "connecting" | "connected" | "reconnecting"
   >("idle");
@@ -102,6 +156,8 @@ export function useGuestSession() {
   );
 
   const boundContactIdRef = React.useRef<string | null>(null);
+  const endRef = React.useRef<GuestTerminalReason | null>(null);
+  const tabsRef = React.useRef<GuestTabs | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
   const sessionRef = React.useRef<GuestSessionPublicView | null>(null);
   sessionRef.current = session;
@@ -132,6 +188,10 @@ export function useGuestSession() {
       purgeServerCookie = false,
       contactIdOverride?: string | null,
     ) => {
+      if (endRef.current !== null && reason !== "logged_out") return;
+      endRef.current = reason;
+      setLoading(false);
+      setBootNotice(null);
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
@@ -187,7 +247,7 @@ export function useGuestSession() {
     [],
   );
 
-  const handleApiFailure = React.useCallback(
+  const handleSessionFailure = React.useCallback(
     (status: number, code: string): boolean => {
       const current = currentTransitionState();
       const tabContactId =
@@ -214,11 +274,77 @@ export function useGuestSession() {
     [currentTransitionState, enterTerminal],
   );
 
+  const checkEnd = React.useCallback(
+    async (cause: "expired" | "revoked" | "joined") => {
+      const id = boundContactIdRef.current;
+      if (id === null || endRef.current !== null) return;
+      const result = await withGuestCookieLock(() => fetchGuestSession(id));
+      if (endRef.current !== null || id !== boundContactIdRef.current) return;
+      if (
+        !result.ok &&
+        (result.status === 409 || result.code === "CONTACT_BLOCKED")
+      ) {
+        handleSessionFailure(result.status, result.code);
+        return;
+      }
+      if (cause === "expired") {
+        enterTerminal("expired", true);
+        return;
+      }
+      if (result.ok) {
+        if (result.data.contactId !== id) enterTerminal("replaced");
+        else if (cause === "revoked") enterTerminal("revoked", true);
+        return;
+      }
+      if (!handleSessionFailure(result.status, result.code)) {
+        setSession(null);
+        setLoading(true);
+        setBootTrigger((count) => count + 1);
+      }
+    },
+    [enterTerminal, handleSessionFailure],
+  );
+
+  React.useEffect(() => {
+    const tabs = openGuestTabs(
+      (contactId) => {
+        if (contactId === boundContactIdRef.current)
+          enterTerminal("logged_out");
+      },
+      () => void checkEnd("joined"),
+    );
+    tabsRef.current = tabs;
+    return () => {
+      tabsRef.current = null;
+      tabs?.close();
+    };
+  }, [checkEnd, enterTerminal]);
+
+  const handleApiFailure = React.useCallback(
+    (status: number, code: string): boolean => {
+      if (status === 401 && code === "UNAUTHENTICATED") {
+        void checkEnd("revoked");
+        return true;
+      }
+      return handleSessionFailure(status, code);
+    },
+    [checkEnd, handleSessionFailure],
+  );
+
+  const { page, loadOlder, loadingOlder, olderError, cancelOlder, reload } =
+    useGuestHistory(handleApiFailure);
+  React.useEffect(() => {
+    if (session === null) cancelOlder();
+  }, [session, cancelOlder]);
+
   const loadFeed = React.useCallback(
     async (
       activeSession: GuestSessionPublicView,
       threadRootOverride?: string | null,
-      options?: { readonly incremental?: boolean | undefined },
+      options?: {
+        readonly incremental?: boolean | undefined;
+        readonly inBackground?: boolean | undefined;
+      },
     ) => {
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
       const requestSeq = ++feedLoadSeqRef.current;
@@ -228,7 +354,7 @@ export function useGuestSession() {
       const isCurrent = () =>
         feedLoadSeqRef.current === requestSeq && !controller.signal.aborted;
 
-      setLoadingFeed(true);
+      if (options?.inBackground !== true) setLoadingFeed(true);
       setFeedError(null);
       const effectiveThreadId = resolveGuestThreadTarget({
         historyMode: activeSession.historyMode,
@@ -269,7 +395,7 @@ export function useGuestSession() {
                 replies: batch.replies,
               };
               setPinnedRoot(batch.root);
-              setMessages(batch.replies);
+              setReplies(batch.replies);
             },
           },
         );
@@ -280,7 +406,7 @@ export function useGuestSession() {
             res.code !== "ABORTED" &&
             !handleApiFailure(res.status, res.code)
           ) {
-            setFeedError(res.message);
+            setFeedError(describeUnloaded(res, "messages"));
           }
           return;
         }
@@ -288,25 +414,29 @@ export function useGuestSession() {
       }
 
       threadCursorRef.current = null;
-      const res = await fetchGuestMessages(contactId, {
-        signal: controller.signal,
-      });
+      const res = await reload(
+        contactId,
+        controller.signal,
+        options?.incremental === true,
+      );
       if (!isCurrent()) return;
       setLoadingFeed(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setFeedError(res.message);
+          setFeedError(describeUnloaded(res, "messages"));
         }
         return;
       }
       setPinnedRoot(null);
-      setMessages(res.data.messages);
     },
-    [handleApiFailure],
+    [handleApiFailure, reload],
   );
 
   const loadArtefacts = React.useCallback(
-    async (activeSession: GuestSessionPublicView) => {
+    async (
+      activeSession: GuestSessionPublicView,
+      options?: { readonly inBackground?: boolean | undefined },
+    ) => {
       if (!activeSession.scopes.includes("artefacts:read")) return;
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
       const requestSeq = ++artefactsLoadSeqRef.current;
@@ -317,7 +447,7 @@ export function useGuestSession() {
         artefactsLoadSeqRef.current === requestSeq &&
         !controller.signal.aborted;
 
-      setLoadingArtefacts(true);
+      if (options?.inBackground !== true) setLoadingArtefacts(true);
       setArtefactError(null);
       const res = await fetchGuestArtefacts(contactId, {
         signal: controller.signal,
@@ -326,7 +456,7 @@ export function useGuestSession() {
       setLoadingArtefacts(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setArtefactError(res.message);
+          setArtefactError(describeUnloaded(res, "files"));
         }
         return;
       }
@@ -351,68 +481,21 @@ export function useGuestSession() {
         knownDeadline !== null &&
         isGuestSessionExpired(knownDeadline, Date.now())
       ) {
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("expired", true, boundContactIdRef.current);
         return;
       }
       const res = await fetchGuestSession(boundContactIdRef.current);
-      if (cancelled) return;
+      if (cancelled || endRef.current !== null) return;
       if (!res.ok) {
-        if (res.code === "GUEST_SESSION_EXPIRED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "expired",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (res.code === "GUEST_SESSION_MALFORMED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal("missing", true, null);
-          return;
-        }
-        if (res.code === "CONTACT_BLOCKED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "blocked",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (
-          res.code === "CONTACT_REVOKED" ||
-          (res.status === 401 &&
-            (typeof res.contactId === "string" ||
-              boundContactIdRef.current !== null))
-        ) {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "revoked",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal("replaced");
+        const id = res.contactId ?? boundContactIdRef.current;
+        if (id !== null) {
+          boundContactIdRef.current = id;
+          if (handleSessionFailure(res.status, res.code)) return;
+        } else if (res.code === "GUEST_SESSION_MALFORMED") {
+          enterTerminal("missing", true);
           return;
         }
         if (isTransientGuestBootError(res.status, res.code)) {
-          if (
-            boundContactIdRef.current === null &&
-            typeof res.contactId === "string"
-          ) {
-            boundContactIdRef.current = res.contactId;
-          }
           if (
             typeof res.hardExpiresAt === "string" &&
             res.hardExpiresAt.length > 0
@@ -432,32 +515,26 @@ export function useGuestSession() {
               deadline !== null &&
               isGuestSessionExpired(deadline, Date.now())
             ) {
-              setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
-              setBootNotice(res.message);
+              setBootNotice(describeClosedStart(res, null));
               if (deadline !== null) {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
                   if (cancelled) return;
-                  setBootNotice(null);
                   enterTerminal("expired", true, boundContactIdRef.current);
                 }, waitMs);
               }
             }
             return;
           }
-          setBootNotice(
-            `${res.message} Retrying in ${Math.max(1, Math.ceil(delay / 1000))}s...`,
-          );
+          setBootNotice(describeClosedStart(res, delay));
           bootAttempt += 1;
           retryTimer = window.setTimeout(() => {
             void boot();
           }, delay);
           return;
         }
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("missing");
         return;
       }
@@ -465,13 +542,12 @@ export function useGuestSession() {
         boundContactIdRef.current !== null &&
         boundContactIdRef.current !== res.data.contactId
       ) {
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("replaced");
         return;
       }
       boundContactIdRef.current = res.data.contactId;
       knownBootHardExpiresAtRef.current = res.data.hardExpiresAt;
+      endRef.current = null;
       setSession(res.data);
       setTerminal(null);
       setBootNotice(null);
@@ -484,7 +560,7 @@ export function useGuestSession() {
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [bootTrigger, enterTerminal]);
+  }, [bootTrigger, enterTerminal, handleSessionFailure]);
 
   React.useEffect(() => {
     if (session === null) return;
@@ -554,7 +630,7 @@ export function useGuestSession() {
       const res = await fetchGuestSession(contactId);
       if (cancelled) return;
       if (!res.ok) {
-        if (handleApiFailure(res.status, res.code)) return;
+        if (handleSessionFailure(res.status, res.code)) return;
         pendingPollAttemptRef.current += 1;
         schedule(pendingHardExpiresAt, res.retryAfterSeconds);
         return;
@@ -592,7 +668,7 @@ export function useGuestSession() {
   }, [
     currentTransitionState,
     enterTerminal,
-    handleApiFailure,
+    handleSessionFailure,
     pendingContactId,
     pendingHardExpiresAt,
     pendingState,
@@ -672,7 +748,9 @@ export function useGuestSession() {
             if (parsed === undefined) continue;
             const frameKind =
               parsed.type === "revoked"
-                ? "revoked"
+                ? parsed.reason === "expired"
+                  ? "expired"
+                  : "revoked"
                 : parsed.type === "resync"
                   ? "resync"
                   : "message";
@@ -685,6 +763,11 @@ export function useGuestSession() {
                 nowMs: Date.now(),
               },
             });
+            if (transition.recheck !== undefined) {
+              void reader.cancel().catch(() => undefined);
+              await checkEnd(transition.recheck);
+              return;
+            }
             if (transition.next.phase === "terminal") {
               void reader.cancel().catch(() => undefined);
               enterTerminal(transition.next.reason, transition.purgeCookie);
@@ -694,20 +777,23 @@ export function useGuestSession() {
               if (parsed.type === "message.created") {
                 void loadFeedRef.current(activeSession, undefined, {
                   incremental: true,
+                  inBackground: true,
                 });
               } else if (
                 parsed.type === "resync" ||
                 parsed.type === "message.updated" ||
-                parsed.type === "message.deleted"
+                parsed.type === "message.deleted" ||
+                parsed.type === "artefact.updated"
               ) {
-                void loadFeedRef.current(activeSession);
+                void loadFeedRef.current(activeSession, undefined, {
+                  inBackground: true,
+                });
               }
             }
-            if (
-              parsed.type === "resync" ||
-              parsed.type === "artefact.updated"
-            ) {
-              void loadArtefactsRef.current(activeSession);
+            if (changesFilesOfGuest(parsed.type)) {
+              void loadArtefactsRef.current(activeSession, {
+                inBackground: true,
+              });
             }
           }
         }
@@ -728,7 +814,13 @@ export function useGuestSession() {
       activeController?.abort();
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
     };
-  }, [currentTransitionState, enterTerminal, handleApiFailure, session]);
+  }, [
+    checkEnd,
+    currentTransitionState,
+    enterTerminal,
+    handleApiFailure,
+    session,
+  ]);
 
   React.useEffect(() => {
     setWebMcpSurface("pending");
@@ -770,11 +862,17 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        postMessage: async (input) => {
-          const res = await postGuestMessage(contactId, input);
+        postMessage: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["message", contactId, input]),
+            (idempotencyKey) =>
+              postGuestMessage(contactId, { ...input, idempotencyKey }),
+            caller,
+          );
           if (res.ok) {
             void loadFeedRef.current(activeSession, undefined, {
               incremental: true,
+              inBackground: true,
             });
           } else {
             handleApiFailure(res.status, res.code);
@@ -795,8 +893,13 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        publishArtefact: async (input) => {
-          const res = await publishGuestArtefactJson(contactId, input);
+        publishArtefact: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["file", contactId, input]),
+            (idempotencyKey) =>
+              publishGuestArtefactJson(contactId, { ...input, idempotencyKey }),
+            caller,
+          );
           if (res.ok) void loadArtefactsRef.current(activeSession);
           else handleApiFailure(res.status, res.code);
           return res;
@@ -806,19 +909,31 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        askKnowledge: async (input) => {
-          const res = await postGuestKnowledgeAction(contactId, {
-            action: "ask",
-            ...input,
-          });
+        askKnowledge: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["ask", contactId, input]),
+            (idempotencyKey) =>
+              postGuestKnowledgeAction(contactId, {
+                action: "ask",
+                ...input,
+                idempotencyKey,
+              }),
+            caller,
+          );
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        answerKnowledge: async (input) => {
-          const res = await postGuestKnowledgeAction(contactId, {
-            action: "answer",
-            ...input,
-          });
+        answerKnowledge: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["answer", contactId, input]),
+            (idempotencyKey) =>
+              postGuestKnowledgeAction(contactId, {
+                action: "answer",
+                ...input,
+                idempotencyKey,
+              }),
+            caller,
+          );
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
@@ -840,31 +955,38 @@ export function useGuestSession() {
       isCurrent = false;
       registration.cleanup();
     };
-  }, [confirmations, handleApiFailure, session]);
+  }, [confirmations, handleApiFailure, session, toolSends]);
 
   const sendMessage = React.useCallback(
     async (input: {
       readonly text: string;
       readonly threadRootMessageId?: string | undefined;
       readonly artefactVersionIds?: readonly string[] | undefined;
-    }): Promise<boolean> => {
-      if (session === null || session.state !== "active") return false;
-      const contactId = boundContactIdRef.current ?? session.contactId;
+      readonly idempotencyKey: string;
+    }): Promise<FormSendResult> => {
+      if (session === null || session.state !== "active") return NO_SESSION;
       setSendingMessage(true);
-      setFeedError(null);
-      const res = await postGuestMessage(contactId, input);
+      const res = await postGuestMessage(
+        boundContactIdRef.current ?? session.contactId,
+        input,
+      );
       setSendingMessage(false);
       if (!res.ok) {
-        if (!handleApiFailure(res.status, res.code)) setFeedError(res.message);
-        return false;
+        return {
+          ok: false,
+          status: res.status,
+          code: res.code,
+          hasEnded: handleApiFailure(res.status, res.code),
+        };
       }
       const liveSession = sessionRef.current;
       if (liveSession !== null && liveSession.state === "active") {
-        await loadFeedRef.current(liveSession, undefined, {
+        void loadFeedRef.current(liveSession, undefined, {
           incremental: true,
+          inBackground: true,
         });
       }
-      return true;
+      return { ok: true };
     },
     [handleApiFailure, session],
   );
@@ -874,29 +996,28 @@ export function useGuestSession() {
       readonly file: File;
       readonly title: string;
       readonly description: string;
-    }): Promise<boolean> => {
-      if (session === null || session.state !== "active") return false;
-      const contactId = boundContactIdRef.current ?? session.contactId;
+      readonly idempotencyKey: string;
+    }): Promise<FormSendResult> => {
+      if (session === null || session.state !== "active") return NO_SESSION;
       setUploadingArtefact(true);
-      setArtefactError(null);
-      const res = await uploadGuestArtefactMultipart(contactId, {
-        conversationId: session.conversationId,
-        file: input.file,
-        title: input.title,
-        description: input.description,
-      });
+      const res = await uploadGuestArtefactMultipart(
+        boundContactIdRef.current ?? session.contactId,
+        { ...input, conversationId: session.conversationId },
+      );
       setUploadingArtefact(false);
       if (!res.ok) {
-        if (!handleApiFailure(res.status, res.code)) {
-          setArtefactError(res.message);
-        }
-        return false;
+        return {
+          ok: false,
+          status: res.status,
+          code: res.code,
+          hasEnded: handleApiFailure(res.status, res.code),
+        };
       }
       const liveSession = sessionRef.current;
       if (liveSession !== null && liveSession.state === "active") {
-        await loadArtefactsRef.current(liveSession);
+        void loadArtefactsRef.current(liveSession);
       }
-      return true;
+      return { ok: true, isClosedCopy: isClosedCopy(res.data) };
     },
     [handleApiFailure, session],
   );
@@ -905,41 +1026,65 @@ export function useGuestSession() {
     const contactId = boundContactIdRef.current ?? session?.contactId ?? null;
     if (contactId === null) return;
     setLogoutError(null);
-    const res = await logoutGuestSession(contactId);
-    if (!res.ok) {
-      if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
-        enterTerminal("replaced");
-        return;
-      }
-      setLogoutError(
-        `${res.message} Your browser cookie may still be active. Try ending the session again.`,
+    const res = await leaveGuestChat(contactId);
+    if (res.ok) {
+      tabsRef.current?.tellLeft(contactId);
+      setLeaveResult("confirmed");
+      const transition = evaluateGuestSessionTransition({
+        current: currentTransitionState(),
+        event: { kind: "logout" },
+      });
+      enterTerminal(
+        transition.next.phase === "terminal"
+          ? transition.next.reason
+          : "logged_out",
       );
-      return;
+    } else if (endRef.current === null) {
+      if (res.code === "CONTACT_REVOKED") {
+        await checkEnd("revoked");
+      } else if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
+        setLeaveResult("not_sent");
+        enterTerminal("missing");
+      } else if (res.status === 0 || res.status >= 500) {
+        const look = await fetchGuestSession(contactId);
+        if (
+          !look.ok &&
+          look.status === 401 &&
+          look.code === "UNAUTHENTICATED" &&
+          look.contactId === contactId
+        ) {
+          tabsRef.current?.tellLeft(contactId);
+          enterTerminal("logged_out", true);
+        } else if (look.ok) setLogoutError(NOT_ENDED);
+        else if (!handleSessionFailure(look.status, look.code))
+          setLogoutError(NOT_KNOWN);
+      } else if (handleApiFailure(res.status, res.code)) {
+        if (res.status === 409) setLeaveResult("not_sent");
+      } else setLogoutError(NOT_ENDED);
     }
-    const transition = evaluateGuestSessionTransition({
-      current: currentTransitionState(),
-      event: { kind: "logout" },
-    });
-    enterTerminal(
-      transition.next.phase === "terminal"
-        ? transition.next.reason
-        : "logged_out",
-    );
   }, [
     currentTransitionState,
     enterTerminal,
     handleApiFailure,
+    handleSessionFailure,
+    checkEnd,
     session?.contactId,
   ]);
 
-  const selectThread = React.useCallback((threadId: string | null) => {
-    activeThreadRootIdRef.current = threadId;
-    setActiveThreadRootId(threadId);
-    const liveSession = sessionRef.current;
-    if (liveSession !== null && liveSession.state === "active") {
-      void loadFeedRef.current(liveSession, threadId);
-    }
-  }, []);
+  const selectThread = React.useCallback(
+    (threadId: string | null) => {
+      cancelOlder();
+      setReplies([]);
+      setPinnedRoot(null);
+      activeThreadRootIdRef.current = threadId;
+      setActiveThreadRootId(threadId);
+      const liveSession = sessionRef.current;
+      if (liveSession !== null && liveSession.state === "active") {
+        void loadFeedRef.current(liveSession, threadId);
+      }
+    },
+    [cancelOlder],
+  );
 
   const refresh = React.useCallback(() => {
     const liveSession = sessionRef.current;
@@ -954,6 +1099,8 @@ export function useGuestSession() {
     setBootTrigger((count) => count + 1);
   }, []);
 
+  const inThread =
+    session?.historyMode === "thread_only" || activeThreadRootId !== null;
   return {
     loading,
     bootNotice,
@@ -961,7 +1108,15 @@ export function useGuestSession() {
     session,
     terminal,
     nowMs,
-    messages,
+    messages: inThread ? replies : page.messages,
+    hasMoreMessages: !inThread && page.hasMore,
+    nextBeforeSequence: inThread ? null : page.nextBeforeSequence,
+    loadingOlder,
+    olderError,
+    loadOlder: () => {
+      if (!inThread && session?.state === "active")
+        void loadOlder(session.contactId);
+    },
     pinnedRoot,
     activeThreadRootId,
     loadingFeed,
@@ -972,6 +1127,7 @@ export function useGuestSession() {
     uploadingArtefact,
     artefactError,
     logoutError,
+    leaveResult,
     streamStatus,
     webMcpSurface,
     webMcpToolNames,

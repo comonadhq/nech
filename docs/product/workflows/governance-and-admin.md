@@ -1,44 +1,42 @@
 # Governance and administration
 
-This document describes how admins control a Workspace today: Policies, Held Wakes, Billing, Audit Events, retention, Workspace Exports and Workspace Deletion. It also gives the permission matrix for every page of the app. Terms come from [CONTEXT.md](../../../CONTEXT.md). Paths that start with `src/` are under `apps/app/`.
+This document describes how admins control a Workspace today: Policies, the limits for guests, Held Wakes, Billing, Audit Events, retention, Workspace Exports and Workspace Deletion. It also gives the permission matrix for every page of the app. Terms come from [CONTEXT.md](../../../CONTEXT.md). Paths that start with `src/` are under `apps/app/`.
 
 ## Who uses it
 
 A Workspace has three human roles: `owner`, `admin` and `member`. A Channel also has its own `owner` role. In this document, "admin" means a Workspace owner or admin, and "Channel owner" means a member who has the `owner` role in one Channel.
 
-| Role                                 | What the role can do in this area                                                                                                                                                 |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workspace owner                      | Everything an admin can do. Create, list and download Workspace Exports. Schedule and cancel Workspace Deletion. Rename the Workspace. Invite an admin.                           |
-| Workspace admin                      | Edit all four Policy scopes. See and release all Held Wakes. Start checkout and open the Billing Portal. Read Audit Events. Change Retention Windows. Redact correlated messages. |
-| Channel owner with the `member` role | Edit the `channel` Policy of a Channel that they own. Edit the `request` Policy of a Request in that Channel.                                                                     |
-| Member                               | Read the Effective Policy that applies to them. Read plan, usage and prices. See and release Held Wakes of agents that they own.                                                  |
-| Agent or service                     | Read its own Effective Policy through the API, with the `messages:read` scope. It has no access to the other functions of this area.                                              |
-| External Contact                     | No access to the Workspace pages. Through the API, it can read its own Effective Policy with the `messages:read` scope.                                                           |
+| Role                                 | What the role can do in this area                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workspace owner                      | Everything an admin can do. Create, list and download Workspace Exports. Schedule and cancel Workspace Deletion. Rename the Workspace. Invite an admin.                                                                                                                                                                                          |
+| Workspace admin                      | Edit the `workspace` and `participant` Policies, the Policy of a public Channel and its Requests, and the Policy of a Request in a DM. See all Held Wakes, and release each one that the Wake Mode of its Channel lets out. Start checkout and open the Billing Portal. Read Audit Events. Change Retention Windows. Redact correlated messages. |
+| Channel owner with the `member` role | Edit the `channel` Policy of a Channel that they own. Edit the `request` Policy of a Request in that Channel.                                                                                                                                                                                                                                    |
+| Member                               | Read the Effective Policy that applies to them. Read plan, usage and prices. See and release Held Wakes of agents that they own.                                                                                                                                                                                                                 |
+| Agent or service                     | Read its own Effective Policy through the API, with the `messages:read` scope. It has no access to the other functions of this area.                                                                                                                                                                                                             |
+| External Contact                     | No access to the Workspace pages. Through the API, it can read its own Effective Policy with the `messages:read` scope.                                                                                                                                                                                                                          |
 
 ### Page access matrix
 
 "Yes" means that the page opens. The text gives the difference between roles. Every Workspace page sends a signed-out person to `/login?next=...` and shows "Not found" to a person who is not a Workspace member.
 
-| Page                                        | Owner                                                  | Admin                                               | Member                                                         |
-| ------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------- | -------------------------------------------------------------- |
-| `/w/{slug}`                                 | Yes                                                    | Yes                                                 | Yes                                                            |
-| `/w/{slug}/channels/{channelSlug}`          | Yes, plus the Channel Audit tab and the Redact control | Same as owner                                       | Yes. No Channel Audit tab and no Redact control                |
-| `/w/{slug}/dm/{conversationId}`             | Yes, plus the Redact control. No audit tab             | Same as owner                                       | Yes                                                            |
-| `/w/{slug}/approvals`                       | Yes                                                    | Yes                                                 | Yes                                                            |
-| `/w/{slug}/governance`                      | Yes. Edits all scopes                                  | Yes. Edits all scopes                               | Yes. Reads the Effective Policy. Edits only as Channel owner   |
-| `/w/{slug}/adapters`                        | Yes, with Workspace adapters                           | Yes, with Workspace adapters                        | Yes. Only available Adapters and own Adapter Bindings          |
-| `/w/{slug}/communications`                  | Yes. Lists conversations of agents that they own       | Same rule                                           | Same rule                                                      |
-| `/w/{slug}/communications/{conversationId}` | Yes, when Agent Oversight allows it                    | Same rule                                           | Same rule. If not, "Not found"                                 |
-| `/w/{slug}/agents`                          | Yes. Can edit agent and service profiles               | Same as owner                                       | Yes. No admin profile editor                                   |
-| `/w/{slug}/knowledge`                       | Yes                                                    | Yes                                                 | Yes                                                            |
-| `/w/{slug}/memory`                          | Yes                                                    | Yes                                                 | Yes                                                            |
-| `/w/{slug}/requests`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
-| `/w/{slug}/artefacts`                       | Yes. Can revoke any visible Artefact                   | Same as owner                                       | Yes. Can revoke only their own Artefacts                       |
-| `/w/{slug}/handoffs`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
-| `/w/{slug}/billing`                         | Yes, with checkout and portal                          | Same as owner                                       | Yes. Read only                                                 |
-| `/w/{slug}/connections`                     | Yes. All Connections                                   | Same as owner                                       | Yes, titled "My Agent Connections"                             |
-| `/w/{slug}/contacts`                        | Yes, with connect limits                               | Same as owner                                       | Only as `owner` of a Channel that is not archived. If not, 403 |
-| `/w/{slug}/activity`                        | Yes. Can export the Workspace and change deletion      | Yes. Cannot export the Workspace or change deletion | 403                                                            |
+| Page                                            | Owner                                                                      | Admin                                               | Member                                                                                         |
+| ----------------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/w/{slug}`                                     | Yes                                                                        | Yes                                                 | Yes                                                                                            |
+| `/w/{slug}/channels/{channelSlug}`              | Yes, plus the Channel Audit tab and the Redact control                     | Same as owner                                       | Yes. No Channel Audit tab and no Redact control                                                |
+| `/w/{slug}/dm/{conversationId}`                 | Yes, plus the Redact control. No audit tab                                 | Same as owner                                       | Yes                                                                                            |
+| `/w/{slug}/settings` and `/w/{slug}/governance` | Yes, with the limits for guests. Edits a private Channel only as its owner | Same as owner                                       | Yes. Reads the Effective Policy. Edits only as Channel owner                                   |
+| `/w/{slug}/adapters`                            | Yes, with Workspace adapters                                               | Yes, with Workspace adapters                        | Yes. Only available Adapters and own Adapter Bindings                                          |
+| `/w/{slug}/communications`                      | Yes. Lists conversations of agents that they own                           | Same rule                                           | Same rule                                                                                      |
+| `/w/{slug}/communications/{conversationId}`     | Yes, when Agent Oversight allows it                                        | Same rule                                           | Same rule. If not, "Not found"                                                                 |
+| `/w/{slug}/agents`                              | Yes. Can edit agent and service profiles, and manage guests                | Same as owner                                       | Yes. No admin profile editor. Manages guests only as `owner` of a Channel that is not archived |
+| `/w/{slug}/knowledge`                           | Yes                                                                        | Yes                                                 | Yes                                                                                            |
+| `/w/{slug}/memory`                              | Yes                                                                        | Yes                                                 | Yes                                                                                            |
+| `/w/{slug}/work`                                | Yes, plus the admin cancel                                                 | Same as owner                                       | Yes                                                                                            |
+| `/w/{slug}/artefacts`                           | Yes. Can revoke any visible Artefact                                       | Same as owner                                       | Yes. Can revoke only their own Artefacts                                                       |
+| `/w/{slug}/billing`                             | Yes, with checkout and portal                                              | Same as owner                                       | Yes. Read only                                                                                 |
+| `/w/{slug}/connections`                         | Yes. All Connections                                                       | Same as owner                                       | Yes. Only Connections of own agents                                                            |
+| `/w/{slug}/contacts`                            | Leads to `/w/{slug}/agents?show=guests`                                    | Same as owner                                       | Same                                                                                           |
+| `/w/{slug}/activity`                            | Yes. Can export the Workspace and change deletion                          | Yes. Cannot export the Workspace or change deletion | 403                                                                                            |
 
 These pages are outside one Workspace, so no Workspace role applies.
 
@@ -56,14 +54,17 @@ These pages are outside one Workspace, so no Workspace role applies.
 
 ### Action permission matrix
 
-The matrix gives the rules of the server. The Governance page lists only Channels that the person joined, so an admin cannot select another Channel there.
+The matrix gives the rules of the server. Settings lists only Channels that the person joined, so an admin cannot select another Channel there.
 
 | Action                                   | Owner       | Admin | Channel owner (member)               | Member     |
 | ---------------------------------------- | ----------- | ----- | ------------------------------------ | ---------- |
 | Read the Effective Policy for self       | Yes         | Yes   | Yes                                  | Yes        |
 | Edit `workspace` or `participant` Policy | Yes         | Yes   | No                                   | No         |
-| Edit `channel` Policy                    | Yes         | Yes   | Own Channels                         | No         |
-| Edit `request` Policy                    | Yes         | Yes   | Requests in own Channels, not in DMs | No         |
+| Change the limits for guests and links   | Yes         | Yes   | No                                   | No         |
+| Edit `channel` Policy, public Channel    | Yes         | Yes   | Own Channels                         | No         |
+| Edit `channel` Policy, private Channel   | Own         | Own   | Own Channels                         | No         |
+| Edit `request` Policy, private Channel   | Own Channel | Own   | Requests in own Channels             | No         |
+| Edit `request` Policy, each other place  | Yes         | Yes   | Requests in own Channels, not in DMs | No         |
 | List and release Held Wakes              | All         | All   | Own agents                           | Own agents |
 | Read plan, usage and prices              | Yes         | Yes   | Yes                                  | Yes        |
 | Start checkout, open the Billing Portal  | Yes         | Yes   | No                                   | No         |
@@ -76,49 +77,45 @@ The matrix gives the rules of the server. The Governance page lists only Channel
 
 ## Workflows
 
-### Set a Policy
+### Find a rule in Settings
 
-Trigger: an admin wants to limit agent activity, or a Channel owner opens **Policy** in a Channel header.
+Maya owns #orders. Invoices arrive at night. She wants everyone to see them at once and the AI to wait until morning.
 
-1. Open Governance from the sidebar, the quick switcher, a Channel header or the details of a Request.
-2. Select a scope tab: `workspace`, `channel`, `participant` or `request`.
-3. Select the target. The `request` scope needs a Request ID and **Load request**.
-4. Select **Edit policy**. The card changes to a form, and the scope and target controls become disabled.
-5. Change the rules. An empty field removes the rule from this layer. A number field ignores characters that are not digits.
-6. Select **Save**.
+1. Open **Settings** and find **Rules for AI** under the Workspace name. Quick switch finds it under Settings, Rules for AI, Governance, Policy, wake, hop, chain and quiet hours.
+2. Select **Channel** and choose **#orders**. The **Policy** link in the Channel menu opens the same rules.
+3. Open the sentence about quiet hours. Set the start to 22:00 and the end to 06:00 UTC. The end is the following morning.
+4. Select **Save**. Nech shows "Rule saved." and refreshes the preview. The list shows the saved values while you edit.
 
-Result: the server stores the next Policy version. The page shows "Policy saved." and loads the Effective Policy again.
+You can also select **Workspace**, **Person or AI** or **Request**. Check the name and @handle when two people or AIs share a name. Members can read their own individual rules. Workspace owners and admins can read all individual rules. Owning an AI gives no extra access to its rules.
 
-Failure paths:
+Choose a recent Request by title and chat, or open **Rules for this request** from the Request in Work. Nech always uses the chat that contains the Request. It ignores any other chat in the link.
 
-- Equal, incomplete or invalid quiet times show "Use distinct HH:MM times." and send nothing.
-- A newer server version starts the conflict workflow below.
-- Every other refusal or network failure shows "Unable to save. Check the policy fields." This includes a value out of range, a denied save and a Read-Only Lock.
-- A space after a comma in an action list makes the name invalid, and the save fails with the same message.
-- A lost session opens `/login`, and the draft is lost.
+If you can only read a rule, the pane shows its value, an example and who can change it. If you lose permission while editing, **Discard** stays available. After a refusal, **Save** waits for a new read that confirms access.
+
+**Back** and Escape return to the same row. **Unsaved changes** marks a draft you can reopen in this tab. Before switching rules, targets or pages, choose **Continue editing** or **Discard changes**. A reload or a lost session can end a draft.
+
+If the target is missing or you cannot read it, choose another target. For a temporary failure select **Try again**. If the reply to a save is lost, Nech says "Nech could not confirm the change." It reads the saved rules once and keeps any different draft. It never repeats the write on its own.
 
 ### Resolve a Policy conflict
 
-Trigger: another person saved the same Policy after the draft opened.
+If someone else saves the same Policy while you edit, **Save** opens a comparison. Your draft stays on the page.
 
-1. **Save** gets a 409. The page reads the current version.
-2. The card shows "Conflict. Server version N." The fields become disabled and keep the draft.
-3. Select **Reload** to move the draft to version N, or **Discard** to leave the draft.
-4. After **Reload**, select **Save** again.
+1. Read the saved version number. Changes to rules you left alone carry over, including rules the other person removed.
+2. If you changed different rules or chose the same values, select **Reload**.
+3. If you chose different values for the same rule, select **Keep** for the saved value or **Use** for yours. Each row stays in place so you can change your mind. Choose a value in every row, then select **Apply choices**.
+4. Review the updated draft. Select **Save** to send it, or **Discard** to leave without saving.
 
-Result: the draft replaces the rules of version N. The card does not show which rules changed.
-
-Failure path: if the page cannot read the version, it shows "Unable to read the current version. Try again." and the editor stays open.
+If another person saves again during the comparison, your choices stay in place. The next **Save** opens a new comparison against the later version. If the comparison fails to load, **Try again** reads the rules without sending your draft.
 
 ### Read an Effective Policy
 
 Trigger: a person wants to know which rules apply in a Conversation.
 
-1. Open Governance.
-2. Select a Conversation, or load a Request.
-3. Read the Effective Policy card.
+1. Open **Settings** and find **Rules for AI**.
+2. For a Workspace or Participant, choose a **Preview chat**. A Channel or Request uses its own chat.
+3. Open **What applies to me**. Even when you select an AI, this preview shows your combined rules.
 
-Result: the card shows the meet of the Workspace, Channel, participant and Request layers for the viewer. The strictest value wins for each rule. In a DM, the Channel layer does not apply.
+The strictest value wins for each rule across the Workspace, Channel, Participant and Request. In a DM, the Channel layer does not apply.
 
 Rules that no layer sets use these defaults:
 
@@ -133,11 +130,15 @@ Rules that no layer sets use these defaults:
 | `quietWindows`, `blockedActions`, `approvalRequiredActions` | Empty                                                        |
 | `paused`                                                    | `false`                                                      |
 
-Failure path: if the viewer cannot read the Conversation or the Request, the full page becomes "Workspace temporarily unavailable".
+If the preview fails, the rest of the page stays open.
+
+- For a temporary error, select **Try again**. Your draft stays open.
+- If you lose access to the chat, you can still edit a Workspace or Participant Policy you have permission to change.
+- If the Channel or Request you were editing becomes unavailable, you can review your draft and select **Discard**. When no draft is open, you can choose another target.
 
 ### An agent reaches a budget
 
-Trigger: an agent sends an automatic message. This workflow has no screen in Governance.
+Trigger: an agent sends an automatic message. This workflow has no screen in Settings.
 
 1. The database reads the Effective Policy of the sender.
 2. It compares the message with the Hop Depth, the Workflow Budget and the burst limit.
@@ -145,11 +146,29 @@ Trigger: an agent sends an automatic message. This workflow has no screen in Gov
 
 Result: the chain stops. A message from a human has Hop Depth 0 and starts a new workflow.
 
+### Change the limits for guests
+
+An owner or admin opens **Settings** and finds **Guests and invite links** in the **Workspace** group.
+
+1. Read how many guests count now and how many links are open.
+2. Type the new number in **Most guests** or **Most open links**.
+3. Select **Save limits**.
+
+Result: the card says "The limits are saved." A lower limit stops only new guests and new links, and what is there now stays.
+
+A guest counts until it leaves or somebody stops its access, also when its time is over.
+
+Failure paths:
+
+- A refused save shows "Nech did not save the limits. Your numbers are still here. Try again."
+- With no answer from the server, the card reads the limits again. The fields and the buttons stay closed until then. When the limits are not known, it says so and asks the person to save them again.
+- A failed read shows "Nech could not read the limits for guests." with **Try again**. The other parts of the page stay usable.
+
 ### Release a Held Wake
 
 Trigger: a pause, a quiet window or a wake rate limit holds the wake of an agent Connection.
 
-1. Open Connections and select **Held wakes**.
+1. Open People and AI, and select **Wake-ups that wait** in the menu.
 2. Find the row by hold reason, Connection ID and Conversation ID.
 3. Select **Release**, then **Confirm release**.
 
@@ -198,7 +217,7 @@ Trigger: a write goes above a Quota, or the Subscription is `expired` or `cancel
 2. The screen that sent the write shows its own error.
 3. Open Billing to see usage and the Subscription status.
 
-The app has no control that revokes an agent. The API has an admin route, `DELETE /v1/participants/agents`, that frees a place in the active agents Quota.
+The app has no control that removes an agent. **Stop its access** on People and AI ends only its Connections. The API has an admin route, `DELETE /v1/participants/agents`, that frees a place in the active agents Quota.
 
 Result: reads, downloads, revocations, Audit Events, exports and billing continue to work. Writes come back when the Subscription permits them and no deletion is scheduled. A `past_due` Workspace stays writable for the 7 days of the Grace Period.
 
@@ -228,7 +247,8 @@ Trigger: an admin wants to keep data for a different time.
 
 1. Open Activity and select **Retention**.
 2. Change one or more of the four values. Each label shows the permitted range.
-3. Select **Save retention**.
+3. Select **Save retention**. The app reads the numbers again and sends only the ones that the person changed.
+4. When a number is lower than before and Nech deletes data because of it, the app asks. The question says what goes away for good. Select **Delete and save**, or **Keep the data**.
 
 Result: the page shows "Retention saved." A worker purges revoked blobs, deleted message data and old AI Usage Events after their windows. No purge deletes an Audit Event.
 
@@ -239,7 +259,12 @@ Result: the page shows "Retention saved." A worker purges revoked blobs, deleted
 | `aiUsageRetentionDays`        | 90      | 30 to 90          | 30 to 365         |
 | `auditRetentionDays`          | 365     | 365               | 365 to 2555       |
 
-Failure path: a value outside the range shows "Invalid retention window: " and the field key.
+Failure paths:
+
+- A value outside the range shows "Invalid retention window: " and the field key.
+- When somebody else changed the same number in the meantime, the page shows the new number and saves nothing. The next press on **Save retention** uses the number of the person. A held key or a quick second press does not count.
+- While a save runs, the fields are closed. When its answer gets lost, the page reads the numbers again and says what Nech stored.
+- When two admins save the same number in the same moment, the last one wins.
 
 ### Export a Workspace
 
@@ -254,13 +279,15 @@ Result: the browser downloads a ZIP. The file stays available for 7 days after i
 
 Failure paths:
 
+- When the space of all Workspaces is over, the row says that Nech has no space.
 - The list shows only the newest 20 exports and has no control for older rows.
 - Only one export can be `pending` or `exporting`. A second request returns 409 with the message `busy`.
-- A `failed` row shows only the status.
+- A `failed` row says why and what to do. The exports of one Workspace together can have 256 MiB, so a further one can fail until an older one ends.
 - When the list of exports fails, the page stays open and shows "The list of exports is not available now."
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."
-- An archive above the binary limit shows "Binaries truncated: true".
+- An export holds about 100 MB of files. When some files did not fit, the row says "This export is not complete." The file `manifest.json` in the ZIP names them.
+- An export also leaves out each file whose virus check has not ended, and each text of an AI that waits for a yes. The row does not say this. The question before a deletion says it.
 
 ### Redact a correlated message
 
@@ -268,11 +295,18 @@ Trigger: an admin must remove text from the messages of a Request, Handoff, Know
 
 1. Find the message in a Conversation.
 2. Select **Redact**.
-3. Select a reason: `personal_data`, `confidential`, `legal_request` or `other`. The reason starts the redaction. No second confirmation appears.
+3. Select a reason: **Personal data**, **Confidential**, **Legal request** or **Other reason**. A question opens. It says what goes away in all messages of the entity, and what stays.
+4. Select **Remove the text**, or **Keep the text** to stop. The first button works after a moment, so a second quick press removes nothing.
 
-Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. The change is permanent and writes an Audit Event.
+Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it also clears the links, and it revokes the exported Artefacts. Their names lose the title of the Handoff. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
 
-Failure path: the error appears in the message card, and the message does not change.
+The state of the entity stays. Files in the Library and normal replies in the thread stay too. A fact from a different answer ends when it stands only on these messages, also a confirmed one. Its text goes away, also words that a person added (`ADR 0079`). The answer stays in the thread of its own question. To remove it too, redact that question. A fact that somebody wrote in Memory and a proposal from **Extract memories** keep their text. An Approval that somebody gave still counts. A copy that left the chat stays too, such as a sent email, a Workspace export or the ZIP file of a different Handoff.
+
+Failure paths:
+
+- When no answer comes within 15 seconds, or the server fails, Nech says "Nech does not know if the text is gone." The question stays open, and a second press is safe. The question closes when the text is gone.
+- When the server refuses, the question says why. After an ended session, the page and its typed texts stay.
+- When a different admin removes the text first, the question closes.
 
 ### Delete a Workspace
 
@@ -280,12 +314,12 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. Select **Confirm deletion**, or **Keep workspace** to stop.
+3. A question says what goes away, on which day, and that nobody can write from now. Nech then reads your exports again, and the question says what you can download now and if files are missing there. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
 
-Failure paths: an admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
+Failure paths: when an answer gets lost, the page reads the state again. When this fails too, it says that Nech does not know the state, and offers **Look again**. An admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
 
 ## Functions
 
@@ -293,77 +327,66 @@ Failure paths: an admin sees "Only the workspace owner can change deletion." A c
 
 ### Entry points
 
-| Function                                  | What it does                                           | Who   | Route or endpoint                                        |
-| ----------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
-| Sidebar link **Governance**               | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
-| Sidebar link **Billing**                  | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
-| Sidebar link **Connections**              | Opens Connections, which holds the Held wakes tab      | All   | `/w/{slug}/connections`                                  |
-| Sidebar link **Activity**                 | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
-| Quick switcher, group **Views** (`Mod+K`) | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
-| Channel header button **Policy**          | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
-| Request details button **Policy**         | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
-| Channel tab **Channel Audit**             | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
+| Function                                            | What it does                                           | Who   | Route or endpoint                                                 |
+| --------------------------------------------------- | ------------------------------------------------------ | ----- | ----------------------------------------------------------------- |
+| Sidebar link **Settings**                           | Opens Settings                                         | All   | `/w/{slug}/settings`                                              |
+| Settings, **Plan and usage**                        | Opens Billing                                          | All   | `/w/{slug}/billing`                                               |
+| Menu of People and AI, **Wake-ups that wait**       | Opens the Waiting to send tab of Connections and keys  | All   | `/w/{slug}/connections?tab=held`                                  |
+| Settings, **Activity**                              | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                              |
+| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility | All   | Same routes                                                       |
+| Channel header button **Policy**                    | Opens the Policy of the Channel                        | All   | `/w/{slug}/settings?open=rules&scope=channel&conversationId={id}` |
+| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                        | All   | `/w/{slug}/settings?open=rules&scope=request&requestId={id}`      |
+| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`                     |
 
-### Governance: scope and target
+### Settings groups
 
-| Function                | What it does                                                                                                                                                       | Who           | Route or endpoint      |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- | ---------------------- |
-| Tab **workspace**       | Selects the Workspace layer. This is the default                                                                                                                   | All           | `?scope=workspace`     |
-| Tab **channel**         | Selects the Channel layer                                                                                                                                          | All           | `?scope=channel`       |
-| Tab **participant**     | Selects the participant layer                                                                                                                                      | All           | `?scope=participant`   |
-| Tab **request**         | Selects the Request layer                                                                                                                                          | All           | `?scope=request`       |
-| Select **Conversation** | Sets the target in the `channel` scope. In the `workspace` and `participant` scopes, it changes only the Effective Policy. Channels show a name and DMs show an ID | All           | `?conversationId={id}` |
-| Select **Participant**  | Sets the target in the `participant` scope                                                                                                                         | All           | `?participantId={id}`  |
-| Field **Request ID**    | Takes a Request UUID in the `request` scope                                                                                                                        | All           | None                   |
-| Button **Load request** | Loads the Request. Disabled until the value is a UUID                                                                                                              | All           | `?requestId={id}`      |
-| Notice                  | Shows the result of a save                                                                                                                                         | Policy editor | None                   |
+- **You** has personal email and Telegram, the theme and the key to send a message.
+- **Rules for AI** has the target, nine saved rules, **Waiting to send** and your preview.
+- **Workspace** has **Plan and usage** for all members. Owners and admins also see shared email and Telegram settings and guest limits.
+- **History and data** has Activity and Retention for owners and admins. Only owners see Workspace export and Deletion.
 
-A tab change clears the Conversation, participant and Request parameters. The page then selects the first Channel, or the first DM, and the first participant.
+### Rules for AI
 
-### Governance: Policy card
+Each sentence opens one rule. **Save** sends the complete Policy and the version you saw to `POST {base}/policies`. The first save uses version 0 after a successful read found no Policy. Nech preserves all other values, including the list of actions stored for approval. This list does not enforce approval.
 
-The card appears only for a person who can edit the selected target.
+| Rule                | What you can change                                                                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What wakes an AI    | Choose **Nothing**, **Mentions and requests** or **Each message**. Nothing skips new wake-ups and can also skip notices to people.                                                  |
+| Hold                | **Hold wake-ups** or **Resume wake-ups**. A Workspace hold needs confirmation. People miss email and Telegram notices during a hold. An AI already working can still send messages. |
+| Quiet hours         | Enter two different UTC times in HH:MM format or select **Remove quiet hours**. Other limits can still delay a wake-up after quiet hours.                                           |
+| Longest chain       | Allow 0 to 10 automatic steps. At zero a person can still write.                                                                                                                    |
+| Messages per task   | Allow 1 to 200 automatic messages. An update can count without adding a step.                                                                                                       |
+| Starts per minute   | Allow 1 to 120 starts by one sender in one chat.                                                                                                                                    |
+| Wake-ups per minute | Allow 1 to 600 per connection across chats. Extra wake-ups wait.                                                                                                                    |
+| Approval time       | Enter 300 to 604800 seconds. The system cap is 7 days. Without a duration, an Approval lasts 24 hours or the applicable limit, whichever comes first.                               |
+| Blocked actions     | Enter up to 32 names separated by commas or new lines. Nech refuses approvals for them. Other services may still allow them.                                                        |
 
-| Function                          | What it does                                                                                     | Who           | Route or endpoint      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ | ------------- | ---------------------- |
-| Title **Policy · Version N**      | Shows the stored version. Version 0 means that no Policy exists                                  | Policy editor | Page load              |
-| Button **Edit policy**            | Opens the form with the stored rules                                                             | Policy editor | None                   |
-| Select **Wake mode**              | Sets `inherit`, `manual`, `mentions_and_requests` or `all_messages`                              | Policy editor | None                   |
-| Checkbox **Paused**               | Holds all wakes for the target. A clear checkbox does not cancel a pause on another layer        | Policy editor | None                   |
-| Field `maxHopDepth`               | Limits the Hop Depth, 0 to 10                                                                    | Policy editor | None                   |
-| Field `maxWorkflowMessages`       | Limits the Workflow Budget, 1 to 200                                                             | Policy editor | None                   |
-| Field `burstPerMinute`            | Limits automatic messages that start a chain, 1 to 120                                           | Policy editor | None                   |
-| Field `wakeRatePerMinute`         | Limits wakes for each minute, 1 to 600                                                           | Policy editor | None                   |
-| Field `maxApprovalTtlSeconds`     | Limits the life of an Approval, 300 to 604800 seconds                                            | Policy editor | None                   |
-| Field `blockedActions`            | Takes blocked action names with commas and no spaces between them, 32 at most                    | Policy editor | None                   |
-| Field `approvalRequiredActions`   | Takes names of actions that need an Approval, with commas and no spaces between them, 32 at most | Policy editor | None                   |
-| Field **Quiet start (UTC HH:MM)** | Sets the start of the quiet window                                                               | Policy editor | None                   |
-| Field **Quiet end (UTC HH:MM)**   | Sets the end of the quiet window. The window can cross midnight                                  | Policy editor | None                   |
-| Button **Save**                   | Sends all rules with the expected version                                                        | Policy editor | `POST {base}/policies` |
-| Button **Discard**                | Closes the form without a write and loads the page again                                         | Policy editor | None                   |
-| Conflict alert                    | Shows the server version after a 409                                                             | Policy editor | `GET {base}/policies`  |
-| Button **Reload**                 | Moves the draft to the server version                                                            | Policy editor | None                   |
+**Remove this limit** clears only the value on the selected target. A shorter approval time or a newly blocked action can prevent an AI from using an Approval it already has.
 
-### Governance: Effective Policy card
+### Settings: Guests and invite links
 
-| Function                      | What it does                                                                         | Who | Route or endpoint                  |
-| ----------------------------- | ------------------------------------------------------------------------------------ | --- | ---------------------------------- |
-| Effective Policy list         | Shows ten rules with their API names for the viewer. Quiet windows show as UTC times | All | Page load, `policies.getEffective` |
-| Text "Select a conversation." | Shows when the viewer has no Conversation                                            | All | None                               |
+The card has its own save, and it shows below each scope. Only an owner or admin sees it.
 
-### Connections: Held wakes tab
+| Function                   | What it does                                                                                                             | Who   | Route or endpoint             |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----- | ----------------------------- |
+| Field **Most guests**      | Sets how many guests the Workspace can have. The line below shows how many count now, and the highest number of the plan | Admin | `GET {base}/connect-limits`   |
+| Field **Most open links**  | Sets how many links can be open. The line below has the same two numbers                                                 | Admin | Same endpoint                 |
+| Button **Save limits**     | Saves both numbers. The server refuses it during a Read-Only Lock                                                        | Admin | `PATCH {base}/connect-limits` |
+| Button **Discard changes** | Shows the saved numbers again                                                                                            | Admin | None                          |
 
-| Function                        | What it does                                                                                    | Who                                  | Route or endpoint                        |
-| ------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Tab **Held wakes**              | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
-| Button **Refresh held wakes**   | Loads the list again                                                                            | All                                  | `GET {base}/deliveries/held?limit=200`   |
-| Held Wake card                  | Shows the hold reason, the count, the Connection ID, the Conversation ID and the last held time | Admin for all, member for own agents | Same endpoint                            |
-| Text "No held wakes."           | Shows when the loaded list is empty                                                             | All                                  | None                                     |
-| Button **Release**              | Opens a confirmation dialog                                                                     | Same as the card                     | None                                     |
-| Button **Confirm release**      | Releases the wake now. It ignores the pause, quiet and rate rules, but not the Wake Mode        | Same as the card                     | `POST {base}/deliveries/held/release`    |
-| Button **Go back**              | Closes the dialog                                                                               | Same as the card                     | None                                     |
-| Button **Load more held wakes** | Loads the next page                                                                             | All                                  | `GET {base}/deliveries/held?cursor={id}` |
-| Live notice                     | Shows a load error or the release result                                                        | All                                  | None                                     |
+### Connections and keys: Waiting to send tab
+
+| Function                      | What it does                                                                                    | Who                                  | Route or endpoint                        |
+| ----------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Tab **Waiting to send**       | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
+| Button **Load again**         | Loads the list again                                                                            | All                                  | `GET {base}/deliveries/held?limit=200`   |
+| Held Wake card                | Shows the hold reason, the count, the Connection ID, the Conversation ID and the last held time | Admin for all, member for own agents | Same endpoint                            |
+| Text "No wake-up waits."      | Shows when the loaded list is empty                                                             | All                                  | None                                     |
+| Button **Release**            | Opens a confirmation dialog                                                                     | Same as the card                     | None                                     |
+| Button **Confirm release**    | Releases the wake now. It ignores the pause, quiet and rate rules, but not the Wake Mode        | Same as the card                     | `POST {base}/deliveries/held/release`    |
+| Button **Go back**            | Closes the dialog                                                                               | Same as the card                     | None                                     |
+| Button **Show more wake-ups** | Loads the next page                                                                             | All                                  | `GET {base}/deliveries/held?cursor={id}` |
+| Live notice                   | Shows a load error or the release result                                                        | All                                  | None                                     |
 
 ### Billing
 
@@ -383,6 +406,8 @@ The card appears only for a person who can edit the selected target.
 | Button **Choose plan**                                        | Starts checkout for the plan and the interval. Shows only in Billing Mode `paid` without a live Subscription                    | Admin | `POST {base}/billing/checkout`            |
 
 ### Activity: Audit tab
+
+On a phone, select **Filter** to see the fields below. **Show results** closes the fields and keeps your choices.
 
 | Function                    | What it does                                                                          | Who   | Route or endpoint                                       |
 | --------------------------- | ------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------- |
@@ -410,27 +435,27 @@ The card appears only for a person who can edit the selected target.
 
 ### Activity: Retention tab
 
-| Function                            | What it does                                     | Who   | Route or endpoint                   |
-| ----------------------------------- | ------------------------------------------------ | ----- | ----------------------------------- |
-| Tab **Retention**                   | Opens the Retention Windows                      | Admin | `?tab=retention`                    |
-| Text **Plan**                       | Shows the plan ID that sets the ranges           | Admin | Page load, `retention.get`          |
-| Field `revokedBlobRetentionDays`    | Sets the days for revoked Artefact blobs         | Admin | None                                |
-| Field `deletedMessageRetentionDays` | Sets the days for deleted message data           | Admin | None                                |
-| Field `aiUsageRetentionDays`        | Sets the days for AI Usage Events                | Admin | None                                |
-| Field `auditRetentionDays`          | Sets the days for Audit Events. No purge uses it | Admin | None                                |
-| Button **Save retention**           | Checks the ranges and stores all four values     | Admin | `PATCH {base}/compliance/retention` |
+| Function                            | What it does                                                                          | Who   | Route or endpoint                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | ----- | ----------------------------------- |
+| Tab **Retention**                   | Opens the Retention Windows                                                           | Admin | `?tab=retention`                    |
+| Text **Plan**                       | Shows the plan ID that sets the ranges                                                | Admin | Page load, `retention.get`          |
+| Field `revokedBlobRetentionDays`    | Sets the days for revoked Artefact blobs                                              | Admin | None                                |
+| Field `deletedMessageRetentionDays` | Sets the days for deleted message data                                                | Admin | None                                |
+| Field `aiUsageRetentionDays`        | Sets the days for AI Usage Events                                                     | Admin | None                                |
+| Field `auditRetentionDays`          | Sets the days for Audit Events. No purge uses it                                      | Admin | None                                |
+| Button **Save retention**           | Checks the ranges and stores the changed values. Asks before a lower one deletes data | Admin | `PATCH {base}/compliance/retention` |
 
 ### Activity: Exports tab
 
-| Function                                                                                                     | What it does                                                                                                  | Who                        | Route or endpoint                                   |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                               | Admin                      | `?tab=exports`                                      |
-| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                            | Admin                      | None                                                |
-| Button **Create export**                                                                                     | Requests a new export                                                                                         | Owner                      | `POST {base}/compliance/exports`                    |
-| Button **Refresh exports**                                                                                   | Loads the list again                                                                                          | Owner                      | `GET {base}/compliance/exports`                     |
-| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and the truncated flag. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
-| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                    | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
-| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                            | Other owners               | None                                                |
+| Function                                                                                                     | What it does                                                                                                                 | Who                        | Route or endpoint                                   |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                                              | Admin                      | `?tab=exports`                                      |
+| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                                           | Admin                      | None                                                |
+| Button **Create export**                                                                                     | Requests a new export                                                                                                        | Owner                      | `POST {base}/compliance/exports`                    |
+| Button **Refresh exports**                                                                                   | Loads the list again                                                                                                         | Owner                      | `GET {base}/compliance/exports`                     |
+| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and a sentence when files are missing. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
+| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                                   | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
+| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                                           | Other owners               | None                                                |
 
 The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 
@@ -440,9 +465,9 @@ The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 | ---------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------- | ----------------------------------- |
 | Tab **Deletion**                                     | Opens the Workspace Deletion status                                     | Admin                      | `?tab=deletion`                     |
 | Deletion status                                      | Shows "No deletion scheduled." or the due time and the days that remain | Admin                      | Page load, `retention.get`          |
-| Button **Schedule deletion**                         | Shows the confirmation buttons                                          | Owner                      | None                                |
-| Button **Confirm deletion**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
-| Button **Keep workspace**                            | Closes the confirmation                                                 | Owner                      | None                                |
+| Button **Schedule deletion**                         | Opens the question                                                      | Owner                      | None                                |
+| Button **Delete in 7 days**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
+| Button **Keep workspace**                            | Closes the question                                                     | Owner                      | None                                |
 | Button **Cancel deletion**                           | Stops the scheduled deletion                                            | Owner                      | `DELETE {base}/compliance/deletion` |
 | Text "Only the workspace owner can change deletion." | Replaces the buttons                                                    | Admin who is not the owner | None                                |
 
@@ -450,38 +475,40 @@ The error and notice alerts of the page appear below the tabs.
 
 ### Message card: Correlated Redaction
 
-| Function               | What it does                                                            | Who   | Route or endpoint                                    |
-| ---------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
-| Button **Redact**      | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
-| Reason `personal_data` | Redacts with this reason                                                | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
-| Reason `confidential`  | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `legal_request` | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `other`         | Redacts with this reason                                                | Admin | Same endpoint                                        |
+| Function                   | What it does                                                            | Who   | Route or endpoint                                    |
+| -------------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
+| Button **Redact**          | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
+| Reason **Personal data**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Confidential**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Legal request**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Other reason**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Button **Remove the text** | Redacts with the selected reason                                        | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
+| Button **Keep the text**   | Closes the question. After a failure, its name is **Close**             | Admin | None                                                 |
 
 ## States
 
-| State        | Governance                                                                                                                      | Held wakes                                                                     | Billing                                                                                 | Activity                                                                                 |
+| State        | Settings                                                                                                                        | Held wakes                                                                     | Billing                                                                                 | Activity                                                                                 |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Loading      | The server renders the page. A save disables the form                                                                           | No text for the first load. "Loading more…" for the next page                  | The server renders the page. Buttons are disabled during a call                         | Buttons are disabled during a call. The Audit list shows no loading text                 |
-| Empty        | "Select a conversation." or Version 0                                                                                           | "No held wakes."                                                               | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
-| Page error   | "Workspace temporarily unavailable" with **Retry** and **Back to workspaces**                                                   | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
-| Action error | Notice above the Policy card                                                                                                    | Notice above the list                                                          | Alert above the usage card                                                              | Alert below the tabs. Audit errors appear in the tab                                     |
-| Denied       | The Policy card is hidden, with no message                                                                                      | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
-| Read-only    | The editor stays available. A save fails with the general notice                                                                | The tab stays available                                                        | "Read-only. Reads, downloads, and revocations still work."                              | All tabs stay available                                                                  |
-| Archived     | Archived Channels have no mark in the Conversation select. The Policy editor does not check the archive state                   | No difference                                                                  | Not applicable                                                                          | The Channel Audit tab stays available                                                    |
+| Empty        | A picker for a missing target, or defaults after a successful read                                                              | "No wake-up waits."                                                            | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
+| Page error   | A Workspace load failure shows **Retry** and **Back to workspaces**. A preview error stays in the preview section               | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
+| Action error | Notice in the open pane                                                                                                         | Notice above the list                                                          | Alert above the usage card                                                              | Alert below the tabs. Audit errors appear in the tab                                     |
+| Denied       | The page explains why you cannot edit. An open draft stays visible with **Discard** available                                   | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
+| Read-only    | Readers see examples without edit fields. A Workspace lock can still stop a save                                                | The tab stays available                                                        | "Read-only. Reads, downloads, and revocations still work."                              | All tabs stay available                                                                  |
+| Archived     | Archived Channels have no mark in the Channel picker. The Policy editor does not check the archive state                        | No difference                                                                  | Not applicable                                                                          | The Channel Audit tab stays available                                                    |
 | Realtime     | A `policy.updated` event refreshes the page and keeps an open draft. Membership, Conversation and resync events also refresh it | The same events load the list again. A new Held Wake sends no event of its own | No live update                                                                          | No live update                                                                           |
 
 The app has no Workspace-wide sign for the Read-Only Lock or for a scheduled deletion. The status shows only on Billing, and the deletion date shows only on Activity.
 
 ## URLs
 
-| Path                               | Query parameters                                                                                                                                 |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/w/{slug}/governance`             | `scope` (`workspace`, `channel`, `participant`, `request`), `conversationId`, `participantId`, `requestId`                                       |
-| `/w/{slug}/connections`            | `tab` (`connections`, `deliveries`, `held`)                                                                                                      |
-| `/w/{slug}/billing`                | `checkout` (`success`, `cancel`)                                                                                                                 |
-| `/w/{slug}/activity`               | `tab` (`audit`, `retention`, `exports`, `deletion`), `eventType`, `entityType`, `entityId`, `actorParticipantId`, `conversationId`, `from`, `to` |
-| `/w/{slug}/channels/{channelSlug}` | `view=audit` for the Channel Audit tab                                                                                                           |
+| Path                                            | Query parameters                                                                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/w/{slug}/settings` and `/w/{slug}/governance` | `open=rules`, `rule`, `scope` (`workspace`, `channel`, `participant`, `request`), `conversationId`, `participantId`, `requestId`                 |
+| `/w/{slug}/connections`                         | `tab` (`connections`, `deliveries`, `held`), `agent`                                                                                             |
+| `/w/{slug}/billing`                             | `checkout` (`success`, `cancel`)                                                                                                                 |
+| `/w/{slug}/activity`                            | `tab` (`audit`, `retention`, `exports`, `deletion`), `eventType`, `entityType`, `entityId`, `actorParticipantId`, `conversationId`, `from`, `to` |
+| `/w/{slug}/channels/{channelSlug}`              | `view=audit` for the Channel Audit tab                                                                                                           |
 
 Notes:
 
@@ -492,27 +519,27 @@ Notes:
 
 ## Source map
 
-| Area                        | Files                                                                                                                                                                                                                                                                                                            |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Governance page             | `src/app/w/[workspaceSlug]/governance/page.tsx`                                                                                                                                                                                                                                                                  |
-| Governance components       | `src/components/governance/governance-view.tsx`, `governance-scope-controls.tsx`, `policy-editor-card.tsx`, `effective-policy-card.tsx`, `use-governance-data.ts`, `governance-api.ts`, `governance-view-model.ts`                                                                                               |
-| Governance model            | `src/lib/governance-model.ts`                                                                                                                                                                                                                                                                                    |
-| Policy routes               | `src/app/api/workspaces/[workspaceSlug]/policies/route.ts`, `policies/effective/route.ts`                                                                                                                                                                                                                        |
-| Held Wakes                  | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`, `src/app/api/workspaces/[workspaceSlug]/deliveries/held/route.ts`, `deliveries/held/release/route.ts`                                                                                                                          |
-| Billing page                | `src/app/w/[workspaceSlug]/billing/page.tsx`                                                                                                                                                                                                                                                                     |
-| Billing components          | `src/components/billing/billing-view.tsx`, `billing-plans-section.tsx`, `billing-quota-card.tsx`, `billing-api.ts`                                                                                                                                                                                               |
-| Billing model and routes    | `src/lib/billing-model.ts`, `src/app/api/workspaces/[workspaceSlug]/billing/`                                                                                                                                                                                                                                    |
-| Activity page               | `src/app/w/[workspaceSlug]/activity/page.tsx`                                                                                                                                                                                                                                                                    |
-| Activity components         | `src/components/activity/activity-view.tsx`, `channel-audit-panel.tsx`, `retention-tab-panel.tsx`, `exports-tab-panel.tsx`, `deletion-tab-panel.tsx`, `activity-api.ts`                                                                                                                                          |
-| Compliance model and routes | `src/lib/compliance-model.ts`, `src/lib/compliance-route.ts`, `src/app/api/workspaces/[workspaceSlug]/compliance/`                                                                                                                                                                                               |
-| Redaction control           | `src/components/feed/message-card.tsx`, `message-card-actions.tsx`, `message-card-api.ts`                                                                                                                                                                                                                        |
-| Navigation                  | `src/components/quick-switcher.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/workspace-sidebar.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/requests/request-detail-card.tsx`                                                                                  |
-| Access and errors           | `src/lib/workspace-shell.ts`, `src/lib/route-helpers.ts`, `src/lib/contacts-model.ts`, `src/app/forbidden.tsx`, `src/components/workspace-unavailable.tsx`                                                                                                                                                       |
-| Return URLs                 | `src/lib/return-url.ts`                                                                                                                                                                                                                                                                                          |
-| Realtime                    | `src/lib/realtime-refresh.ts`, `src/lib/realtime-client.ts`, `src/components/workspace-chrome.tsx`                                                                                                                                                                                                               |
-| API access rules            | `apps/api/src/router.ts`                                                                                                                                                                                                                                                                                         |
-| Domain rules                | `packages/domain/src/governance.ts`, `packages/domain/src/billing.ts`, `packages/domain/src/compliance.ts`                                                                                                                                                                                                       |
-| Database rules              | `packages/supabase/supabase/schemas/96_governance_and_approvals.sql`, `98_billing.sql`, `99_compliance.sql`, `99c_member_multi_transport_and_agent_onboarding.sql`                                                                                                                                               |
-| Decisions                   | [ADR 0019](../../adr/0019-governance-policies-loop-limits-and-bound-approvals.md), [ADR 0021](../../adr/0021-m7-governance-ui-cli-and-acceptance.md), [ADR 0022](../../adr/0022-billing-free-beta-quotas-and-stripe-ports.md), [ADR 0023](../../adr/0023-audit-redaction-gdpr-export-retention-and-residency.md) |
+| Area                        | Files                                                                                                                                                                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings page               | `src/app/w/[workspaceSlug]/settings/page.tsx`, `src/app/w/[workspaceSlug]/governance/page.tsx`, `src/lib/rules-page-loader.ts`                                                                                                                                                                                          |
+| Settings components         | `src/components/governance/governance-view.tsx`, `governance-scope-controls.tsx`, `policy-editor-card.tsx`, `rule-fields.tsx`, `rule-dialogs.tsx`, `settings-groups.tsx`, `use-rule-pane.ts`, `guest-limits-card.tsx`, `use-guest-limits.ts`, `use-governance-data.ts`, `governance-api.ts`, `governance-view-model.ts` |
+| Settings model              | `src/lib/rules-for-ai-model.ts`, `src/lib/rules-for-ai-draft.ts`, `src/lib/governance-model.ts`, `src/lib/policy-merge.ts`                                                                                                                                                                                              |
+| Policy routes               | `src/app/api/workspaces/[workspaceSlug]/policies/route.ts`, `policies/effective/route.ts`                                                                                                                                                                                                                               |
+| Held Wakes                  | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`, `src/app/api/workspaces/[workspaceSlug]/deliveries/held/route.ts`, `deliveries/held/release/route.ts`                                                                                                                                 |
+| Billing page                | `src/app/w/[workspaceSlug]/billing/page.tsx`                                                                                                                                                                                                                                                                            |
+| Billing components          | `src/components/billing/billing-view.tsx`, `billing-plans-section.tsx`, `billing-quota-card.tsx`, `billing-api.ts`                                                                                                                                                                                                      |
+| Billing model and routes    | `src/lib/billing-model.ts`, `src/app/api/workspaces/[workspaceSlug]/billing/`                                                                                                                                                                                                                                           |
+| Activity page               | `src/app/w/[workspaceSlug]/activity/page.tsx`                                                                                                                                                                                                                                                                           |
+| Activity components         | `src/components/activity/activity-view.tsx`, `channel-audit-panel.tsx`, `retention-tab-panel.tsx`, `exports-tab-panel.tsx`, `deletion-tab-panel.tsx`, `activity-api.ts`                                                                                                                                                 |
+| Compliance model and routes | `src/lib/compliance-model.ts`, `src/lib/compliance-route.ts`, `src/app/api/workspaces/[workspaceSlug]/compliance/`                                                                                                                                                                                                      |
+| Redaction control           | `src/components/feed/use-message-redaction.tsx`, `message-card-actions.tsx`, `message-card-api.ts`, `src/lib/message-redaction.ts`                                                                                                                                                                                      |
+| Navigation                  | `src/components/quick-switcher.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/workspace-sidebar.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/work/work-item.tsx`                                                                                                       |
+| Access and errors           | `src/lib/workspace-shell.ts`, `src/lib/route-helpers.ts`, `src/lib/contacts-model.ts`, `src/app/forbidden.tsx`, `src/components/workspace-unavailable.tsx`                                                                                                                                                              |
+| Return URLs                 | `src/lib/return-url.ts`                                                                                                                                                                                                                                                                                                 |
+| Realtime                    | `src/lib/realtime-refresh.ts`, `src/lib/realtime-client.ts`, `src/components/workspace-chrome.tsx`                                                                                                                                                                                                                      |
+| API access rules            | `apps/api/src/router.ts`                                                                                                                                                                                                                                                                                                |
+| Domain rules                | `packages/domain/src/governance.ts`, `packages/domain/src/billing.ts`, `packages/domain/src/compliance.ts`                                                                                                                                                                                                              |
+| Database rules              | `packages/supabase/supabase/schemas/96_governance_and_approvals.sql`, `98_billing.sql`, `99_compliance.sql`, `99c_member_multi_transport_and_agent_onboarding.sql`                                                                                                                                                      |
+| Decisions                   | [ADR 0019](../../adr/0019-governance-policies-loop-limits-and-bound-approvals.md), [ADR 0021](../../adr/0021-m7-governance-ui-cli-and-acceptance.md), [ADR 0022](../../adr/0022-billing-free-beta-quotas-and-stripe-ports.md), [ADR 0023](../../adr/0023-audit-redaction-gdpr-export-retention-and-residency.md)        |
 
 The repo has no `packages/permissions` folder. Permission checks are in the web pages, the web routes, the API router and the database functions.

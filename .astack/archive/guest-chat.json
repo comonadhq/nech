@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "change": "guest-chat",
+  "base": "2373b00a61bd0dd6ba652b57f6f9570c7b69f077",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-pages.json",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": ".astack/guest-feed-links.json",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": ".astack/proof/guest-chat.json",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": ".astack/proof/guest-pages.json",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-chat.spec.ts",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-files.spec.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/e2e/guest-keeps-messages.spec.ts",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/e2e/guest-pages.spec.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/e2e/photo-location.spec.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/app/guest/page.tsx",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-confirm-dialog.tsx",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-feed.tsx",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-web-view.tsx",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-history.ts",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-drafts.ts",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/src/lib/guest-history.ts",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/lib/webmcp-guest.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/app/tests/guest-chat.test.ts",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/tests/guest-keeps-messages.test.ts",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
+      "path": "docs/plans/app-redesign/B23.md",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-CHAT-01"
+    },
+    {
+      "path": "formal/GuestChat.cfg",
+      "obligation": "GUEST-CHAT-02"
+    },
+    {
+      "path": "formal/GuestChat.tla",
+      "obligation": "GUEST-CHAT-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B23.md",
+    "aggregate": {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "symbol": "GuestTerminalReason"
+    },
+    "terms": [
+      "Channel",
+      "Thread",
+      "Message",
+      "Guest Web View",
+      "External Contact"
+    ],
+    "invariants": [
+      {
+        "name": "A refresh keeps the older messages that the guest loaded.",
+        "modelRef": "LoadedHistoryStays"
+      },
+      {
+        "name": "A send removes only its own draft and only a confirmed leave clears all drafts.",
+        "modelRef": "OnlyConfirmationClearsText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-feed-links.json",
+      "criteria": ["GUEST-CHAT-01", "GUEST-CHAT-02", "GUEST-CHAT-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The chat reads older messages and keeps drafts when the guest changes threads.",
+    "callersKnow": [
+      "The feed takes a page of messages and a way to load more.",
+      "The message field gets the draft of the open thread or channel."
+    ],
+    "deletionTest": "Without the draft map each thread and the end page would have to track which field owns the text and files.",
+    "alternatives": [
+      {
+        "name": "Replace all messages on a live update",
+        "rejectedBecause": "The reader loses older pages."
+      },
+      {
+        "name": "Share one draft",
+        "rejectedBecause": "A reply can send the text of another thread."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-drafts.ts",
+          "symbol": "keepDraft"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+          "symbol": "GuestMessagesPanel"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-web-view.tsx",
+          "symbol": "GuestWebView"
+        },
+        "modelAction": "EndAccess"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/use-guest-session.ts",
+          "symbol": "useGuestSession"
+        },
+        "modelAction": "Select"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/use-guest-history.ts",
+          "symbol": "useGuestHistory"
+        },
+        "modelAction": "Older"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-history.ts",
+          "symbol": "mergeGuestMessages"
+        },
+        "modelAction": "Refresh"
+      }
+    ],
+    "omitted": [
+      "Browser tests check the safe edges, scroll position and local time.",
+      "Unit tests check retry keys and the exact text of each draft."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestChat.tla",
+    "config": "formal/GuestChat.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One channel, two threads, one draft per scope and four messages in overlapping pages."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyConfirmationClearsText",
+      "LoadedHistoryStays"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestChat.tla",
+      "action": "Send",
+      "original": "  /\\ drafts' = drafts \\ {active}",
+      "replacement": "  /\\ drafts' = {}",
+      "defect": "N01: A send clears every draft.",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyConfirmationClearsText"
+      }
+    },
+    {
+      "file": "formal/GuestChat.tla",
+      "action": "Refresh",
+      "original": "  /\\ history' = history \\cup {3, 4}",
+      "replacement": "  /\\ history' = {3, 4}",
+      "defect": "N02: A live update forgets the older page.",
+      "expect": {
+        "kind": "invariant",
+        "name": "LoadedHistoryStays"
+      }
+    }
+  ],
+  "limits": [
+    "The browser simulates the safe edges of a phone.",
+    "The model represents a draft by its presence and checks safety within one tab."
+  ]
+}

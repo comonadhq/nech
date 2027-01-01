@@ -41,13 +41,10 @@ import {
   type WebhookBindingRegistry,
   type WebhookDecryptErrorInfo,
 } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 describe("apps/api dedicated ChatGPT and Grok webhook routes", () => {
   const admin = postgres(ADMIN_URL, { max: 2, prepare: false });

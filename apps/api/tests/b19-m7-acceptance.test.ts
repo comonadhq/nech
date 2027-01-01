@@ -390,11 +390,28 @@ describe("[control:b19-m7-acceptance] M7 governance", () => {
       ).toEqual({ messages: 20, depth: 1 });
 
       const burst = await governanceAgent(f);
-      for (let i = 0; i < 30; i++)
-        expect((await send(burst.token)).replayed).toBe(false);
-      expect(await send(burst.token, {}, 409)).toEqual(
+      const startedAt = performance.now();
+      let sent = 0;
+      let refusal: Response | null = null;
+      while (refusal === null && sent < 60) {
+        const response = await api.request(
+          "/v1/messages",
+          burst.token,
+          "POST",
+          message(f.channel),
+        );
+        if (response.status === 201) sent += 1;
+        else refusal = response;
+      }
+      const slotsThatCameBack = Math.ceil(
+        (performance.now() - startedAt) / 2_000,
+      );
+      if (refusal === null) throw new Error("the burst cap refused nothing");
+      expect(await json(refusal, 409)).toEqual(
         breach("burst 31 is above the limit 30"),
       );
+      expect(sent).toBeGreaterThanOrEqual(30);
+      expect(sent).toBeLessThanOrEqual(30 + slotsThatCameBack);
     }));
 
   test("a human decides an MCP approval once and the expiry worker closes an overdue approval", () =>

@@ -14,7 +14,7 @@
     },
     {
       "criterion": "CD-WORKFLOW-01",
-      "controls": ["cd-workflow-security"]
+      "controls": ["cd-workflow-security", "cd-database-address"]
     },
     {
       "criterion": "CD-VERIFY-01",
@@ -67,6 +67,11 @@
     },
     {
       "control": "public-index-job",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-scanner-alarm",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
     }

@@ -383,6 +383,12 @@ function formatOversightPreviewSnippet(
       maxCodePoints,
     });
   }
+  if (preview.rawText === "" && typeof preview.snippet === "string") {
+    return toPlainMessagePreview({
+      blocks: [{ type: "artefact_ref", filename: preview.snippet }],
+      maxCodePoints,
+    });
+  }
   if (typeof preview.rawText === "string") {
     return toPlainMessagePreview({
       text: preview.rawText,
@@ -430,17 +436,16 @@ function normalizeOversightConversationSummary(item: unknown): unknown {
   };
 }
 
-function normalizeOversightMessage(item: unknown): unknown {
-  if (!isRecord(item) || !isRecord(item.latestReply)) {
-    return item;
-  }
+function normalizeOversightMessage(item: Readonly<Record<string, unknown>>) {
+  const message = { ...item, labels: [] };
+  if (!isRecord(item.latestReply)) return message;
   const latestReply = item.latestReply;
   const snippet = formatOversightPreviewSnippet(
     latestReply,
     OVERSIGHT_REPLY_SNIPPET_MAX_CODE_POINTS,
   );
   return {
-    ...item,
+    ...message,
     latestReply: stripInternalPreviewFields(latestReply, snippet),
   };
 }
@@ -717,6 +722,7 @@ export async function listOversightMessagesInTx(
         !isAccessScope(row.access_scope) ||
         payload === null ||
         !Array.isArray(payload.messages) ||
+        !payload.messages.every(isRecord) ||
         typeof payload.hasMore !== "boolean" ||
         (payload.nextBeforeSequence !== null &&
           typeof payload.nextBeforeSequence !== "string")
@@ -804,6 +810,7 @@ export async function listOversightThreadInTx(
         payload === null ||
         !isRecord(payload.root) ||
         !Array.isArray(payload.replies) ||
+        !payload.replies.every(isRecord) ||
         typeof payload.hasMore !== "boolean" ||
         (payload.nextAfterSequence !== null &&
           typeof payload.nextAfterSequence !== "string")
@@ -815,8 +822,8 @@ export async function listOversightThreadInTx(
         value: {
           conversationId: query.conversationId,
           accessScope: row.access_scope,
-          root: payload.root,
-          replies: payload.replies,
+          root: normalizeOversightMessage(payload.root),
+          replies: payload.replies.map(normalizeOversightMessage),
           hasMore: payload.hasMore,
           nextAfterSequence: payload.nextAfterSequence,
         },

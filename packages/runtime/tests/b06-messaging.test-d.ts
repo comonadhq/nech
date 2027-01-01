@@ -10,6 +10,7 @@ import {
   deleteMessageInTx,
   editMessageInTx,
   listMessageRevisionsInTx,
+  previewMessageDeletionInTx,
   listThreadMessagesInTx,
   markConversationReadInTx,
   searchMessagesInTx,
@@ -19,6 +20,7 @@ import {
   type EditedMessageRecord,
   type EditMessageInput,
   type MarkConversationReadInput,
+  type MessageDeletionPreviewRecord,
   type MessageMutationFailure,
   type MessageQueryFailure,
   type MessageRevisionsListRecord,
@@ -37,6 +39,7 @@ import {
   toListMessageRevisionsWireRecord,
   toListThreadMessagesWireRecord,
   toMarkConversationReadWireRecord,
+  toPreviewMessageDeletionWireRecord,
   toSearchMessagesWireRecord,
   toSendMessageWireRecord,
   type ConversationMessage,
@@ -45,6 +48,7 @@ import {
   type ListMessageRevisionsResponse,
   type ListThreadMessagesResponse,
   type MarkConversationReadResponse,
+  type PreviewMessageDeletionResponse,
   type SearchMessagesResponse,
   type SendMessageResponse,
 } from "@nech/domain";
@@ -95,6 +99,25 @@ export type DeleteMessageWitness = AssertAssignable<
 export type EncodeDeleteWitness = AssertAssignable<
   (deleted: DeletedMessageRecord) => DeleteMessageResponse,
   typeof toDeleteMessageWireRecord
+>;
+
+export type PreviewDeletionWitness = AssertAssignable<
+  (
+    tx: RlsTx,
+    principal: ParticipantPrincipal,
+    input: DeleteMessageInput,
+  ) => Promise<
+    Result<
+      MessageDeletionPreviewRecord,
+      MessageMutationFailure | StorageFailure
+    >
+  >,
+  typeof previewMessageDeletionInTx
+>;
+
+export type EncodePreviewDeletionWitness = AssertAssignable<
+  (preview: MessageDeletionPreviewRecord) => PreviewMessageDeletionResponse,
+  typeof toPreviewMessageDeletionWireRecord
 >;
 
 export type ListThreadWitness = AssertAssignable<

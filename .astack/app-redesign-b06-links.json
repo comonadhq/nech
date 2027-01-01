@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B06.md"],
+  "tests": [
+    "packages/db/tests/work-read-rules.test.ts",
+    "packages/domain/tests/work-items.test.ts",
+    "packages/domain/tests/work-actions.test.ts",
+    "packages/db/tests/b06-work-items.test.ts",
+    "packages/db/tests/b06-work-actions.test.ts",
+    "apps/api/tests/b06-work.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "WORK-LIST-01",
+      "controls": [
+        "b06-one-group",
+        "b06-one-group-read",
+        "b06-window-is-prefix",
+        "b06-window-is-prefix-read",
+        "b06-closed-is-not-done",
+        "b06-lease-renewal",
+        "b06-filters",
+        "b06-old-item-waits",
+        "b06-door-list",
+        "b06-lines"
+      ]
+    },
+    {
+      "criterion": "WORK-ACCESS-01",
+      "controls": [
+        "b06-outsider",
+        "b06-door-item",
+        "b06-door-refusals",
+        "b06-shared-chats",
+        "b06-blocked-guest",
+        "b06-door-chats"
+      ]
+    },
+    {
+      "criterion": "WORK-ACTION-01",
+      "controls": [
+        "b06-actions-equal-sql",
+        "b06-open-item",
+        "b06-row-equals-item"
+      ]
+    },
+    {
+      "criterion": "WORK-RULES-01",
+      "controls": [
+        "work-read-same",
+        "work-read-null",
+        "work-read-no-setting",
+        "work-read-changed-setting",
+        "work-read-one-call",
+        "work-read-policy",
+        "work-read-once",
+        "work-read-end",
+        "work-read-no-deadlock"
+      ]
+    },
+    {
+      "criterion": "WORK-HOME-01",
+      "controls": ["b06-equals-home", "b06-gone-side"]
+    }
+  ],
+  "exemptions": []
+}

@@ -1,9 +1,16 @@
+import {
+  findReportStart,
+  isMarkClosed,
+  readPlainName,
+} from "../src/report-start";
 import { describe, expect, test } from "bun:test";
 import {
   buildProjectInstructions,
   DEFAULT_WORKSPACE_ORIGINS,
   parseRichMessageBlocks,
   readAgentReport,
+  readReportTag,
+  REPORT_TAGS,
   summarizeAgentReport,
   WORKFLOW_STATUS_TAGS,
 } from "@nech/contracts";
@@ -33,6 +40,7 @@ describe("agent report reader", () => {
     for (const tag of WORKFLOW_STATUS_TAGS) {
       expect(summarize(`[${tag}] Ship it`)).toEqual({
         tag,
+        stepName: null,
         title: "Ship it",
         nextAction: null,
         pullRequest: null,
@@ -47,6 +55,267 @@ describe("agent report reader", () => {
     expect(summarize("Note [START] later").tag).toBeNull();
     expect(summarize("`[START]` later").tag).toBeNull();
     expect(summarize("[start] lower case").tag).toBeNull();
+  });
+
+  test("[control:b22-step-name] the tag STEP gives a step its own name of 20 characters at most", () => {
+    const step = (text: string) => {
+      const { tag, stepName, title } = summarize(text);
+      return [tag, stepName, title];
+    };
+    expect(step("[STEP] Offers: two came in")).toEqual([
+      "STEP",
+      "Offers",
+      "Offers: two came in",
+    ]);
+    expect(step("**[STEP]** Booked")).toEqual(["STEP", "Booked", "Booked"]);
+    expect(step("[STEP] 予約: ホテル")[1]).toBe("予約");
+    expect(step(`[STEP] ${"x".repeat(20)}: ok`)[1]).toBe("x".repeat(20));
+    expect(step(`[STEP] ${"x".repeat(21)}: ok`)[1]).toBeNull();
+    expect(step("[STEP] Meet at 10:30")[1]).toBe("Meet at 10:30");
+    expect(step("[STEP]")[1]).toBeNull();
+    expect(step("[PLAN] Offers: two came in")[1]).toBeNull();
+  });
+
+  test("[control:b22-short-way] each normal form of a report gives the same tag and name without the parser", () => {
+    const names = [
+      "Offers",
+      "Offers: two came in",
+      "PR #12: open",
+      "Draft 80%: ready",
+      "Who pays?",
+      "Meet at 10:30",
+      "Cost $20 & tax",
+      '"Quoted" name',
+      "**Booked**: yes",
+      "`bun test` is green",
+      "[the run](https://ci.example.com/1): green",
+      "snake_case_name: ok",
+      "予約：ホテル",
+      "🎉 Shipped",
+      "`a ** b`: ok",
+      "`bun``test`",
+      "https://nech.ai/x: read",
+      "— Offers",
+      "x".repeat(21),
+      "✈️ Flights: two",
+      "Rome – hotel: two",
+      "Don’t forget: two",
+      "Q&A: two",
+      "Offers ##",
+      "**b**",
+      "é--:: x",
+      "Offers:",
+      "Offers:: two",
+    ];
+    const rests = ["", "\nNext action: pay", "\n\n- **one**\n- `two`"];
+    let checked = 0;
+    for (const tag of ["START", "CI", "STEP"] as const)
+      for (const name of names)
+        for (const rest of rests)
+          for (const lead of ["", "# ", "- ", "2. "])
+            for (const mark of ["", "**", "*", "_", "~~"])
+              for (const line of [
+                `${mark}[${tag}]${mark} ${name}`,
+                ...(mark === "" ? [] : [`${mark}[${tag}] ${name}${mark}`]),
+              ]) {
+                const text = `${lead}${line}${rest}`;
+                const { tag: known, stepName } = summarize(text);
+                expect([text, readReportTag(text)]).toEqual([
+                  text,
+                  { tag: known, stepName },
+                ]);
+                if (!line.endsWith(mark)) expect(known).toBe(tag);
+                checked += 1;
+              }
+    expect(checked).toBeGreaterThan(4_000);
+  });
+
+  test("[control:b22-lost-tag] a report of a coding AI keeps its tag with code, a file name, a Windows line end or a very long link", () => {
+    const link = `https://files.example.com/${"x".repeat(2_049)}`;
+    expect(
+      [
+        "**[CI] `bun test` is green**",
+        "**[PR] #143: `packages/ui` list parts**",
+        "**[DONE] Renamed snake_case_name**",
+        "[CI]\r\ngreen",
+        "\n\n[CI] green",
+        `[DONE] Report is ready: ${link}`,
+        `**[DONE]** Report is ready: ${link}`,
+      ].map((text) => [readReportTag(text).tag, summarize(text).tag]),
+    ).toEqual([
+      ["CI", "CI"],
+      ["PR", "PR"],
+      ["DONE", "DONE"],
+      ["CI", "CI"],
+      ["CI", "CI"],
+      ["DONE", "DONE"],
+      ["DONE", "DONE"],
+    ]);
+  });
+
+  test("[control:b22-no-parser] a usual first line of a report needs no full parser, also in bold with code or a file name", () => {
+    const needsParser = (text: string) => {
+      const start = findReportStart(text);
+      return start === null || !isMarkClosed(start);
+    };
+    expect(
+      [
+        "[CI] `bun test` is green",
+        "**[CI]** `bun test` is green",
+        "**[CI] Tests are green**",
+        "**[CI] `bun test` is green**",
+        "**[PR] #143: `packages/ui` and `apps/app`**",
+        "**[DONE] Renamed snake_case_name**",
+        "_[STEP] Offers: `two` came in_",
+        "**[CI] `a ** b` is green**",
+      ].filter(needsParser),
+    ).toEqual([]);
+    expect(
+      [
+        "**[CI] an open ` mark**",
+        "**[CI] *two* marks**",
+        "**[CI] no end",
+        "**[CI] https://nech.ai/x**.",
+        "**[CI] `a``b` is green**",
+      ].filter(needsParser),
+    ).toHaveLength(5);
+  });
+
+  test("[control:b22-usual-name] the name of a step needs no full parser with an emoji, a dash, an apostrophe or an ampersand", () => {
+    const plainName = (text: string) => {
+      const start = findReportStart(text);
+      return start === null ? null : readPlainName(start);
+    };
+    const names = [
+      "✈️ Flights",
+      "Rome – hotel",
+      "Don’t forget",
+      "Q&A",
+      "20 °C",
+    ];
+    for (const name of names)
+      expect([
+        plainName(`[STEP] ${name}: two`),
+        plainName(`**[STEP]** ${name}`),
+        plainName(`**[STEP] ${name}**: two`),
+      ]).toEqual([name, name, name]);
+    expect(
+      ["a **b**", "A&amp;B", "@bob", "[x](https://nech.ai)", "Offers #"].map(
+        (name) => plainName(`[STEP] ${name}`),
+      ),
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  test("[control:b22-unusual-start] a tag after a tab, in a table or in a very long bold line is the same as in the parser", () => {
+    const long = `**[DONE] ${"word ".repeat(80)}ends**`;
+    const cut = Array.from(long).slice(0, 300).join("");
+    expect(summarize(long).tag).toBe("DONE");
+    expect(readReportTag(cut)).toEqual({ tag: "DONE", stepName: null });
+    for (const text of [
+      "\t[DONE] ok",
+      "    [DONE] ok",
+      "-\t[DONE] ok",
+      "- - [DONE] ok",
+      "\u00A0[DONE] ok",
+      "\uFEFF[DONE] ok",
+      "| [DONE] | ok |\n|---|---|",
+      "```\n[DONE] ok\n```",
+      "**[DONE] no end",
+    ])
+      expect([text, readReportTag(text).tag]).toEqual([
+        text,
+        summarize(text).tag,
+      ]);
+    expect(readReportTag("\t[DONE] ok").tag).toBe("DONE");
+  });
+
+  test("[control:b22-no-false-tag] no text gets a tag that the parser does not see", () => {
+    const pieces = [
+      ...REPORT_TAGS.map((tag) => `[${tag}]`),
+      "Offers",
+      ": two",
+      " ",
+      " ",
+      "\n",
+      "\n\n",
+      "**",
+      "*",
+      "_",
+      "`",
+      "~~",
+      "~",
+      `https://nech.ai/${"y".repeat(2_049)}`,
+      "- ",
+      "> ",
+      "# ",
+      "    ",
+      "| a | b |\n|---|---|",
+      "```",
+      "\\",
+      "(https://nech.ai)",
+      "https://nech.ai",
+      "&amp;",
+      "`a ** b`",
+      "`a ** b`",
+      "_x",
+      "snake_case",
+      "x",
+      "1. ",
+      "<b>",
+    ];
+    let seed = 11;
+    const pick = () => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return pieces[seed % pieces.length] ?? "";
+    };
+    const wrong: string[] = [];
+    let tagged = 0;
+    for (let run = 0; run < 20_000; run += 1) {
+      const tag = REPORT_TAGS[run % REPORT_TAGS.length] ?? "";
+      const start =
+        [`[${tag}] `, `**[${tag}]** `, `# [${tag}] `, `- [${tag}] `][run % 7] ??
+        [`_[${tag}] `, `**[${tag}] `, ""][run % 3] ??
+        "";
+      const text = start + Array.from({ length: 2 + (run % 5) }, pick).join("");
+      const read = readReportTag(text);
+      if (read.tag === null) continue;
+      tagged += 1;
+      const { tag: known, stepName } = summarize(text);
+      if (known !== read.tag || stepName !== read.stepName) wrong.push(text);
+    }
+    expect(wrong).toEqual([]);
+    expect(tagged).toBeGreaterThan(10_000);
+  });
+
+  test("[control:b22-step-label] the name of a step can always be seen, and it never names a person wrongly", () => {
+    const name = (text: string) => readReportTag(text).stepName;
+    expect(name("[STEP]\nOffers")).toBe("Offers");
+    expect(name("[STEP] —\n\nOffers")).toBe("Offers");
+    expect(name("[STEP]\nRisk: low")).toBeNull();
+    for (const hidden of ["\u2060", "\u200B", "\u3164", "\u2800", "\uFE0F"])
+      expect([
+        name(`[STEP] ${hidden}`),
+        summarize(`[STEP] ${hidden}`).stepName,
+      ]).toEqual([null, null]);
+    expect(
+      name("[STEP] @[nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4] checks"),
+    ).toBeNull();
+    expect(
+      name("[STEP] Ask nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4"),
+    ).toBeNull();
+    const mention = "@[nech:p:70c4c489-8978-49eb-9ca0-a699c96aeeb4]";
+    for (const [text, expected] of [
+      ["[STEP] @alice to pick: A or B", null],
+      [`[STEP] ${mention} picks: A`, null],
+      [`[STEP] Offers: ${mention} picks one`, "Offers"],
+      ["[STEP] Offers: ask @alice", "Offers"],
+      ["[STEP] Mail to a@b.example: sent", "Mail to a@b.example"],
+    ] as const)
+      expect([text, name(text), summarize(text).stepName]).toEqual([
+        text,
+        expected,
+        expected,
+      ]);
   });
 
   test("[control:b02-report-title] takes the title from the line of the tag, and else from the next line without a label", () => {

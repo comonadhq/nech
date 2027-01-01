@@ -204,7 +204,7 @@ export function OversightConversationClient({
     conversation.kind === "private_channel";
 
   if (accessLost) {
-    return <OversightAccessLostView encodedSlug={encodedSlug} />;
+    return <OversightAccessLostView />;
   }
 
   const messagesFeedContent = (
@@ -256,7 +256,7 @@ export function OversightConversationClient({
     ) : null;
 
   return (
-    <ShellMain className="relative min-h-[calc(100dvh-3rem)] md:h-dvh md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] min-h-0 overflow-hidden">
       <OversightConversationHeader
         workspaceSlug={workspaceSlug}
         workspaceScope={workspaceScope}
@@ -277,20 +277,36 @@ export function OversightConversationClient({
         }}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="shrink-0 overflow-x-auto border-b border-edge bg-surface px-4 py-1">
-          <TabsList aria-label="Parts of this conversation">
-            <TabsTab value="messages">Messages</TabsTab>
-            <TabsTab value="requests">Requests</TabsTab>
-            <TabsTab value="handoffs">Handoffs</TabsTab>
-            <TabsTab value="approvals">Approvals</TabsTab>
-            <TabsTab value="knowledge">Knowledge</TabsTab>
-            <TabsTab value="memory">Memory</TabsTab>
-            <TabsTab value="artefacts">Artefacts</TabsTab>
-            <TabsTab value="members">
+        <div className="shrink-0">
+          <TabsList look="line" aria-label="Parts of this conversation">
+            <TabsTab look="line" value="messages">
+              Messages
+            </TabsTab>
+            <TabsTab look="line" value="requests">
+              Requests
+            </TabsTab>
+            <TabsTab look="line" value="handoffs">
+              Handoffs
+            </TabsTab>
+            <TabsTab look="line" value="approvals">
+              Approvals
+            </TabsTab>
+            <TabsTab look="line" value="knowledge">
+              Knowledge
+            </TabsTab>
+            <TabsTab look="line" value="memory">
+              Memory
+            </TabsTab>
+            <TabsTab look="line" value="artefacts">
+              Artefacts
+            </TabsTab>
+            <TabsTab look="line" value="members">
               Members ({conversation.members.length})
             </TabsTab>
             {isChannel ? (
-              <TabsTab value="instructions">Instructions</TabsTab>
+              <TabsTab look="line" value="instructions">
+                Instructions
+              </TabsTab>
             ) : null}
           </TabsList>
         </div>
@@ -299,36 +315,30 @@ export function OversightConversationClient({
           value="messages"
           className="mt-0 flex min-h-0 flex-1 flex-row"
         >
-          {isMobile ? (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <Resizable orientation="horizontal" className="min-h-0 flex-1">
+            <ResizablePanel
+              id="oversight-feed"
+              minSize={35}
+              className="flex min-h-0 flex-col"
+            >
               {messagesFeedContent}
-              {threadDrawer}
-            </div>
-          ) : (
-            <Resizable orientation="horizontal" className="min-h-0 flex-1">
-              <ResizablePanel
-                id="oversight-feed"
-                minSize={35}
-                className="flex min-h-0 flex-col"
-              >
-                {messagesFeedContent}
-              </ResizablePanel>
-              {threadDrawer !== null ? (
-                <>
-                  <ResizableHandle aria-label="Resize oversight thread panel" />
-                  <ResizablePanel
-                    id="oversight-thread"
-                    defaultSize={40}
-                    minSize={25}
-                    maxSize={60}
-                    className="flex min-h-0 flex-col border-l border-edge"
-                  >
-                    {threadDrawer}
-                  </ResizablePanel>
-                </>
-              ) : null}
-            </Resizable>
-          )}
+            </ResizablePanel>
+            {threadDrawer !== null && !isMobile ? (
+              <>
+                <ResizableHandle aria-label="Resize oversight thread panel" />
+                <ResizablePanel
+                  id="oversight-thread"
+                  defaultSize={40}
+                  minSize={25}
+                  maxSize={60}
+                  className="flex min-h-0 flex-col border-l border-edge"
+                >
+                  {threadDrawer}
+                </ResizablePanel>
+              </>
+            ) : null}
+          </Resizable>
+          {isMobile ? threadDrawer : null}
         </TabsPanel>
 
         {ENTITY_TABS.map((entityTab) => (

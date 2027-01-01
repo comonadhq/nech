@@ -437,7 +437,7 @@ describe("B15 Memory domain state machine, governance, cursors, and parsers", ()
     expect(Exit.isFailure(dupFilter)).toBe(true);
 
     const listDefaults = Effect.runSync(parseListMemoriesQuery({}));
-    expect(listDefaults.filters.statuses).toEqual(["active"]);
+    expect(listDefaults.filters.statuses).toEqual(["active", "disputed"]);
 
     const badScope = Effect.runSyncExit(
       parseCreateMemoryCommand({

@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/phone-tabs.spec.ts",
+    "apps/app/e2e/chats-page.spec.ts",
+    "apps/app/e2e/chats-back.spec.ts",
+    "apps/app/e2e/chats-back-save.spec.ts",
+    "apps/app/e2e/closing-popup.spec.ts",
+    "apps/app/e2e/deleted-for-good.spec.ts",
+    "apps/app/e2e/sign-out-lost.spec.ts",
+    "apps/app/e2e/b18-ai-setup.spec.ts",
+    "apps/app/tests/chats-model.test.ts",
+    "apps/app/tests/message-edit-draft.test.ts",
+    "apps/app/tests/talks-group.test.tsx",
+    "apps/app/tests/step-of-chats.test.ts",
+    "apps/app/tests/file-sending.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PHONE-TAB-01",
+      "controls": [
+        "phone-tabs",
+        "phone-tabs-same",
+        "phone-tabs-more",
+        "phone-tabs-way-out",
+        "phone-tabs-last"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-02",
+      "controls": [
+        "phone-tabs-numbers",
+        "menu-number",
+        "chats-sum",
+        "chats-live"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-03",
+      "controls": [
+        "phone-tabs-away",
+        "phone-tabs-late",
+        "phone-tabs-toast",
+        "phone-tabs-low",
+        "phone-tabs-height",
+        "phone-tabs-turn",
+        "phone-turn-text"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-04",
+      "controls": [
+        "chats-back",
+        "chats-back-other",
+        "chats-back-twice",
+        "chats-back-next",
+        "chats-back-old-browser",
+        "chats-back-edit",
+        "chats-back-old-link",
+        "edit-save-return",
+        "edit-save-thread",
+        "publish-return",
+        "publish-late-answer",
+        "save-time-limit",
+        "chats-steps",
+        "chats-order"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-05",
+      "controls": [
+        "deletion-double-press",
+        "deletion-unknown",
+        "retention-two-admins",
+        "retention-held-key",
+        "retention-lost-answer",
+        "sign-out-lost",
+        "sign-out-answer-lost",
+        "sign-out-lost-onboarding",
+        "chat-files-sign-out-stay"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-06",
+      "controls": [
+        "chats-page",
+        "chats-new-person",
+        "chats-join",
+        "chats-axe",
+        "chats-blocked",
+        "chats-archived",
+        "chats-talks-loading",
+        "chats-talks-failed",
+        "chats-talks-none"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-07",
+      "controls": ["closing-popup", "b18-setup-journey"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "chats-back-behind",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chats-back.spec.ts."
+    },
+    {
+      "control": "b18-setup-stops",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b18-ai-setup.spec.ts."
+    },
+    {
+      "control": "reply-draft-scope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "reply-sent-while-away",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-one-fails",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-new-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-busy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-slow-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop-waiting",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-keep-arrived",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-not-taken-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-receiver",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-still-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stopped-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-lost-after-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-lost-then-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-busy-after-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-held",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-no-access",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-refused-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "message-files-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-access-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-own-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-check-waiting",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-table",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-next",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-refused-later",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-endless-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-changed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-signed-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    }
+  ]
+}

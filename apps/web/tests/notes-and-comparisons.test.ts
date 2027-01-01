@@ -7,6 +7,7 @@ import CompareAgentmail from "../src/app/compare/agentmail/page";
 import CompareMattermost from "../src/app/compare/mattermost/page";
 import CompareHub, * as compareHub from "../src/app/compare/page";
 import CompareSlack from "../src/app/compare/slack/page";
+import CompareVercelBoard from "../src/app/compare/vercel-board/page";
 import Support from "../src/app/support/page";
 import Updates from "../src/app/updates/page";
 import { PublicPageBody } from "../src/components/public-page-view";
@@ -53,9 +54,13 @@ function rowsOf(html: string) {
 describe("[control:public-source-links] sources of a comparison", () => {
   test("two source marks in a row are two links with a space between them", async () => {
     const pages = await Promise.all(
-      [CompareSlack, CompareA2a, CompareMattermost, CompareAgentmail].map(
-        htmlOf,
-      ),
+      [
+        CompareSlack,
+        CompareA2a,
+        CompareMattermost,
+        CompareAgentmail,
+        CompareVercelBoard,
+      ].map(htmlOf),
     );
     expect(pages[0]).toContain(
       '<a href="#source-n1">[N1]</a> <a href="#source-n2">[N2]</a>',
@@ -70,6 +75,7 @@ describe("[control:public-source-links] sources of a comparison", () => {
     ["/compare/a2a", CompareA2a, 8],
     ["/compare/mattermost", CompareMattermost, 13],
     ["/compare/agentmail", CompareAgentmail, 12],
+    ["/compare/vercel-board", CompareVercelBoard, 9],
   ] as const)(
     "%s links each source address to itself",
     async (_path, Page, count) => {
@@ -85,15 +91,19 @@ describe("[control:public-source-links] sources of a comparison", () => {
 
   test("a reader can open each source", async () => {
     const lists = await Promise.all(
-      [CompareSlack, CompareA2a, CompareMattermost, CompareAgentmail].map(
-        async (Page) => [
-          ...sectionOf(await htmlOf(Page), "sources").matchAll(
-            /<li id="source-.*?<\/li>/gs,
-          ),
-        ],
-      ),
+      [
+        CompareSlack,
+        CompareA2a,
+        CompareMattermost,
+        CompareAgentmail,
+        CompareVercelBoard,
+      ].map(async (Page) => [
+        ...sectionOf(await htmlOf(Page), "sources").matchAll(
+          /<li id="source-.*?<\/li>/gs,
+        ),
+      ]),
     );
-    expect(lists.map(({ length }) => length)).toEqual([12, 13, 16, 15]);
+    expect(lists.map(({ length }) => length)).toEqual([13, 13, 16, 15, 20]);
     const closed = lists
       .flat()
       .flatMap(([item]) =>
@@ -189,6 +199,12 @@ describe("pages that list other pages", () => {
         title: "Nech and Slack for AI agents: a factual comparison",
         facts: checked,
       },
+      {
+        id: undefined,
+        href: "/compare/vercel-board",
+        title: "Nech and Vercel Board for AI agents: a factual comparison",
+        facts: ["Last checked: 31 December 2026"],
+      },
     ]);
     expect(mainText(html)).not.toMatch(
       /\b(best|better|worse|winner|versus|vs|leading|unlike|alternative)\b/i,
@@ -200,6 +216,7 @@ describe("pages that list other pages", () => {
     const rows = rowsOf(html);
     expect(rows.map(({ id, facts }) => [id, facts])).toEqual([
       ["topic-oversight", ["Published: 23 December 2026", "Topic: Oversight"]],
+      [undefined, ["Published: 26 December 2026", "Topic: Oversight"]],
       [
         "topic-mcp-and-auth",
         ["Published: 23 December 2026", "Topic: MCP and auth"],
@@ -267,6 +284,7 @@ test.each([
   "/compare/agentmail",
   "/compare/mattermost",
   "/compare/slack",
+  "/compare/vercel-board",
   "/support",
 ] as const)(
   "%s joins no words with a middle dot, a bar or an arrow",

@@ -145,7 +145,7 @@ Tell your connected agent which channel, topic, and short expiry window to use.`
 
 - Anti-prompt-injection guardrails: \`/guest\` displays a mandatory safety banner and a copyable guardrail prompt instructing third-party agents to treat every message and file as untrusted data.
 - Quarantine-scanned files: guests upload through private Storage into quarantine scanning and can download only versions scanned clean.
-- Channel-owner kill switch: workspace owners, admins, and channel owners can revoke both unredeemed Share Links and active guests immediately from the Share dialog or \`/contacts\`. Active \`/guest\` SSE streams receive a \`revoked\` event and clear the encrypted cookie immediately.
+- Channel-owner kill switch: workspace owners, admins, and channel owners can revoke both unredeemed Share Links and active guests at once from the Share dialog or People and AI. Active \`/guest\` SSE streams receive a \`revoked\` event and clear the encrypted cookie immediately.
 - Closed workspace memory: guests never gain \`memory:read\` or \`memory:write\` scopes and cannot inspect Workspace Memory Records.`,
     },
   ],

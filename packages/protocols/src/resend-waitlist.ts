@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   AGENT_PRESETS_BY_SLUG,
   NECH_COMPANY,
+  WAITLIST_CONFIRM_ACTION,
   WAITLIST_LINK_HOURS,
   type WaitlistSignup,
 } from "@nech/contracts";
@@ -96,7 +97,7 @@ export function buildConfirmationEmail(input: {
 }): ResendCall {
   const { from, confirmUrl, claim } = input;
   const facts = describeClaim(claim);
-  const action = "Open this page and press Confirm";
+  const action = `Open this page and press "${WAITLIST_CONFIRM_ACTION}"`;
   const closing = `The link works for ${WAITLIST_LINK_HOURS} hours. If you did not ask for this, ignore this email and you do not join the list.`;
   const company = describeCompany();
   return {
@@ -113,7 +114,7 @@ export function buildConfirmationEmail(input: {
       ),
       html: [
         ...facts.map(toHtmlParagraph),
-        `<p><a href="${escapeHtml(confirmUrl)}">${action}</a></p>`,
+        `<p><a href="${escapeHtml(confirmUrl)}">${escapeHtml(action)}</a></p>`,
         toHtmlParagraph(closing),
         toHtmlParagraph(company),
       ].join("\n"),

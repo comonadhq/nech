@@ -268,6 +268,33 @@ test("the next pull rechecks queued approval origins, linked anchors, request po
     }
   }));
 
+test("[control:pending-message-live] the live event of a waiting message goes only to the person who decides", () =>
+  withMcp(async (f) => {
+    const colleague = await member(f);
+    f.broker.setListenerReadyForTest(true);
+    const open = async (token: string) => {
+      const sse = await openGovernanceStream(f, await streamTicket(f, token));
+      expect(await sse.next()).toMatchObject([{ event: "ready" }]);
+      expect(await sse.next()).toEqual([connected]);
+      return sse;
+    };
+    const person = await open(f.human);
+    const other = await open(colleague.token);
+    f.notify({ t: "pending_message.updated", p: f.owner, c: undefined });
+    expect(await person.next()).toEqual([
+      {
+        event: "pending_message.updated",
+        data: { workspaceId: f.ws, participantId: f.owner },
+      },
+    ]);
+    f.notify({ t: "conversation.updated" });
+    expect(await other.next()).toMatchObject([
+      { event: "conversation.updated" },
+    ]);
+    await person.cancel();
+    await other.cancel();
+  }));
+
 test("GET /mcp ignores both governance events between two inbox notifications", () =>
   withMcp(async (f) => {
     const { notify } = await changes(f);

@@ -62,6 +62,11 @@ function createHarness(outcomes: readonly SendOutcome[]) {
         }
       );
     },
+    dropFiles: async () => undefined,
+    keepFilesAfterAll: () => undefined,
+    nameFiles: () => undefined,
+    tellRefused: () => undefined,
+    forgetFiles: () => undefined,
     refreshFeed: () => undefined,
     tellFailedElsewhere: ({ href }) => {
       told.push(href);
@@ -94,9 +99,14 @@ describe("Chat memory", () => {
     memory.setDraft(general, draft);
     expect(memory.getDraft(other)).toBe(EMPTY_DRAFT);
     expect(memory.getDraft(elsewhere)).toBe(EMPTY_DRAFT);
-    expect(memory.getDraft({ ...general, workspaceSlug: "renamed" })).toBe(
-      draft,
-    );
+    expect(memory.getDraft({ ...general, workspaceSlug: "renamed" })).toEqual({
+      ...draft,
+      files: [],
+      leftOutCount: 0,
+      isAlsoForChannel: false,
+      messageKey: expect.any(String),
+      mayHaveArrived: false,
+    });
     memory.clear();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
   });
@@ -244,18 +254,21 @@ describe("Feed rows", () => {
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
       {
         submission: submission("b"),
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
       {
         submission: submission("c"),
         afterSequence: "8",
         status: { kind: "sent", messageId: "m9", sequence: "7" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
     ];
     expect(names(placeUnsent(rows(3, 5, 8), outbox))).toEqual([

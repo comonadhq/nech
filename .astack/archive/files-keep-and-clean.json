@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "change": "files-keep-and-clean",
+  "base": "79a5a8dd400c93f9a3d5631857e7306025a45100",
+  "scope": [
+    {
+      "path": ".astack/archive/browser-test-report.json",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": ".astack/files-keep-and-clean-links.json",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": ".astack/proof/browser-test-report.json",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": ".astack/proof/files-keep-and-clean.json",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefact-detail-card.tsx",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-list-card.tsx",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-words.ts",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/app/tests/file-words.test.tsx",
+      "obligation": "FILES-WORDS-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "docs/adr/0012-private-artefacts-quarantine-and-revocation.md",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "FILES-PRIVATE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "docs/plans/files-and-mockups.md",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "FILES-LIMIT-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "FILES-PRIVATE-01"
+    },
+    {
+      "path": "formal/FilesKeepAndClean.cfg",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "formal/FilesKeepAndClean.tla",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "packages/domain/src/private-file-data.ts",
+      "obligation": "FILES-PRIVATE-01"
+    },
+    {
+      "path": "packages/domain/tests/artefacts.test.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "packages/domain/tests/file-types.test.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "packages/domain/tests/private-file-data.test.ts",
+      "obligation": "FILES-PRIVATE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FILES-KEEP-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "FILES-KEEP-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/files-and-mockups.md",
+    "aggregate": {
+      "path": "packages/domain/src/private-file-data.ts",
+      "symbol": "PrivateFileDataResult"
+    },
+    "terms": ["Artefact", "Conversation", "Live Scanner"],
+    "invariants": [
+      {
+        "name": "No stored photo keeps the private data that Nech can find",
+        "modelRef": "NoFileKeepsItsNotes"
+      },
+      {
+        "name": "A damaged file with private data stays out",
+        "modelRef": "ADamagedFileWithNotesStaysOut"
+      },
+      {
+        "name": "Nech deletes no honest file because of its type",
+        "modelRef": "AnHonestFileStays"
+      },
+      {
+        "name": "No hidden page and no program opens",
+        "modelRef": "NoHiddenPageOpens"
+      },
+      {
+        "name": "The word virus is true",
+        "modelRef": "TheWordVirusIsTrue"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/files-keep-and-clean-links.json",
+      "criteria": [
+        "FILES-KEEP-01",
+        "FILES-HIDDEN-01",
+        "FILES-PRIVATE-01",
+        "FILES-DAMAGED-01",
+        "FILES-WORDS-01",
+        "FILES-LIMIT-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How each format of a photo or a film stores the place, the device, the rotation and the colours.",
+    "callersKnow": [
+      "The bytes are clean, or they were clean before, or nobody can read them.",
+      "The pixels and the rotation never change."
+    ],
+    "deletionTest": "Without removePrivateFileData, the upload command knows the structure of seven formats.",
+    "alternatives": [
+      {
+        "name": "Decode each photo and write it again",
+        "rejectedBecause": "It changes the pixels and opens a hostile file in the process of the API."
+      },
+      {
+        "name": "Clean only the small copies",
+        "rejectedBecause": "Each reader can also download the original."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/private-file-data.ts",
+          "symbol": "removePrivateFileData"
+        },
+        "modelAction": "CleanFile"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "scanBytesWithLocalScanner"
+        },
+        "modelAction": "LocalScan"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/av-scanner.ts",
+          "symbol": "createHttpMalwareScanner"
+        },
+        "modelAction": "LiveScan"
+      }
+    ],
+    "omitted": [
+      "The lease and the repeats of a scan. ADR 0012 has their model, and the change does not touch them.",
+      "The bytes of each format. Tests hold them, and a script compared the pixels of real photos."
+    ]
+  },
+  "model": {
+    "module": "formal/FilesKeepAndClean.tla",
+    "config": "formal/FilesKeepAndClean.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One file with each combination of four kinds of content, four declared types, a virus, private data and a damaged structure."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoFileKeepsItsNotes",
+      "ADamagedFileWithNotesStaysOut",
+      "AnHonestFileStays",
+      "NoHiddenPageOpens",
+      "TheWordVirusIsTrue"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/FilesKeepAndClean.tla",
+      "action": "CleanFile",
+      "original": "THEN \"nothing\" ELSE \"without notes\"",
+      "replacement": "THEN \"nothing\" ELSE IF notes THEN \"with notes\" ELSE \"without notes\"",
+      "defect": "N01: A stored photo that keeps its place",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFileKeepsItsNotes"
+      }
+    },
+    {
+      "file": "formal/FilesKeepAndClean.tla",
+      "action": "CleanFile",
+      "original": "stored' = IF notes /\\ structure = \"damaged\" THEN \"nothing\" ELSE \"without notes\"",
+      "replacement": "stored' = \"without notes\"",
+      "defect": "N02: A damaged photo with private data in the storage",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADamagedFileWithNotesStaysOut"
+      }
+    },
+    {
+      "file": "formal/FilesKeepAndClean.tla",
+      "action": "LocalScan",
+      "original": "step' = IF content = \"program\" \\/ IsOfTheWrongType",
+      "replacement": "step' = IF content \\in {\"program\", \"unknown\"} \\/ IsOfTheWrongType",
+      "defect": "N03: A deleted file because its type is unknown",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnHonestFileStays"
+      }
+    },
+    {
+      "file": "formal/FilesKeepAndClean.tla",
+      "action": "LocalScan",
+      "original": "step' = IF content = \"program\" \\/ IsOfTheWrongType",
+      "replacement": "step' = IF content = \"program\"",
+      "defect": "N04: A hidden page that opens",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoHiddenPageOpens"
+      }
+    },
+    {
+      "file": "formal/FilesKeepAndClean.tla",
+      "action": "LocalScan",
+      "original": "THEN \"wrong file type\"",
+      "replacement": "THEN \"virus found\"",
+      "defect": "N05: A wrong type with the word virus",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordVirusIsTrue"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the rules for one file, and not the parsers.",
+    "The parsers find the places that ADR 0061 D2 names. A camera can write the place at a different spot."
+  ]
+}

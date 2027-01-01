@@ -1,6 +1,50 @@
 begin;
 
-select plan(1112);
+select plan(1413);
+select ok(not has_table_privilege('nech_tenant','private.channel_sync_credentials','SELECT'),'[control:sync-rls] tenants cannot read keys');
+select ok(not has_table_privilege('nech_tenant','public.channel_sync_deliveries','UPDATE'),'only a decision may release a held delivery');
+select ok(not has_function_privilege('nech_worker_runtime','private.approve_channel_sync_delivery_in_tx(uuid)','EXECUTE'),'workers cannot approve');
+
+
+savepoint sandbox;
+grant usage on schema extensions to nech_tenant;
+insert into public.workspaces(id,slug,name) values ('75000000-0000-4000-8000-000000000001','sandbox-test','Sandbox');
+insert into public.participants(id,workspace_id,kind,role,display_name) values
+  ('75000000-0000-4000-8000-000000000002','75000000-0000-4000-8000-000000000001','service','member','Invoices');
+insert into public.connections(id,workspace_id,participant_id,transport,provider) values
+  ('75000000-0000-4000-8000-000000000003','75000000-0000-4000-8000-000000000001','75000000-0000-4000-8000-000000000002','rest','test');
+insert into public.conversations(id,workspace_id,kind) values
+  ('75000000-0000-4000-8000-000000000004','75000000-0000-4000-8000-000000000001','private_channel'),
+  ('75000000-0000-4000-8000-000000000005','75000000-0000-4000-8000-000000000001','public_channel');
+insert into public.channels(workspace_id,conversation_id,slug,name)
+  select workspace_id,id,'room-'||id,'Invoices' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
+select is((select count(*) from public.channels where workspace_id='75000000-0000-4000-8000-000000000001' and group_path is null),2::bigint,'existing channels are ungrouped');
+select throws_ok($$update public.channels set group_path='ops//billing' where workspace_id='75000000-0000-4000-8000-000000000001'$$,'23514',null,'empty segment');
+update public.channels set group_path='ops/billing' where workspace_id='75000000-0000-4000-8000-000000000001';
+insert into public.conversation_members(workspace_id,conversation_id,participant_id,role)
+  select workspace_id,id,'75000000-0000-4000-8000-000000000002','member' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
+insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_prefix,token_hash,scopes,allowed_conversation_ids,expires_at)
+  select '75000000-0000-4000-8000-000000000006',workspace_id,participant_id,id,'machine','nech_sbx_',repeat('b',64),
+    array['messages:read'],'{75000000-0000-4000-8000-000000000004}',now()+interval '1 hour'
+  from public.connections where id='75000000-0000-4000-8000-000000000003';
+set local role nech_tenant;
+set local nech.workspace_id='75000000-0000-4000-8000-000000000001';
+set local nech.participant_id='75000000-0000-4000-8000-000000000002';
+set local nech.connection_id='75000000-0000-4000-8000-000000000003';
+set local nech.credential_id='75000000-0000-4000-8000-000000000006';
+set local nech.principal_kind='machine';
+set local nech.allowed_conversation_ids='75000000-0000-4000-8000-000000000005';
+select is((select count(*) from public.channels where util.channel_group_matches_prefix(group_path,'ops/')),1::bigint,'[control:group-rls] same group does not extend sandbox');
+select is((select count(*) from private.list_discoverable_public_channels_v2()),0::bigint,'sandbox discovery excludes other channels');
+select ok(not util.channel_group_matches_prefix('ops-legacy','ops'),'whole segments');
+select ok(not util.channel_group_matches_prefix('ops/billing','%'),'no wildcards');
+select is((select count(*) from public.channels),1::bigint,'[control:sandbox-rls] a public Channel stays hidden even with a different hint');
+select is((select count(*) from public.conversations),1::bigint,'[control:sandbox-rls] one Conversation');
+select is((select count(*) from public.conversation_members),1::bigint,'[control:sandbox-rls] one membership');
+select is((select outcome from private.revoke_sandbox_token(private.current_credential_id())),'forbidden','[control:sandbox-rls] no token management');
+rollback to sandbox;
+
+
 
 select is(
   (
@@ -12,8 +56,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  71,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 71 tables enable and force RLS'
+  84,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 84 tables enable and force RLS'
 );
 
 select is(
@@ -349,6 +393,18 @@ select is((select p.proacl::text from pg_proc p
      and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
   '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
   'only the tenant and the owner execute contact_history_mode');
+select is((select p.proacl::text from pg_proc p
+   where p.oid = 'private.can_replace_contact_credential(uuid,uuid)'::regprocedure
+     and p.prosecdef and pg_get_userbyid(p.proowner) = 'nech_connect_writer'),
+  '{nech_connect_writer=X/nech_connect_writer,nech_tenant=X/nech_connect_writer}',
+  '[control:guest-token-managers] only the tenant and the owner execute can_replace_contact_credential');
+select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids()'::regprocedure), 'v',
+  'member_conversation_ids reads the memberships of the moment when a statement asks');
+select is((select p.provolatile::text from pg_proc p where p.oid = 'private.member_conversation_ids_without_window(text)'::regprocedure), 'v',
+  'member_conversation_ids_without_window reads the caller of the moment when a statement asks');
+select is((select count(*)::integer from pg_roles r where (r.rolname ~ '^nech_' or r.rolname in ('anon', 'authenticated', 'authenticator'))
+    and has_database_privilege(r.oid, current_database(), 'TEMPORARY')), 0,
+  '[control:temporary-objects] no role of the application can make temporary objects');
 select is(has_function_privilege('nech_runtime','private.create_connection_in_tx(uuid,text,text,text,text,text,text,text)','execute'),false,
   'runtime cannot execute the defaulted connection RPC');
 select is((select count(*)::integer from pg_proc p where p.pronamespace = 'private'::regnamespace
@@ -741,6 +797,19 @@ set local role nech_tenant;
 select is((select count(*)::integer from public.workspaces), 1, 'human Alice sees only Workspace A');
 select is((select count(*)::integer from public.messages where workspace_id = '10000000-0000-4000-8000-000000000002'), 0, 'human Alice sees 0 messages in Workspace B');
 select is((select count(*)::integer from public.messages), 2, 'human Alice sees both messages in Workspace A');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','pending')), 'ok', 'The owner sets a label');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '56 seconds')), 'ok', 'A minute survives two seconds to the API and two more to the database');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '48 seconds')), 'ok', 'A deadline accepted with 50 seconds left survives two more seconds');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '44 seconds')), 'invalid_input', 'A snooze needs at least 45 seconds at the database');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '31 days')), 'invalid_input', 'A snooze cannot exceed 30 days');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','early',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '44 seconds',clock_timestamp()-interval '7 seconds')), 'invalid_input', 'A post needs 45 seconds left');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','late',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '31 days')), 'invalid_input', 'A post cannot be more than 30 days ahead');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','human',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '48 seconds',clock_timestamp()-interval '3 seconds')), 'ok', 'An owner can schedule after transit');
+select is((select count(*)::integer from public.scheduled_messages), 1, 'An author sees their own schedule');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '1 hour')), 'ok', 'An owner snoozes a thread');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '10 seconds')), 'invalid_input', 'A short snooze is refused');
+select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An owner sees one preference');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','paid','pending',true)), 'invalid_input', 'SQL refuses two label conditions');
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
     values ('10000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000004', 2, 'xws', 'h', '[]'::jsonb)$$,
@@ -809,6 +878,15 @@ select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'participant-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages), 1, 'machine Agent A sees only its member channel message');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','paid','pending')), 'ok', 'An AI updates a visible label');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'An agent cannot read a human schedule');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','agent',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '1 hour')), 'ok', 'An agent can schedule');
+select is((select count(*)::integer from public.scheduled_messages), 1, 'An agent sees its schedule');
+select set_config('nech_test.agent_schedule', (select id::text from public.scheduled_messages), true);
+select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'An AI cannot see the owner preference');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','unfollow',null)), 'ok', 'An AI can mute a thread');
+select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An AI sees only its own preference');
+select is((select label_value from public.thread_labels), 'paid', 'An AI sees the new label');
 select is(
   private.is_active_member_of('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001'),
   false,
@@ -1036,6 +1114,9 @@ select set_config('nech.credential_id', '', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'human-jwt', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The member sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The member cannot cancel the AI schedule');
 select is(
   (select count(*)::integer from private.list_discoverable_public_channels()),
   2,
@@ -1058,6 +1139,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000006', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000006', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The admin sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The admin cannot cancel the AI schedule');
 select throws_ok(
   $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
     values ('10000000-0000-4000-8000-000000000001', 'admin_escalated_hash', 'admin', '20000000-0000-4000-8000-000000000006', now() + interval '1 day')$$,
@@ -1124,6 +1208,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 2, 'The Agent Owner sees both schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'ok', 'The Agent Owner can cancel the AI schedule');
 select throws_ok(
   $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
     values ('a0000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Unallocated version.', '20000000-0000-4000-8000-000000000001')$$,
@@ -1506,10 +1593,13 @@ select is(
   '[control:thread-single-level-sql] append_message_in_tx rejects broadcast on top-level message'
 );
 
+reset role;
 create temporary table pgtap_b06_ids (
   root_id uuid not null,
   reply_id uuid not null
 ) on commit drop;
+grant select, insert on pgtap_b06_ids to nech_tenant;
+set local role nech_tenant;
 
 insert into pgtap_b06_ids (root_id, reply_id)
 select
@@ -3060,6 +3150,7 @@ select is(
     from information_schema.role_table_grants
     where grantee = 'nech_request_writer'
       and (table_schema, table_name) not in (
+        ('public', 'request_dependencies'),
         ('public', 'requests'),
         ('public', 'request_responses'),
         ('public', 'request_transitions'),
@@ -3912,6 +4003,7 @@ select is(
     where grantee = 'nech_artefact_writer'
       and (table_schema, table_name) not in (
         ('private', 'message_artefact_refs'),
+        ('private', 'upload_addresses'),
         ('public', 'artefacts'),
         ('public', 'artefact_versions'),
         ('public', 'participants'),
@@ -4176,6 +4268,13 @@ select throws_ok(
   'guard_artefact_version_update blocks changing terminal clean scan_status'
 );
 
+select throws_ok(
+  $$update public.artefact_versions set picture_width = 1, picture_height = 1 where id = current_setting('pgtap.b12_ver_id')::uuid$$,
+  '42501',
+  'artefact picture shape is immutable',
+  'guard_artefact_version_update takes no picture shape after the scan'
+);
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-000000000001', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -4361,6 +4460,7 @@ select is(
       and p.proname in (
         'preflight_publish_artefact_in_tx',
         'publish_artefact_version_in_tx',
+        'record_artefact_picture_shape_in_tx',
         'resolve_artefact_download_in_tx',
         'revoke_artefact_in_tx',
         'admin_revoke_artefact_in_tx',
@@ -4373,8 +4473,8 @@ select is(
       )
       and p.provolatile = 'v'
   ),
-  11,
-  'all 11 B12 artefact RPCs are declared volatile'
+  12,
+  'all 12 B12 artefact RPCs are declared volatile'
 );
 
 select is(
@@ -5236,7 +5336,9 @@ select is(
         ('public', 'contacts'),
         ('public', 'conversations'),
         ('public', 'conversation_members'),
-        ('public', 'messages')
+        ('public', 'messages'),
+        ('private', 'pending_answers'),
+        ('private', 'answer_permissions')
       )
   ),
   0,
@@ -5684,6 +5786,12 @@ select is(
   'true:null:deploy|invalid_input|invalid_input',
   'create_request_in_tx creates open-pool request with null assignee and rejects DM pool or directed required_capabilities'
 );
+select is((select outcome from private.create_request_plan_in_tx(
+  '70000000-0000-4000-8000-00000000b140','plan-test',
+  jsonb_build_array(jsonb_build_object('claimable',true,'title','Check','body','Trip','requiresReview',false,
+    'dependsOnRequestIds',jsonb_build_array(current_setting('pgtap.b14_pool_req_id')))),false))
+  || ':' || (select count(*) from private.request_dependency_state(array[current_setting('pgtap.b14_pool_req_id')::uuid])),
+  'ok:1','[control:dag-isolation] an owner can link requests in the same room');
 reset role;
 
 select throws_ok(
@@ -5708,6 +5816,8 @@ select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b141', 
 select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b141', true);
 select set_config('nech.contact_id', '', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.request_dependencies),1,'An AI member sees the dependency');
+
 
 select is(
   (
@@ -7881,6 +7991,53 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.lock_channel_sync_actor(uuid,uuid)'::regprocedure,'nech_message_writer',true,'{nech_message_writer,nech_adapter_writer}'::text[]),
+    ('private.can_decide_channel_sync(uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.configure_channel_sync_in_tx(text,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.channel_sync_post_flag()'::regprocedure,'nech_knowledge_writer',true,'{nech_knowledge_writer}'::text[]),
+    ('private.enqueue_channel_syncs()'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.list_channel_sync_deliveries_in_tx(jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.decide_channel_sync_delivery(uuid,boolean)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.approve_channel_sync_delivery_in_tx(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.reject_channel_sync_delivery_in_tx(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.channel_sync_workspace(uuid)'::regprocedure,'nech_auth_helper',true,'{nech_auth_helper,nech_adapter_writer}'::text[]),
+    ('private.channel_sync_envelope(uuid,text)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.channel_sync_intake(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_runtime}'::text[]),
+    ('private.channel_sync_service(uuid,text)'::regprocedure,'nech_connection_writer',true,'{nech_connection_writer,nech_adapter_writer}'::text[]),
+    ('private.apply_channel_sync_event(uuid,uuid,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_runtime}'::text[]),
+    ('private.due_channel_sync_deliveries()'::regprocedure,'nech_auth_helper',true,'{nech_auth_helper,nech_worker_runtime}'::text[]),
+    ('private.lease_channel_sync_delivery(uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
+    ('private.lock_channel_sync_message(uuid)'::regprocedure,'nech_message_writer',true,'{nech_message_writer,nech_adapter_writer}'::text[]),
+    ('private.read_channel_sync_delivery(uuid,uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
+    ('private.finish_channel_sync_delivery(uuid,uuid,uuid,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
+    ('private.create_request_plan_in_tx(uuid,text,jsonb,boolean)'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
+    ('private.request_dependency_state(uuid[])'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
+    ('private.hold_requests_after_edit()'::regprocedure,'nech_request_writer',true,'{nech_request_writer}'::text[]),
+    ('private.follow_on_reply()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.lock_scheduling_caller()'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
+    ('private.check_scheduled_target(uuid,uuid,boolean,uuid[])'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
+    ('private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.cancel_scheduled_message_in_tx(uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.lock_scheduled_connection(uuid,uuid,uuid)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_message_writer}'::text[]),
+    ('private.scheduled_pending_answer(uuid,text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_message_writer}'::text[]),
+    ('private.process_scheduled_message_in_tx(uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_worker}'::text[]),
+    ('private.sweep_due_scheduled_messages_in_tx(integer)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_worker}'::text[]),
+    ('private.active_thread_snooze(public.thread_inbox_preferences)'::regprocedure, 'nech_message_writer', false, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.change_thread_preference_in_tx(uuid,text,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.change_thread_label_in_tx(uuid,text,text,text,boolean,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.set_thread_label_in_tx(uuid,text,text,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.remove_thread_label_in_tx(uuid,text,text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.guard_latest_message()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.change_message_reaction_in_tx(uuid,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.reaction_files_visible(uuid,uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.append_guarded_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,uuid,text,uuid[],uuid,uuid,text,uuid)'::regprocedure, 'nech_message_writer', false, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.claim_mcp_event_delivery_in_tx_v2(uuid, integer, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_worker}'::text[]),
+    ('private.commit_mcp_event_subscription_in_tx_v2(text, text, text[], text, text, uuid, text, text, text, text, text, bytea, bytea, bytea, boolean, text, text, bytea, bytea, bytea, timestamptz, timestamptz, timestamptz, uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
+    ('private.prepare_mcp_event_subscription_in_tx_v2(text, text, text, uuid, text[], uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
+    ('private.mcp_approval_event_target(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_knowledge_event_target(uuid, uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_subscription_scopes(uuid, uuid, text[])'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_event_scope(text)'::regprocedure, 'nech_mcp_events_writer', false, '{nech_mcp_events_writer}'::text[]),
     ('private.adapter_binding_is_active(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_auth_helper}'::text[]),
     ('private.bind_adapter_email_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.claim_adapter_delivery_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
@@ -7889,7 +8046,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer,nech_connect_writer,nech_delivery_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer,nech_connect_writer,nech_delivery_writer,nech_memory_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -7903,6 +8060,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.revoke_adapter_binding_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_credential_in_tx(uuid,text,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.set_adapter_in_tx(uuid,text,integer,jsonb)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.read_telegram_bot_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.set_telegram_bot_in_tx(uuid,text,text,uuid,text,uuid,text,bytea,bytea,bytea,uuid,text,bytea,bytea,bytea)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.lock_latest_adapter_secret(uuid,uuid,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.adapter_has_live_link(uuid,uuid)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.save_adapter_secret(uuid,uuid,text,integer,uuid,text,bytea,bytea,bytea,text)'::regprocedure, 'nech_adapter_writer', false, '{nech_adapter_writer}'::text[]),
+    ('private.record_adapter_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.current_approval_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_governance_writer}'::text[]),
     ('private.current_held_wake_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_delivery_writer}'::text[]),
     ('private.guard_message_update()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
@@ -7914,11 +8077,39 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.record_governance_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.notify_realtime_governance_row()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
     ('private.is_approval_in_member_window(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_connect_writer,nech_tenant}'::text[]),
-    ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant}'::text[]),
+    ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_compliance_writer}'::text[]),
     ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
-    ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
-    ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer}'::text[]),
+    ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_knowledge_writer}'::text[]),
+    ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
+    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer,nech_compliance_writer,nech_request_writer}'::text[]),
+    ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer,nech_compliance_writer}'::text[]),
+    ('private.files_of_guest(uuid, uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_artefact_writer}'::text[]),
+    ('private.is_guest_of_chat(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.is_open_to_member(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.is_file_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_governance_writer}'::text[]),
+    ('private.is_version_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_handoff_writer,nech_message_writer}'::text[]),
+    ('private.is_file_named_to_member(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_handoff_writer}'::text[]),
+    ('private.is_version_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant,nech_governance_writer}'::text[]),
+    ('private.versions_shown_to_guest()'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.versions_of_held_text(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_artefact_writer}'::text[]),
+    ('private.record_held_files_audit(uuid, uuid, text, uuid, jsonb)'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer,nech_artefact_writer}'::text[]),
+    ('private.files_of_held_text(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.redact_files_of_handoff()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
+    ('private.empty_facts(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
+    ('private.empty_facts_of_redacted_sources(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_memory_writer}'::text[]),
+    ('private.find_facts_of_messages(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_memory_writer}'::text[]),
+    ('private.empty_changed_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.leave_as_contact_in_tx(text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_runtime}'::text[]),
+    ('private.end_access_of_contact(uuid,uuid,uuid,uuid,text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
+    ('private.lock_chats_of_guest(uuid,uuid,uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
+    ('private.find_key_of_contact(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_connect_writer}'::text[]),
+    ('private.end_questions_of_guest(uuid,uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_connect_writer}'::text[]),
+    ('private.lost_its_asker(uuid,uuid,text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_text_after_question(uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.read_held_message_extras(uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.list_held_files_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.resolve_held_file_in_tx(uuid, uuid, integer, boolean)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.is_message_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_auth_helper,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
     ('private.contact_can_receive_wake(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_delivery_writer,nech_governance_writer}'::text[]),
     ('private.collect_chain_request_ids(uuid, uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer,nech_adapter_writer,nech_mcp_events_writer}'::text[]),
@@ -7927,10 +8118,31 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.message_wakes_participant(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
     ('private.consume_policy_bucket(uuid, text, uuid, uuid, integer, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
     ('private.enforce_send_policy(uuid, uuid, uuid, uuid, text, uuid, uuid, uuid, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
-    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
+    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer,nech_adapter_writer}'::text[]),
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
-    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_knowledge_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.live_credential_in_tx(uuid, uuid)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_auth_helper,nech_artefact_writer}'::text[]),
+    ('private.upload_address_refusal(uuid, uuid, boolean, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.app_upload_bytes_today(uuid, uuid)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_artefact_writer}'::text[]),
+    ('private.upload_refusal(uuid, uuid, boolean, text, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.start_app_upload_in_tx(text, text, uuid, text, text, text, text, bigint, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.close_app_upload_in_tx(uuid, text)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.find_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
+    ('private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.take_upload_try_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.finish_upload_in_tx(uuid, uuid, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.export_space_in_tx(uuid, bigint, bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_worker}'::text[]),
+    ('private.upload_address_owners(uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.read_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
+    ('private.stored_bytes_of_all_workspaces()'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer}'::text[]),
+    ('private.check_storage_limit_in_tx(bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),
+    ('private.has_storage_for_in_tx(bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker,nech_artefact_writer}'::text[]),
+    ('private.artefact_ids_in_use(uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_tenant}'::text[]),
+    ('private.list_ended_upload_addresses_in_tx(integer, uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
+    ('private.close_upload_address_in_tx(uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
+    ('private.record_artefact_picture_shape_in_tx(uuid, integer, integer)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.read_message_sender_harnesses_in_tx(uuid, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.create_request_in_tx(uuid, uuid, text, text, jsonb, boolean, integer, uuid, uuid, text, boolean, text[])'::regprocedure, 'nech_request_writer', true, '{nech_request_writer,nech_tenant}'::text[]),
     ('private.lock_governance_principal(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer}'::text[]),
@@ -7952,8 +8164,117 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.list_due_approvals_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_approval_for_worker(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
     ('private.list_due_held_wakes_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[]),
+    ('private.participant_side(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.answer_audience(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.unpermitted_answer_audience(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_answer_seen_key(uuid, text, boolean, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.decide_pending_answer_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.describe_pending_answer_sources(uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_answer_blocker(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.list_pending_answers_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.list_answer_permissions_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.end_answer_permission_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.end_pending_answer_with_question()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.end_pending_answers_of_agent()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.refuse_message_in_place_of_answer()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.notify_answer_waits()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.describe_artefact_versions(uuid[], uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
+    ('private.record_pending_answer_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.record_answer_permission_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.guests_in_chat(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.remember_removed_mention()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.is_share_notice(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.can_guest_read_place(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_knowledge_writer}'::text[]),
+    ('private.guests_who_read(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.is_reader_permitted(uuid, uuid, text, uuid, boolean)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.unpermitted_message_audience(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_outsiders_of_message(uuid, uuid, uuid, bigint, uuid, uuid, boolean, uuid[], text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.text_of_message(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer,nech_tenant,nech_oversight_reader}'::text[]),
+    ('private.answer_or_replace_in_tx(uuid, text, text, text, jsonb, text[], timestamp with time zone, text, boolean)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.share_notices_in_thread(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant,nech_oversight_reader}'::text[]),
+    ('private.find_replaced_reply(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.end_waiting_reply(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.side_of(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.early_reply_at(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.has_refused_words(uuid, text[], uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.hash_words(text)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.hash_words_of_pending_answer()'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.words_of_card(text, jsonb, uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.title_of_card(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_knowledge_writer}'::text[]),
+    ('private.consequences_of_card(uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_knowledge_writer}'::text[]),
+    ('private.has_open_no(uuid, uuid, text, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.did_words_go_out(private.pending_answers, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.other_hashes_of(text, text, text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.other_words_of(text, text, text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.find_waiting_words(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.is_text_about(private.pending_answers, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.questions_that_hold(uuid, uuid, uuid[], uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.people_reached(uuid, uuid, uuid, bigint, uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_open_question(uuid, uuid, uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.last_word_of_talk(uuid, uuid, bigint, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.was_share_notice(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_unpermitted_outsider(uuid, uuid, uuid, bigint, uuid, uuid, boolean, uuid[], text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_held_file(uuid, uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.does_wait(private.pending_answers)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.was_replaced(uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.side_in_chat(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.text_of_kept_answer(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.is_decision_of(private.pending_answers, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.hashes_of(text[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.was_refused(uuid, uuid, text, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.came_as_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.did_replace_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.hash_message_text(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant,nech_message_writer}'::text[]),
+    ('private.end_due_pending_messages_for_worker(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_worker_runtime}'::text[]),
+    ('private.let_ais_answer_guest_in_tx(uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_tenant}'::text[]),
+    ('private.permit_ais_for_new_guest()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.notify_pending_message()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.end_messages_below_removed_data()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.find_inline_mentions(uuid, jsonb)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_message_blocker(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.list_pending_messages_with_blocks_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.clear_structured_message_copies()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
+    ('private.list_pending_messages_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.decide_pending_message_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.list_held_texts_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.hash_message_content(jsonb, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.lock_files_of_message_in_tx(uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.find_file_fates(uuid, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.preview_message_deletion_in_tx(uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.refuse_change_of_confirmed_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.uploader_of_file(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
+    ('private.save_kept_answer_in_tx(uuid, uuid, text, uuid, uuid, text, text, text[], jsonb, uuid[], boolean, timestamptz)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_knowledge_writer}'::text[]),
+    ('private.keep_answer_in_tx(uuid, uuid, text, jsonb, timestamptz)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.confirm_fact_in_tx(uuid, integer, text)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
+    ('private.find_similar_facts(uuid[], text[], integer)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
+    ('private.lost_its_sources(uuid, uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_memory_writer,nech_compliance_writer}'::text[]),
+    ('private.sources_that_count(jsonb, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_memory_writer}'::text[]),
+    ('private.lock_sources_in_tx(uuid, jsonb)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
+    ('private.move_sources_of_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.lock_facts_on_messages(uuid[])'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_compliance_writer}'::text[]),
+    ('private.end_facts_without_source()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.redact_facts_of_answer()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
+
+select ok(not p.prosecdef and p.proconfig is null and p.provolatile = 's'
+    and p.proacl::text = '{postgres=X/postgres,nech_tenant=X/postgres,nech_oversight_reader=X/postgres,nech_knowledge_writer=X/postgres}',
+    'find_reply_to_question reads with the rights of the caller, and PostgreSQL can put it into a query')
+  from pg_proc p where p.oid = 'private.find_reply_to_question(uuid, uuid, uuid, uuid, timestamptz)'::regprocedure;
+
+select ok(not p.prosecdef and p.proconfig is null and p.provolatile = 's' and pg_get_userbyid(p.proowner) = 'postgres'
+    and p.proacl::text = expected.rights,
+    p.proname || ' reads with the rights of the caller, and PostgreSQL can put it into a query')
+  from (values
+    ('private.describe_facts(uuid[])'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres}'),
+    ('private.open_disagreement(uuid)'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres}'),
+    ('private.author_of_text(uuid)'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres,nech_memory_writer=X/postgres}')
+  ) expected(signature,rights) join pg_proc p on p.oid = expected.signature;
 
 select ok(c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid),
   'forced row security on ' || c.oid::regclass::text)
@@ -8077,7 +8398,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),27,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),36,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p
@@ -8215,6 +8536,13 @@ select ok(
   'runtime login roles are not members of nech_mcp_events_writer'
 );
 select is(
+  (select array_agg(pg_get_userbyid(a.grantee) order by pg_get_userbyid(a.grantee))::text[]
+     from pg_proc p cross join lateral aclexplode(p.proacl) a
+    where p.oid = 'private.subscription_access_continues(uuid, uuid)'::regprocedure and a.privilege_type = 'EXECUTE'),
+  array['nech_billing_writer', 'nech_mcp_events_writer'],
+  '[control:event-access-sql-private] only the event writer asks if an access continues'
+);
+select is(
   (
     select count(*)::integer
     from information_schema.role_table_grants
@@ -8242,7 +8570,7 @@ select is(
   'forbidden',
   'adapter auth mode cannot subscribe to MCP Events'
 );
-select set_config('nech.auth_mode', 'session', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
 select is(
   (select outcome from private.prepare_mcp_event_subscription_in_tx('sub_' || repeat('a', 32), 'human:' || private.current_participant_id()::text, 'message.mentioned', null, array['messages:read'])),
   'workspace_read_only',
@@ -8293,6 +8621,13 @@ select throws_ok(
   '42501',
   null,
   'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+select throws_ok(
+  $$select * from private.mcp_event_deliveries$$, '42501', null, 'nech_tenant cannot read private.mcp_event_deliveries'
+);
+select throws_ok(
+  $$select private.subscription_access_continues('10000000-0000-4000-8000-000000000001', gen_random_uuid())$$,
+  '42501', null, '[control:event-access-sql-private] a tenant session cannot ask if an access continues'
 );
 reset role;
 
@@ -8526,6 +8861,18 @@ select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b025', 'New nickname', 0)),
   'participant_unavailable', 'foreign participant stays hidden'
 );
+select is(
+  (select outcome || ':' || description || ':' || array_to_string(knowledge_domains, ',') from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', ' A sentence. ', array['mail', 'calendar', 'mail'], 1)),
+  'ok:A sentence.:calendar,mail', 'agent owner can describe the own agent'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'A sentence.', array['mail'], 0)),
+  'forbidden', 'member cannot describe a peer agent'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b025', 'A sentence.', array['mail'], 0)),
+  'participant_unavailable', 'foreign participant stays hidden from describe'
+);
 select set_config('nech.auth_mode', 'adapter', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
@@ -8537,11 +8884,19 @@ select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
   'forbidden', 'machine cannot rename'
 );
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'A sentence.', array['mail'], 2)),
+  'forbidden', 'machine cannot describe'
+);
 select set_config('nech.principal_kind', 'human', true);
 select set_config('nech.principal_kind', 'external-contact', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'New nickname', 1)),
   'forbidden', 'external-contact cannot rename'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b023', 'A sentence.', array['mail'], 2)),
+  'forbidden', 'external-contact cannot describe'
 );
 select set_config('nech.principal_kind', 'human', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-00000000b026', true);
@@ -8555,6 +8910,10 @@ select set_config('nech.user_id', '30000000-0000-4000-8000-00000000b021', true);
 select is(
   (select outcome from private.rename_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'New nickname', 0)),
   'ok', 'workspace administrator can rename a peer'
+);
+select is(
+  (select outcome from private.describe_agent_in_tx('20000000-0000-4000-8000-00000000b024', 'A sentence.', array['mail'], 1)),
+  'ok', 'workspace administrator can describe a peer agent'
 );
 select is(
   (select outcome from private.oversight_get_conversation_in_tx('70000000-0000-4000-8000-00000000b021')),
@@ -10843,6 +11202,242 @@ select ok(
   pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when pr.deleted_at is not null or pr.redacted_at is not null%'
     and pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when rm.deleted_at is not null or rm.redacted_at is not null%',
   '[control:ce-sql-oversight] oversight_list_messages_in_tx masks senderHarness on both deleted_at and redacted_at per ADR 0035 D1'
+);
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-0000000000f1', 'pgtap-files-a', 'Files Workspace'),
+  ('10000000-0000-4000-8000-0000000000f2', 'pgtap-files-b', 'Other Files Workspace');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'human', 'member', '30000000-0000-4000-8000-0000000000f1', 'Files Sender'),
+  ('20000000-0000-4000-8000-0000000000f2', '10000000-0000-4000-8000-0000000000f1', 'human', 'member', '30000000-0000-4000-8000-0000000000f2', 'Files Leaver'),
+  ('20000000-0000-4000-8000-0000000000f3', '10000000-0000-4000-8000-0000000000f1', 'external_contact', 'contact', null, 'Files Guest'),
+  ('20000000-0000-4000-8000-0000000000f4', '10000000-0000-4000-8000-0000000000f2', 'human', 'owner', '30000000-0000-4000-8000-0000000000f4', 'Other Owner');
+
+insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+  ('50000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', 'files-guest@external.test', array['messages:send', 'messages:read', 'artefacts:write']);
+
+insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes) values
+  ('60000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '1', array['messages:send', 'messages:read', 'artefacts:write']),
+  ('60000000-0000-4000-8000-0000000000f2', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '2', array['messages:read']),
+  ('60000000-0000-4000-8000-0000000000f3', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '3', array['messages:send']);
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'private_channel', 0);
+
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'files', 'Files');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f1', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f2', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', 'guest', 'none', 1);
+
+insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number)
+  select ('a0000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('20000000-0000-4000-8000-0000000000' || f.place)::uuid, 'Photo', 1
+    from unnest(array['f1', 'f2', 'f3']) f(place);
+insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+  select ('b0000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('a0000000-0000-4000-8000-0000000000' || f.place)::uuid, 1, ('20000000-0000-4000-8000-0000000000' || f.place)::uuid,
+      f.place || '.png', 'image/png', 'image/png', 128, repeat('a', 64), 'artefacts',
+      '10000000-0000-4000-8000-0000000000f1/a0000000-0000-4000-8000-0000000000' || f.place || '/b0000000-0000-4000-8000-0000000000' || f.place,
+      'clean', now(), 'files-' || f.place, repeat('b', 64)
+    from unnest(array['f1', 'f2', 'f3']) f(place);
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+  select ('80000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('20000000-0000-4000-8000-0000000000' || f.place)::uuid, f.sequence, 'files-' || f.place, repeat('c', 64),
+      jsonb_build_array(jsonb_build_object('type', 'artefact_ref',
+        'artefactId', 'a0000000-0000-4000-8000-0000000000' || f.place, 'versionId', 'b0000000-0000-4000-8000-0000000000' || f.place,
+        'versionNumber', 1, 'filename', f.place || '.png', 'detectedMimeType', 'image/png', 'sizeBytes', 128, 'sha256', repeat('a', 64)))
+    from unnest(array['f1', 'f2', 'f3']) with ordinality f(place, sequence);
+insert into private.message_artefact_refs (workspace_id, conversation_id, message_id, artefact_id)
+  select workspace_id, conversation_id, id, (blocks -> 0 ->> 'artefactId')::uuid
+    from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
+ where conversation_id = '70000000-0000-4000-8000-0000000000f1' and participant_id = '20000000-0000-4000-8000-0000000000f2';
+
+insert into public.requests(id,workspace_id,conversation_id,requester_participant_id,assignee_participant_id,title,body,
+  correlation_id,expires_at,create_idempotency_key,create_payload_hash)
+select ('90000000-0000-4000-8000-0000000000'||part)::uuid,'10000000-0000-4000-8000-0000000000f1',
+  '70000000-0000-4000-8000-0000000000f1','20000000-0000-4000-8000-0000000000f1',
+  '20000000-0000-4000-8000-0000000000f2','Check','Trip',gen_random_uuid(),now()+interval '1 hour',part,repeat('a',64)
+  from unnest(array['f1','f2']) part;
+insert into public.request_dependencies(workspace_id,conversation_id,request_id,depends_on_request_id)
+values ('10000000-0000-4000-8000-0000000000f1','70000000-0000-4000-8000-0000000000f1',
+  '90000000-0000-4000-8000-0000000000f2','90000000-0000-4000-8000-0000000000f1');
+
+insert into public.thread_labels(workspace_id, conversation_id, thread_root_message_id, updated_by_participant_id, label_key, label_value)
+select workspace_id, conversation_id, id, sender_participant_id, 'invoice', 'pending' from public.messages
+where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+
+insert into public.message_reactions(workspace_id, conversation_id, message_id, participant_id, reaction)
+select workspace_id, conversation_id, id, sender_participant_id, '👍' from public.messages
+where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f2', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f4', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f4', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is((select count(*)::integer from public.message_reactions), 0,
+  'Reactions respect the visibility of another Workspace');
+select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of another Workspace');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'Schedules stay in one workspace');
+select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'No other workspace preferences are visible');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','follow',null)), 'forbidden', 'A cross tenant preference is denied');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for another Workspace outside its access');
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'forbidden_membership:0',
+  '[control:message-files-isolation] the owner of a different Workspace deletes nothing and sees no file'
+);
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f1', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'forbidden_scope:0',
+  '[control:message-files-isolation] a Participant of a different Workspace gets nothing with the claim of this one'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f2', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f2', true);
+set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','paid')), 'forbidden', 'A former member cannot label a thread');
+select is((select count(*)::integer from public.message_reactions), 0,
+  'Reactions respect the visibility of a former member');
+select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of a former member');
+select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'A revoked member sees no preferences');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f2','follow',null)), 'forbidden', 'A revoked member cannot follow');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for a former member outside its access');
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
+  'forbidden_membership:0',
+  '[control:message-files-isolation] a person who left cannot delete the own Message and sees no file of it'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f3', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.auth_mode', 'external-contact-token', true);
+set local role nech_tenant;
+select is((select count(*)::integer from public.message_reactions), 2,
+  'Reactions respect the visibility of a guest');
+select is((select count(*)::integer from public.thread_labels), 2, 'Labels respect the visibility of a guest');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for a guest outside its access');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'forbidden', 'A guest cannot label a file outside the history window');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','guest',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '1 hour')), 'forbidden', 'A guest cannot schedule');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'A guest sees no schedules');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f1','follow',null)), 'forbidden', 'Guest history hides restricted roots');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f2','snooze',now()+interval '1 hour')), 'ok', 'A guest snoozes a visible thread');
+select is((select outcome from private.remove_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','pending')), 'ok', 'A guest removes a visible label');
+select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f1','👀',true)),
+  'forbidden', 'A guest cannot react before the history window');
+select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f2','👀',true)),
+  'ok', 'A guest can react inside the history window');
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
+  'forbidden_moderator:1',
+  '[control:message-files-isolation] an External Contact cannot delete the Message of a member'
+);
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'message_unavailable:0',
+  '[control:message-files-isolation] an External Contact gets nothing for a Message before its history'
+);
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f2', true);
+set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f3','invoice','paid')), 'forbidden', 'A guest with read access alone cannot label a thread');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f3','follow',null)), 'ok', 'Read access alone allows personal preferences');
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
+  'forbidden_scope:1',
+  '[control:message-files-isolation] an External Contact with no right to send cannot delete the own Message'
+);
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f3', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
+  0,
+  '[control:message-files-isolation] an External Contact with no right to read sees no file'
+);
+reset role;
+select is(
+  (select count(*) filter (where revoked_at is null) from public.artefacts where conversation_id = '70000000-0000-4000-8000-0000000000f1')
+    || ':' || (select count(*) filter (where deleted_at is null) from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1'),
+  '3:3',
+  '[control:message-files-isolation] a refused deletion keeps each Message and each file'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'ok', 'A member changes a visible label');
+select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'A member cannot see guest preferences');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f2','unfollow',null)), 'ok', 'A member mutes the same root');
+select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'Only one personal preference is visible');
+select is((select count(*)::integer from public.request_dependencies),1,'A member sees the dependency');
+select is(
+  (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1') p),
+  '(a0000000-0000-4000-8000-0000000000f1,f1.png,,)',
+  '[control:message-files-isolation] the preview shows a person that the own file goes'
+);
+select is(
+  (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2') p),
+  '(a0000000-0000-4000-8000-0000000000f2,f2.png,other_person,20000000-0000-4000-8000-0000000000f2)',
+  '[control:message-files-isolation] the preview names the person who uploaded the file'
+);
+select is(
+  (select outcome || ':' || already_deleted || ':' || files::text from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null)),
+  'ok:false:[{"filename": "f1.png", "artefactId": "a0000000-0000-4000-8000-0000000000f1", "staysBecause": null}]',
+  '[control:message-files-isolation] a member deletes the own Message with its file'
+);
+reset role;
+select is(
+  (select count(*) filter (where revoked_at is null) from public.artefacts where conversation_id = '70000000-0000-4000-8000-0000000000f1')
+    || ':' || (select count(*) filter (where deleted_at is null) from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1'),
+  '2:2',
+  '[control:message-files-isolation] the deletion closes only the file of its Message'
+);
+select set_eq(
+  $$
+    select grantee::text || ' ' || string_agg(privilege_type::text, ',' order by privilege_type::text)
+      from information_schema.role_table_grants
+     where table_schema = 'private' and table_name = 'upload_addresses' and grantee <> 'postgres'
+     group by grantee
+  $$,
+  array[
+    'nech_artefact_writer INSERT,SELECT',
+    'nech_auth_helper SELECT',
+    'nech_compliance_writer DELETE,SELECT'
+  ],
+  '[control:upload-address-rights] only three roles that cannot sign in reach the table of the upload addresses'
+);
+select is(
+  has_column_privilege('nech_audit_writer', 'private.upload_addresses', 'token_hash', 'SELECT'),
+  false,
+  '[control:upload-address-rights] the audit writer cannot read the hash of an upload address'
 );
 
 select * from finish();

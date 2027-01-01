@@ -1,8 +1,4 @@
-import {
-  AI_SETUP_FAILURES,
-  type AiSetupFailureId,
-  type AiSetupProgress,
-} from "@nech/contracts";
+import type { AiSetupFailure, AiSetupProgress } from "@nech/contracts";
 import {
   Circle,
   CircleCheck,
@@ -31,15 +27,19 @@ const STEP_STATE_VIEW = {
 
 export interface AiSetupProgressListProps {
   readonly progress: AiSetupProgress;
-  readonly failure: AiSetupFailureId | null;
+  readonly failure: (AiSetupFailure & { readonly id: string }) | null;
   readonly sendError: string | null;
+  readonly isSendingAgain: boolean;
   readonly pollFailed: boolean;
 }
+
+const SENDING_AGAIN = "Nech sends its question again.";
 
 export function AiSetupProgressList({
   progress,
   failure,
   sendError,
+  isSendingAgain,
   pollFailed,
 }: AiSetupProgressListProps): React.JSX.Element {
   return (
@@ -72,16 +72,18 @@ export function AiSetupProgressList({
       </ol>
       {failure !== null ? (
         <div
-          data-testid={`ai-setup-failure-${failure}`}
+          data-testid={`ai-setup-failure-${failure.id}`}
           className="space-y-0.5 rounded-lg border border-warning/25 bg-warning-subtle px-4 py-3 text-sm text-warning"
         >
-          <p className="font-semibold">{AI_SETUP_FAILURES[failure].title}</p>
-          <p>{AI_SETUP_FAILURES[failure].nextStep}</p>
+          <p className="font-semibold">{failure.title}</p>
+          <p>{isSendingAgain ? SENDING_AGAIN : failure.nextStep}</p>
         </div>
+      ) : isSendingAgain ? (
+        <p className="text-sm text-ink-secondary">{SENDING_AGAIN}</p>
       ) : null}
-      {sendError !== null ? (
+      {sendError !== null && !isSendingAgain ? (
         <p data-testid="ai-setup-send-error" className="text-sm text-danger">
-          Nech did not send the test question. {sendError}
+          Nech did not send its question to the AI. {sendError}
         </p>
       ) : null}
       {pollFailed ? (

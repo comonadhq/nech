@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "change": "encoded-address",
+  "base": "9f926cd7ac44aa1e9fbba5d6c43fce43e820609c",
+  "scope": [
+    {
+      "path": ".astack/archive/server-timing.json",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": ".astack/encoded-address-links.json",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": ".astack/proof/encoded-address.json",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": ".astack/proof/server-timing.json",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "apps/app/tests/proxy-encoded-address.test.ts",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "docs/plans/encoded-address.md",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "formal/EncodedAddress.cfg",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "formal/EncodedAddress.tla",
+      "obligation": "ADDRESS-SPELLING-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ADDRESS-SPELLING-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/encoded-address.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/supabase-server.ts",
+      "symbol": "AuthSessionResult"
+    },
+    "terms": ["Workspace"],
+    "invariants": [
+      {
+        "name": "A person with no session gets the sign-in page and no error",
+        "modelRef": "NobodyMeetsAnError"
+      },
+      {
+        "name": "An open page asks nobody to sign in",
+        "modelRef": "AnOpenPageAsksNobody"
+      },
+      {
+        "name": "A signed-in person does not get the sign-in page",
+        "modelRef": "ASignedInPersonPasses"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/encoded-address-links.json",
+      "criteria": ["ADDRESS-SPELLING-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How many spellings one address has.",
+    "callersKnow": [
+      "The proxy asks for a session for a protected address, in each spelling that Next decodes."
+    ],
+    "deletionTest": "Without decodeAsciiAsTheRouterDoes, each check of an address in the proxy must know the encoded forms.",
+    "alternatives": [
+      {
+        "name": "A redirect to the plain address",
+        "rejectedBecause": "It changes links with an encoded slug, and it adds one more request."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/proxy.ts",
+          "symbol": "proxy"
+        },
+        "modelAction": "ProxyDecides"
+      }
+    ],
+    "omitted": [
+      "The path after the sign-in. An encoded address has no path back, and the document says it.",
+      "The answer 401 of a route. The test holds it."
+    ]
+  },
+  "model": {
+    "module": "formal/EncodedAddress.tla",
+    "config": "formal/EncodedAddress.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One request with each combination of three spellings, two kinds of page and two persons."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NobodyMeetsAnError",
+      "AnOpenPageAsksNobody",
+      "ASignedInPersonPasses"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/EncodedAddress.tla",
+      "action": "ProxyDecides",
+      "original": "knows == spelling \\in {\"plain\", \"encoded\"}",
+      "replacement": "knows == spelling = \"plain\"",
+      "defect": "N01: A proxy that knows only the plain address",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyMeetsAnError"
+      }
+    },
+    {
+      "file": "formal/EncodedAddress.tla",
+      "action": "ProxyDecides",
+      "original": "asks == knows /\\ page = \"protected\" /\\ person = \"nobody\"",
+      "replacement": "asks == knows /\\ person = \"nobody\"",
+      "defect": "N02: A sign-in page for each address",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnOpenPageAsksNobody"
+      }
+    },
+    {
+      "file": "formal/EncodedAddress.tla",
+      "action": "ProxyDecides",
+      "original": "asks == knows /\\ page = \"protected\" /\\ person = \"nobody\"",
+      "replacement": "asks == knows /\\ page = \"protected\"",
+      "defect": "N03: A sign-in page for a person with a session",
+      "expect": {
+        "kind": "invariant",
+        "name": "ASignedInPersonPasses"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real router. A request to the live app after the release shows if Vercel calls the proxy."
+  ]
+}

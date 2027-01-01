@@ -39,6 +39,8 @@ import {
   type ShareThreadRoot,
 } from "./share-model";
 
+type ShareAnswers = "ask" | "alone";
+
 export interface ShareChannelOption {
   readonly conversationId: string;
   readonly name: string;
@@ -216,6 +218,33 @@ export function ShareDialogForm({
             Read and reply
           </SegmentedControlItem>
         </SegmentedControl>
+      </fieldset>
+
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">
+          May your AIs answer there by themselves?
+        </legend>
+        <SegmentedControl<ShareAnswers>
+          aria-label="May your AIs answer there by themselves?"
+          value={form.aisAnswerAlone ? "alone" : "ask"}
+          disabled={busy}
+          onValueChange={(answers) => {
+            if (answers !== null)
+              change({ aisAnswerAlone: answers === "alone" });
+          }}
+        >
+          <SegmentedControlIndicator />
+          <SegmentedControlItem value="ask">Ask me first</SegmentedControlItem>
+          <SegmentedControlItem value="alone">
+            By themselves
+          </SegmentedControlItem>
+        </SegmentedControl>
+        {form.aisAnswerAlone ? (
+          <p className="text-xs text-ink-muted">
+            This counts for your AIs that are in this chat when the guest joins.
+            You can end it on the page of each AI.
+          </p>
+        ) : null}
       </fieldset>
 
       <div className="space-y-1">

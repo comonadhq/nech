@@ -16,6 +16,7 @@ import {
   type SecretEnvelope,
   type WorkspaceId,
 } from "@nech/auth";
+import { isMcpEventName, type McpEventName } from "@nech/domain";
 import { sql } from "drizzle-orm";
 import type { DbFailure } from "./billing";
 import {
@@ -28,11 +29,7 @@ import {
   type StorageFailure,
 } from "./rls";
 
-export type McpEventNameDb =
-  | "message.mentioned"
-  | "message.created"
-  | "request.assigned"
-  | "handoff.assigned";
+export type McpEventNameDb = McpEventName;
 
 export type McpEventPayloadModeDb = "full" | "pointer";
 
@@ -40,6 +37,8 @@ export interface UpsertMcpEventSubscriptionInput {
   readonly id: string;
   readonly eventName: McpEventNameDb;
   readonly conversationId: ConversationId | null;
+  readonly threadRootMessageId?: MessageId | null;
+  readonly rootsOnly?: boolean;
   readonly canonicalArgumentsJson: string;
   readonly callbackUrl: string;
   readonly callbackHost: string;
@@ -123,6 +122,8 @@ export interface ClaimedMcpEventDelivery {
   readonly messageBlocks: unknown;
   readonly requestId: string | null;
   readonly handoffId: string | null;
+  readonly knowledgeRequestId: string | null;
+  readonly approvalId: string | null;
 }
 
 export type ClaimMcpEventDeliveryOutcome =
@@ -173,15 +174,6 @@ function toBuffer(value: unknown): Buffer | null {
 
 function toPgByteaHex(buf: Buffer | Uint8Array): string {
   return `\\x${Buffer.from(buf).toString("hex")}`;
-}
-
-function isMcpEventNameDb(value: unknown): value is McpEventNameDb {
-  return (
-    value === "message.mentioned" ||
-    value === "message.created" ||
-    value === "request.assigned" ||
-    value === "handoff.assigned"
-  );
 }
 
 function isPayloadModeDb(value: unknown): value is McpEventPayloadModeDb {
@@ -259,8 +251,11 @@ export async function getCallerMcpEventPayloadMode(
   rlsDb: RlsDb,
   principal: ParticipantPrincipal,
 ): Promise<Result<CallerPayloadModeOutcome, DbFailure>> {
-  return withRlsTransaction(rlsDb, principal, (tx) =>
-    getCallerMcpEventPayloadModeInTx(tx),
+  return withRlsTransaction(
+    rlsDb,
+    principal,
+    (tx) => getCallerMcpEventPayloadModeInTx(tx),
+    { accessMode: "read only" },
   );
 }
 
@@ -280,6 +275,8 @@ export async function preflightMcpEventSubscription(
     readonly id: string;
     readonly eventName: McpEventNameDb;
     readonly conversationId: ConversationId | null;
+    readonly threadRootMessageId?: MessageId | null;
+    readonly rootsOnly?: boolean;
     readonly boundScopes: readonly ParticipantScope[];
   },
 ): Promise<Result<PreflightMcpEventSubscriptionOutcome, DbFailure>> {
@@ -295,18 +292,20 @@ export async function preflightMcpEventSubscription(
       const scopeLiteral = `{${input.boundScopes.join(",")}}`;
       const rows = await tx.execute(
         sql`select outcome
-            from private.prepare_mcp_event_subscription_in_tx(
+            from private.prepare_mcp_event_subscription_in_tx_v2(
               ${input.id}::text,
               ${ownerKey}::text,
               ${input.eventName}::text,
               ${input.conversationId}::uuid,
-              ${scopeLiteral}::text[]
+              ${scopeLiteral}::text[],
+              ${input.threadRootMessageId ?? null}::uuid,
+              ${input.rootsOnly ?? false}::boolean
             )`,
       );
       const first = rows[0];
       if (!isRecord(first) || typeof first.outcome !== "string") {
         return storageError(
-          "prepare_mcp_event_subscription_in_tx returned no row",
+          "prepare_mcp_event_subscription_in_tx_v2 returned no row",
         );
       }
       if (
@@ -319,7 +318,7 @@ export async function preflightMcpEventSubscription(
         return { ok: true, value: { kind: first.outcome } };
       }
       return storageError(
-        "corrupt prepare_mcp_event_subscription_in_tx outcome",
+        "corrupt prepare_mcp_event_subscription_in_tx_v2 outcome",
       );
     },
   );
@@ -342,17 +341,21 @@ export async function upsertMcpEventSubscriptionInTx(
           existing_secret_iv,
           existing_secret_ciphertext,
           existing_secret_auth_tag
-        from private.prepare_mcp_event_subscription_in_tx(
+        from private.prepare_mcp_event_subscription_in_tx_v2(
           ${input.id}::text,
           ${ownerKey}::text,
           ${input.eventName}::text,
           ${input.conversationId}::uuid,
-          ${scopeLiteral}::text[]
+          ${scopeLiteral}::text[],
+          ${input.threadRootMessageId ?? null}::uuid,
+          ${input.rootsOnly ?? false}::boolean
         )`,
   );
   const prep = prepRows[0];
   if (!isRecord(prep) || typeof prep.outcome !== "string") {
-    return storageError("prepare_mcp_event_subscription_in_tx returned no row");
+    return storageError(
+      "prepare_mcp_event_subscription_in_tx_v2 returned no row",
+    );
   }
   if (
     prep.outcome === "forbidden" ||
@@ -363,7 +366,9 @@ export async function upsertMcpEventSubscriptionInTx(
     return { ok: true, value: { kind: prep.outcome } };
   }
   if (prep.outcome !== "ok" || !isPayloadModeDb(prep.resolved_payload_mode)) {
-    return storageError("corrupt prepare_mcp_event_subscription_in_tx result");
+    return storageError(
+      "corrupt prepare_mcp_event_subscription_in_tx_v2 result",
+    );
   }
 
   const sealedCurrent = cipher.sealMcpEventSecret(input.secretBytes, {
@@ -439,7 +444,7 @@ export async function upsertMcpEventSubscriptionInTx(
 
   const commitRows = await tx.execute(
     sql`select outcome, subscription_id, generation, refresh_before, expires_at
-        from private.commit_mcp_event_subscription_in_tx(
+        from private.commit_mcp_event_subscription_in_tx_v2(
           ${input.id}::text,
           ${ownerKey}::text,
           ${scopeLiteral}::text[],
@@ -462,12 +467,16 @@ export async function upsertMcpEventSubscriptionInTx(
           ${prevEnvelope ? toPgByteaHex(prevEnvelope.authTag) : null}::bytea,
           ${prevOverlapUntil?.toISOString() ?? null}::timestamptz,
           ${input.refreshBefore.toISOString()}::timestamptz,
-          ${input.expiresAt.toISOString()}::timestamptz
+          ${input.expiresAt.toISOString()}::timestamptz,
+          ${input.threadRootMessageId ?? null}::uuid,
+          ${input.rootsOnly ?? false}::boolean
         )`,
   );
   const committed = commitRows[0];
   if (!isRecord(committed) || typeof committed.outcome !== "string") {
-    return storageError("commit_mcp_event_subscription_in_tx returned no row");
+    return storageError(
+      "commit_mcp_event_subscription_in_tx_v2 returned no row",
+    );
   }
   if (
     committed.outcome === "forbidden" ||
@@ -490,7 +499,9 @@ export async function upsertMcpEventSubscriptionInTx(
     !refreshBefore.ok ||
     !expiresAt.ok
   ) {
-    return storageError("corrupt commit_mcp_event_subscription_in_tx payload");
+    return storageError(
+      "corrupt commit_mcp_event_subscription_in_tx_v2 payload",
+    );
   }
   return {
     ok: true,
@@ -712,11 +723,11 @@ export async function claimMcpEventDeliveryInTx(
   leaseSeconds = 60,
 ): Promise<Result<ClaimMcpEventDeliveryOutcome, StorageFailure>> {
   const rows = await tx.execute(
-    sql`select * from private.claim_mcp_event_delivery_in_tx(${deliveryId}::uuid, ${leaseSeconds}::integer)`,
+    sql`select * from private.claim_mcp_event_delivery_in_tx_v2(${deliveryId}::uuid, ${leaseSeconds}::integer, true)`,
   );
   const row = rows[0];
   if (!isRecord(row) || typeof row.outcome !== "string") {
-    return storageError("claim_mcp_event_delivery_in_tx returned no row");
+    return storageError("claim_mcp_event_delivery_in_tx_v2 returned no row");
   }
   if (
     row.outcome === "unavailable" ||
@@ -775,7 +786,13 @@ export async function claimMcpEventDeliveryInTx(
     typeof row.delivery_id !== "string" ||
     typeof row.event_id !== "string" ||
     typeof row.subscription_id !== "string" ||
-    !isMcpEventNameDb(row.event_name) ||
+    typeof row.event_name !== "string" ||
+    !isMcpEventName(row.event_name) ||
+    ((row.event_name === "knowledge_request.received" ||
+      row.event_name === "knowledge_request.answered") &&
+      typeof row.knowledge_request_id !== "string") ||
+    (row.event_name === "approval.decided" &&
+      typeof row.approval_id !== "string") ||
     !isPayloadModeDb(row.payload_mode) ||
     typeof row.callback_url !== "string" ||
     typeof row.secret_key_id !== "string" ||
@@ -860,6 +877,12 @@ export async function claimMcpEventDeliveryInTx(
         messageBlocks: row.message_blocks,
         requestId: typeof row.request_id === "string" ? row.request_id : null,
         handoffId: typeof row.handoff_id === "string" ? row.handoff_id : null,
+        knowledgeRequestId:
+          typeof row.knowledge_request_id === "string"
+            ? row.knowledge_request_id
+            : null,
+        approvalId:
+          typeof row.approval_id === "string" ? row.approval_id : null,
       },
     },
   };

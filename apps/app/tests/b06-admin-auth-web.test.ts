@@ -1,6 +1,10 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import {
+  createDecisionStore,
+  DecisionStoresProvider,
+} from "../src/components/home/decision-store";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
@@ -9,10 +13,13 @@ import {
   type ConnectionSummaryDto,
   type CredentialSummaryDto,
   type GetApprovalResponseDto,
+  type GetKnowledgeRequestResponseDto,
   type GetMemoryResponseDto,
+  type GetRequestStatusResponseDto,
   type ListContactsResponseDto,
-  type ListInvitationsResponseDto,
   type MemoryWriteResponseDto,
+  type WaitingItemDto,
+  type OpenWorkItemResponseDto,
 } from "@nech/contracts";
 import type {
   GetBillingResponseDto,
@@ -37,7 +44,6 @@ import { ActivityClient } from "../src/components/activity-client";
 import { AdaptersClient } from "../src/components/adapters-client";
 import { AdapterCredentialDialog } from "../src/components/adapters/adapter-credential-dialog";
 import { ApprovalCard, ApprovalContent } from "../src/components/approval-card";
-import { ApprovalsClient } from "../src/components/approvals-client";
 import {
   resolveSafeRedirectAndIdempotency,
   resolveWorkspaceAttemptKey,
@@ -59,6 +65,7 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
+import type { FormSendResult } from "../src/lib/form-send";
 import { useGuestSession } from "../src/components/guest/use-guest-session";
 import {
   GUEST_CONTACT_HEADER,
@@ -66,14 +73,21 @@ import {
 } from "../src/lib/guest-session-model";
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
-import { ContactsClient } from "../src/components/contacts-client";
-import { useContactsData } from "../src/components/contacts/use-contacts-data";
 import { CreateWorkspaceForm } from "../src/components/create-workspace-form";
 import { GovernanceClient } from "../src/components/governance-client";
 import {
   evaluateGovernanceEditGuard,
   isGovernanceScope,
 } from "../src/components/governance/governance-view-model";
+import { HomeRows } from "../src/components/home/home-rows";
+import { findLeftText } from "../src/components/home/left-text";
+import { listTextsToLose } from "../src/components/home/texts-to-lose";
+import { WaitingDetail } from "../src/components/home/waiting-detail";
+import { KnowledgeDetailCard } from "../src/components/knowledge/knowledge-detail-card";
+import {
+  KnowledgeAnswerForm,
+  type KnowledgeDraft,
+} from "../src/components/knowledge/knowledge-answer-form";
 import { HeldWakesPanel } from "../src/components/held-wakes-panel";
 import { InviteAcceptView } from "../src/components/invite-accept-view";
 import { LoginForm } from "../src/components/login-form";
@@ -87,15 +101,27 @@ import { OnboardingView } from "../src/components/onboarding-view";
 import { WorkspaceInvitesDialog } from "../src/components/dialogs/workspace-invites-dialog";
 import { MemoryEditor } from "../src/components/memory/memory-editor";
 import { createAppQueryClient } from "../src/components/providers";
+import { GuestPane } from "../src/components/people/guest-pane";
+import { useGuests } from "../src/components/people/use-guests";
 import { ThreadDrawer } from "../src/components/thread-drawer";
 import {
+  ConfirmAction,
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { useApprovals } from "../src/components/work/use-approvals";
 import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { validateOAuthAuthorize } from "../src/lib/api-client";
-import { toApprovalCard } from "../src/lib/approvals-model";
+import {
+  createDecisionDraft,
+  type DecisionDraft,
+} from "../src/lib/approvals-model";
+import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
+import type { NotDecided } from "../src/lib/decision-news";
+import { groupGuests } from "../src/lib/guest-rows";
+import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
+import { layoutHome } from "../src/lib/home-layout";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 const TEST_ROUTER: AppRouterInstance = {
@@ -147,7 +173,11 @@ function renderWithProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(ChatMemoryProvider, null, wrapped),
+    React.createElement(
+      ChatMemoryProvider,
+      null,
+      React.createElement(DecisionStoresProvider, null, wrapped),
+    ),
   );
   const nuqsProps =
     options?.searchParams !== undefined
@@ -166,6 +196,14 @@ const WS_ID = "11111111-1111-4111-8111-111111111111";
 const CONN_ID = "22222222-2222-4222-8222-222222222222";
 const PART_ID = "33333333-3333-4333-8333-333333333333";
 const CONV_ID = "44444444-4444-4444-8444-444444444444";
+const CHAT_SCOPE = {
+  workspaceId: WS_ID,
+  workspaceSlug: "team",
+  participantId: PART_ID,
+  conversationId: CONV_ID,
+  label: "#general",
+  href: "/w/team/channels/general",
+};
 
 const SAMPLE_CONN: ConnectionSummaryDto = {
   connectionId: CONN_ID,
@@ -221,6 +259,7 @@ const SAMPLE_SHELL_VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "general",
@@ -264,6 +303,193 @@ const SAMPLE_CHROME: WorkspaceChromeValue = {
   refreshSidebar: async () => {},
   listeners: new Set(),
 };
+
+function makeWaitingRequest(requestId: string): {
+  readonly request: GetRequestStatusResponseDto["request"];
+  readonly item: WaitingItemDto;
+} {
+  const request: GetRequestStatusResponseDto["request"] = {
+    id: requestId,
+    claimable: false,
+    requiredCapabilities: [],
+    conversationId: CONV_ID,
+    requesterParticipantId: PART_ID,
+    assigneeParticipantId: CONN_ID,
+    title: "Check the release",
+    status: "submitted",
+    requiresReview: true,
+    overdue: false,
+    lease: { token: 7, expiresAt: "2099-12-30T00:00:00.000Z" },
+    awaiting: null,
+    correlationId: CONN_ID,
+    transitionCount: 2,
+    dependsOnRequestIds: [],
+    waitingOnRequestIds: [],
+    ready: false,
+    createdAt: "2026-12-20T00:00:00.000Z",
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    expiresAt: "2099-12-30T00:00:00.000Z",
+    terminalAt: null,
+    body: "Look at the build",
+    input: { commit: "3298afd0" },
+  };
+  const item: WaitingItemDto = {
+    itemId: requestId,
+    kind: "request",
+    status: "submitted",
+    side: "asker",
+    title: request.title,
+    about: null,
+    from: {
+      participantId: CONN_ID,
+      displayName: "Codex",
+      kind: "agent",
+      primaryProvider: null,
+      ownerParticipantId: null,
+      ownerDisplayName: null,
+    },
+    conversation: {
+      conversationId: CONV_ID,
+      kind: "public_channel",
+      channelSlug: "general",
+      channelName: "General",
+      archived: false,
+    },
+    originMessageId: null,
+    newestAt: request.updatedAt,
+    closesAt: null,
+    isPeerGone: false,
+    question: null,
+    answer: null,
+    isAnswerCut: false,
+  };
+  return { request, item };
+}
+
+function answerTask(
+  { request, item }: ReturnType<typeof makeWaitingRequest>,
+  input: unknown,
+  {
+    responses = [],
+    isWritable = true,
+  }: {
+    readonly responses?: GetRequestStatusResponseDto["responses"];
+    readonly isWritable?: boolean;
+  } = {},
+): Response {
+  if (!String(input).includes("/work/request/"))
+    return Response.json({
+      request,
+      transitions: [],
+      responses,
+      historyTruncated: false,
+    });
+  const isOver = request.status === "expired";
+  const refusal = isOver ? "closed" : isWritable ? null : "read_only";
+  const { conversation, from, itemId, title } = item;
+  const opened: OpenWorkItemResponseDto = {
+    observedAt: request.updatedAt,
+    item: {
+      itemId,
+      kind: "request",
+      title,
+      status: request.status,
+      group: isOver ? "closed" : "needs_you",
+      conversation,
+      starter: { ...from, participantId: PART_ID, displayName: "Alex" },
+      holder: from,
+      waitsForParticipantId: isOver ? null : PART_ID,
+      goneSide: null,
+      changedAt: request.updatedAt,
+      request: {
+        awaiting: request.awaiting,
+        isClaimable: false,
+        requiredCapabilities: [],
+        expiresAt: request.expiresAt,
+        leaseExpiresAt: null,
+      },
+    },
+    requiresReview: true,
+    origin: null,
+    isWorkspaceWritable: isWritable,
+    actions: [
+      { action: "complete", refusal },
+      { action: "return", refusal },
+    ],
+    missingCapabilities: [],
+  };
+  return Response.json(opened);
+}
+
+function renderTask(
+  item: WaitingItemDto,
+  store: ReturnType<typeof createDecisionStore>,
+  over: Partial<React.ComponentProps<typeof WaitingDetail>> = {},
+): React.ReactElement {
+  return React.createElement(WaitingDetail, {
+    item,
+    isGone: false,
+    isReadOnly: false,
+    mayUseKeys: () => false,
+    view: SAMPLE_SHELL_VIEW,
+    nowMs: Date.now(),
+    store,
+    headingRef: null,
+    onShowNext: null,
+    onClose: () => {},
+    onDecided: () => {},
+    onNotDecided: () => {},
+    onChanged: () => {},
+    ...over,
+  });
+}
+
+function makeQuestion(
+  id: string,
+  status: GetKnowledgeRequestResponseDto["request"]["status"],
+): GetKnowledgeRequestResponseDto {
+  const at = "2026-12-20T00:00:00.000Z";
+  return {
+    request: {
+      id,
+      conversationId: CONV_ID,
+      correlationId: CONN_ID,
+      createdAt: at,
+      domains: [],
+      expiresAt: "2099-12-30T00:00:00.000Z",
+      expiryTrigger: null,
+      followUpAllowed: false,
+      originMessageId: null,
+      overdue: false,
+      persistencePreference: "none",
+      purpose: "Pay the supplier",
+      question: "Which bank do we use?",
+      recipientParticipantId: PART_ID,
+      requesterParticipantId: CONN_ID,
+      responseOutcome: null,
+      sourcesRequested: false,
+      status,
+      terminalAt: null,
+      updatedAt: at,
+    },
+    response: null,
+  };
+}
+
+const makeResponse = (
+  answer: string,
+): NonNullable<GetKnowledgeRequestResponseDto["response"]> => ({
+  id: CONN_ID,
+  messageId: CONN_ID,
+  responderParticipantId: PART_ID,
+  outcome: "answered",
+  answer,
+  note: null,
+  sources: [],
+  uncertainties: [],
+  asOfAt: null,
+  createdAt: "2026-12-20T00:00:00.000Z",
+});
 
 describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => {
   test("[control:b06-connections-model] enforces secret mint lock, copy-once hygiene, credential rotation bounds, and error hiding in SSR", () => {
@@ -354,7 +580,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }),
       { queryClient: erroredClient },
     );
-    expect(adminHtml).toContain("Connections and Deliveries");
+    expect(adminHtml).toContain("Connections and keys</h1>");
     expect(adminHtml).toContain("Admin Webhook Bot");
     expect(adminHtml).toContain("Credentials failed");
     expect(adminHtml).not.toContain("nech_pat_...abcd");
@@ -369,18 +595,18 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         ],
       }),
     );
-    expect(memberHtml).toContain("My Agent Connections");
+    expect(memberHtml).toContain("Connections and keys</h1>");
     expect(memberHtml).toContain("Scout");
     expect(memberHtml).toContain("Issue PAT credential");
-    expect(memberHtml).toContain("Dead-Letter");
-    expect(memberHtml).toContain("Held wakes");
+    expect(memberHtml).toContain("Failed deliveries");
+    expect(memberHtml).toContain("Waiting to send");
 
     const heldHtml = renderWithProviders(
       React.createElement(HeldWakesPanel, { workspaceSlug: "team" }),
       { chrome: SAMPLE_CHROME },
     );
-    expect(heldHtml).toContain("Held wakes");
-    expect(heldHtml).toContain("Refresh held wakes");
+    expect(heldHtml).toContain("Wake-ups that wait");
+    expect(heldHtml).toContain("Load again");
   });
 
   test("[control:b06-oauth-model] locks member OAuth kind to agent, blocks zero-workspace approval, and renders standalone SSR without QueryClientProvider", () => {
@@ -497,11 +723,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(invalidHtml).toContain("Authorization blocked");
   });
 
-  test("[control:b06-governance-approvals-model] enforces governance edit and conflict locks and renders Governance, Contacts, Approvals, Adapters, and Activity", () => {
+  test("[control:b06-governance-approvals-model] enforces governance edit and conflict locks and renders Governance with the limits for guests, Approvals, Adapters, and Activity", () => {
     expect(
       evaluateGovernanceEditGuard({
-        state: { kind: "viewing", serverVersion: 1 },
+        state: { kind: "viewing", saved: { version: 1, rules: {} } },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: false,
@@ -515,11 +742,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       evaluateGovernanceEditGuard({
         state: {
           kind: "editing",
-          baseVersion: 1,
+          base: { version: 1, rules: {} },
           rules: {},
           quiet: { kind: "none" },
         },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: true,
@@ -533,12 +761,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       evaluateGovernanceEditGuard({
         state: {
           kind: "conflict",
-          baseVersion: 1,
-          serverVersion: 2,
+          base: { version: 1, rules: {} },
+          newest: { version: 2, rules: {} },
+          choices: {},
           rules: {},
           quiet: { kind: "none" },
         },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: true,
@@ -561,37 +791,19 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         policies: [],
         conversationId: CONV_ID,
         effective: null,
+        effectiveProblem: null,
+        gone: null,
+        problem: null,
       }),
       { chrome: SAMPLE_CHROME, searchParams: "?scope=request" },
     );
-    expect(govHtml).toContain("Governance");
-    expect(govHtml).toContain("Edit policy");
+    expect(govHtml).toContain("Rules for AI");
+    expect(govHtml).toContain("automatic steps");
     expect(govHtml).not.toContain("Load request");
 
-    const contactsHtml = renderWithProviders(
-      React.createElement(ContactsClient, {
-        view: SAMPLE_SHELL_VIEW,
-        initialContacts: { contacts: [] },
-        initialInvitations: { invitations: [] },
-        initialLimits: null,
-      }),
-      { chrome: SAMPLE_CHROME },
-    );
-    expect(contactsHtml).toContain("Contacts");
-    expect(contactsHtml).toContain("Connect limits");
-
-    const approvalsHtml = renderWithProviders(
-      React.createElement(ApprovalsClient, {
-        workspaceSlug: "team",
-        query: "tab=awaiting",
-        viewer: PART_ID,
-        items: [],
-        channels: SAMPLE_SHELL_VIEW.channels,
-      }),
-      { chrome: SAMPLE_CHROME },
-    );
-    expect(approvalsHtml).toContain("Approvals");
-    expect(approvalsHtml).toContain("Awaiting my decision");
+    expect(govHtml).toContain("Guests and invite links");
+    expect(govHtml).toContain("History and data");
+    expect(govHtml).not.toContain("Workspace export");
 
     const standaloneCardHtml = renderToStaticMarkup(
       React.createElement(
@@ -609,12 +821,27 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const unavailableHtml = renderToStaticMarkup(
       React.createElement(ApprovalContent, {
         view: { kind: "unavailable", loadedSeq: 2, reason: "unavailable" },
+        text: undefined,
         viewer: PART_ID,
-        note: "",
+        nameOf: (id) => id,
+        nowMs: 0,
+        workspaceSlug: "team",
+        place: "chat",
+        talk: null,
+        threadHref: null,
+        guard: NOTHING_SHOWN,
+        draft: createDecisionDraft(PART_ID),
+        hasReadFailed: false,
+        isClosed: false,
+        isReadOnly: false,
+        requesterPlace: "here",
+        canAsk: true,
+        onOpenText: () => {},
+        onMoveText: () => {},
         setNote: () => {},
-        notice: "",
-        busy: false,
-        submit: () => {},
+        decide: () => {},
+        sendAgain: () => {},
+        cancel: () => {},
         load: () => {},
       }),
     );
@@ -653,6 +880,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const activityHtml = renderWithProviders(
       React.createElement(ActivityClient, {
         workspaceSlug: "team",
+        workspaceName: "Acme",
         viewerParticipantId: PART_ID,
         retention,
         initialExports,
@@ -825,7 +1053,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expiresAt: "2026-12-25T00:00:00.000Z",
     };
     const connectHtml = renderWithProviders(
-      React.createElement(ConnectRedeemClient, { manifest }),
+      React.createElement(ConnectRedeemClient, { chatHere: null, manifest }),
     );
     expect(connectHtml).toContain(
       "Alice Owner wants to talk with you and your AI",
@@ -838,12 +1066,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       "member-connections-client.tsx",
       "held-wakes-panel.tsx",
       "oauth-consent-client.tsx",
-      "contacts-client.tsx",
       "governance-client.tsx",
       "adapters-client.tsx",
       "activity-client.tsx",
       "channel-audit-panel.tsx",
-      "approvals-client.tsx",
       "approval-card.tsx",
       "billing-client.tsx",
       "login-form.tsx",
@@ -884,7 +1110,1624 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     }
   });
 
-  test("regression: real mounted ApprovalCard duplicates hydrate cleanly and ApprovalsClient aborts load-more across filter changes", async () => {
+  test("[control:b05-press-is-guarded] a press in the guard time sends nothing, a double press sends one decision, and only a confirmed answer reports a decision", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000ab";
+      const longText = "x".repeat(700);
+      const sent: string[] = [];
+      const reported: string[] = [];
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      const respond = (status: number, body: unknown) => async () =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return respond(200, approval)();
+        sent.push(String(init?.body));
+        return answer();
+      });
+      const { container, unmount } = await dom.mount(
+        wrapProviders(
+          React.createElement(ApprovalCard, {
+            workspaceSlug: "team",
+            approvalId,
+            viewer: PART_ID,
+            onDecided: (text) => reported.push(text),
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      const button = (text: string) => findButtonByText(container, text);
+      const isOff = (text: string) => button(text)?.hasAttribute("disabled");
+      for (
+        let turn = 0;
+        turn < 40 && button("Approve") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      expect(isOff("Approve")).toBe(true);
+      expect(isOff("Decline")).toBe(true);
+      expect(container.textContent).toContain(
+        "Show all of the text before you approve.",
+      );
+      await clickNode(button("Decline"));
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+
+      const waitUntilReady = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      await waitUntilReady();
+      expect(isOff("Decline")).toBe(false);
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+      expect(container.textContent).not.toContain(longText);
+      await clickNode(button("Show all of the text"));
+      expect(container.textContent).toContain(longText);
+      await clickNode(button("Approve"));
+      expect(sent).toEqual([]);
+
+      const press = async (text: string) => {
+        await waitUntilReady();
+        const target = button(text);
+        await clickNode(target);
+        await clickNode(target);
+        await flushDom();
+      };
+      await press("Approve");
+      expect(sent).toHaveLength(1);
+      expect(container.textContent).toContain("The result is unknown.");
+      expect(reported).toEqual([]);
+
+      answer = respond(402, {
+        error: { code: "QUOTA_EXCEEDED", message: "read only" },
+      });
+      await press("Send again");
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      expect(container.textContent).toContain("read-only now");
+      expect(reported).toEqual([]);
+
+      answer = respond(409, {
+        error: { code: "INVALID_TRANSITION", message: "approved" },
+      });
+      await press("Approve");
+      expect(sent).toHaveLength(3);
+      expect(container.textContent).toContain("This Approval changed.");
+      expect(reported).toEqual([]);
+
+      answer = respond(200, {
+        approvalId,
+        messageId: CONN_ID,
+        status: "approved",
+        replayed: false,
+      });
+      await press("Approve");
+      expect(sent).toHaveLength(4);
+      expect(reported).toEqual([
+        "Approved deploy.prod. The requester left and cannot use it.",
+      ]);
+      await unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-send-again-folded] after a lost answer, a long Approval that opens again says to show all of its text before it goes again", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000b1";
+      const longText = "x".repeat(700);
+      const sent: string[] = [];
+      const memory = createItemMemory<DecisionDraft>();
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return Response.json(approval);
+        sent.push(String(init?.body));
+        throw new Error("no network");
+      });
+      const open = async () => {
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(ApprovalCard, {
+              workspaceSlug: "team",
+              approvalId,
+              viewer: PART_ID,
+              memory,
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        const button = (text: string) => findButtonByText(page.container, text);
+        const wait = () =>
+          React.act(
+            () =>
+              new Promise<void>((done) =>
+                setTimeout(done, READY_AFTER_MS + 50),
+              ),
+          );
+        for (
+          let turn = 0;
+          turn < 40 && button("Show all of the text") === undefined;
+          turn += 1
+        )
+          await flushDom();
+        return { page, button, wait };
+      };
+      const first = await open();
+      await clickNode(first.button("Show all of the text"));
+      await first.wait();
+      await clickNode(first.button("Approve"));
+      await flushDom();
+      expect(sent).toHaveLength(1);
+      await first.page.unmount();
+
+      const second = await open();
+      await second.wait();
+      expect(second.page.container.textContent).toContain(
+        "Show all of the text first. Then send again.",
+      );
+      expect(second.button("Send again")?.hasAttribute("disabled")).toBe(true);
+      await clickNode(second.button("Show all of the text"));
+      await second.wait();
+      await clickNode(second.button("Send again"));
+      await flushDom();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      await second.page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-note-limit] a note over the limit stays whole, and the page says the limit before the send", async () => {
+    await withMountedDom(async (dom) => {
+      const approvalId = "00000000-0000-4000-8000-0000000000b2";
+      const longText = "short";
+      const sent: string[] = [];
+      const approval: GetApprovalResponseDto = {
+        approvalId,
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: { script: longText },
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: "2099-12-30T00:00:00.000Z",
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      dom.setFetch(async (input, init) => {
+        if (!String(input).endsWith("/decide")) return Response.json(approval);
+        sent.push(String(init?.body));
+        throw new Error("no network");
+      });
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ApprovalCard, {
+            workspaceSlug: "team",
+            approvalId,
+            viewer: PART_ID,
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      expect(field()?.hasAttribute("maxLength")).toBe(false);
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const decline = async (note: string) => {
+        await setInputValue(field(), note);
+        await wait();
+        await clickNode(findButtonByText(page.container, "Decline"));
+        await flushDom();
+      };
+      await decline(`${"👍".repeat(2_000)}!`);
+      expect(sent).toEqual([]);
+      expect(page.container.textContent).toContain(
+        "Your text has 2,001 characters. The limit is 2,000.",
+      );
+      await decline("👍".repeat(2_000));
+      expect(sent).toHaveLength(1);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-row-after-confirmation] a Request keeps its row, its text and its key until the server confirms the decision", async () => {
+    await withMountedDom(async (dom) => {
+      const requestId = "00000000-0000-4000-8000-0000000000ac";
+      const bodies: string[] = [];
+      const reported: string[] = [];
+      const notDecided: NotDecided[] = [];
+      const store = createDecisionStore();
+      const waiting = makeWaitingRequest(requestId);
+      const { item } = waiting;
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      dom.setFetch(async (input, init) => {
+        if (init?.method !== "POST") return answerTask(waiting, input);
+        bodies.push(String(init.body));
+        return answer();
+      });
+      const refuse = (status: number) => async () =>
+        Response.json(
+          { error: { code: "X", message: "raw text" } },
+          { status },
+        );
+      const mount = () =>
+        dom.mount(
+          wrapProviders(
+            renderTask(item, store, {
+              onDecided: (text) => reported.push(text),
+              onNotDecided: (news) => notDecided.push(news),
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+      let page = await mount();
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const waitUntilReady = async () => {
+        for (
+          let turn = 0;
+          turn < 40 && button("Accept result") === undefined;
+          turn += 1
+        )
+          await flushDom();
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      };
+      const press = async (text: string) => {
+        await waitUntilReady();
+        const target = button(text);
+        await clickNode(target);
+        await clickNode(target);
+        await flushDom();
+      };
+
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      expect(page.container.textContent).toContain("3298afd0");
+      await clickNode(button("Send back"));
+      expect(bodies).toEqual([]);
+      expect(field()).toBeUndefined();
+      await press("Send back");
+      expect(bodies).toEqual([]);
+      expect(field()).toBeDefined();
+      await press("Send back");
+      expect(bodies).toEqual([]);
+      expect(page.container.textContent).toContain("Write your text first");
+
+      await setInputValue(field(), "Add a test");
+      await press("Send back");
+      expect(bodies).toHaveLength(1);
+      expect(JSON.parse(bodies[0] ?? "")).toEqual({
+        action: "return",
+        idempotencyKey: expect.any(String),
+        feedback: "Add a test",
+      });
+      expect(page.container.textContent).toContain("The result is unknown.");
+
+      await page.unmount();
+      page = await mount();
+      await waitUntilReady();
+      expect(button("Accept result")).toBeUndefined();
+      expect(field()?.value).toBe("Add a test");
+      expect(page.container.textContent).toContain(
+        'First send "Send back" again.',
+      );
+      answer = refuse(402);
+      await press("Send again");
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1]).toBe(bodies[0]);
+      expect(page.container.textContent).toContain("read-only now");
+      expect(page.container.textContent).not.toContain("raw text");
+
+      answer = refuse(409);
+      await page.unmount();
+      page = await mount();
+      await waitUntilReady();
+      expect(field()?.value).toBe("Add a test");
+      await press("Send back");
+      expect(bodies).toHaveLength(3);
+      expect(bodies[2]).not.toBe(bodies[0]);
+      expect(page.container.textContent).toContain(
+        "because the item changed or somebody left",
+      );
+      expect(reported).toEqual([]);
+      expect(notDecided).toEqual([
+        { itemName: item.title, refusal: null },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("read-only now"),
+        },
+        {
+          itemName: item.title,
+          refusal: expect.stringContaining("the item changed"),
+        },
+      ]);
+
+      answer = async () => Response.json({ request: waiting.request });
+      await press("Send back");
+      expect(bodies).toHaveLength(4);
+      expect(reported).toEqual(["Sent back. Check the release"]);
+      expect(store.replies.entries()).toEqual([]);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-pane-keeps-text] a failed refresh keeps the text and the field, a new state waits again, and a lost access removes the content", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ad",
+      );
+      const client = createAppQueryClient();
+      const store = createDecisionStore();
+      const refuse = (status: number) => () =>
+        Response.json({ error: { code: "X" } }, { status });
+      const show =
+        (transitionCount: number, isWritable = true) =>
+        (input: unknown) =>
+          answerTask(
+            { ...waiting, request: { ...waiting.request, transitionCount } },
+            input,
+            { isWritable },
+          );
+      let read: (input: unknown) => Response = show(2);
+      dom.setFetch(async (input) => read(input));
+      const decision = (isGone: boolean) =>
+        wrapProviders(renderTask(waiting.item, store, { isGone }), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        });
+      const page = await dom.mount(decision(false));
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const isOff = () => button("Send back")?.hasAttribute("disabled");
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      const readAgain = async () => {
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["work-item"] }),
+        );
+        await flushDom();
+      };
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      await wait(READY_AFTER_MS + 50);
+      expect(isOff()).toBe(false);
+      await clickNode(button("Send back"));
+      await setInputValue(field(), "Do not start");
+      const sameField = field();
+
+      read = refuse(503);
+      await readAgain();
+      expect(field()).toBe(sameField);
+      expect(field()?.value).toBe("Do not start");
+      expect(page.container.textContent).toContain("Unable to refresh.");
+      expect(page.container.textContent).toContain("Look at the build");
+      expect(isOff()).toBe(true);
+
+      read = show(4);
+      await readAgain();
+      expect(isOff()).toBe(true);
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it. Read it again.",
+      );
+      expect(field()).toBe(sameField);
+      await wait(READY_AFTER_MS + 50);
+      expect(isOff()).toBe(false);
+      expect(field()?.value).toBe("Do not start");
+
+      read = show(4, false);
+      await readAgain();
+      expect(button("Accept result")).toBeUndefined();
+      expect(page.container.textContent).toContain("read-only now");
+      expect(field()).toBe(sameField);
+      expect(field()?.value).toBe("Do not start");
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+
+      await page.rerender(decision(true));
+      expect(page.container.textContent).toContain(
+        "This no longer waits for you.",
+      );
+
+      read = refuse(404);
+      await readAgain();
+      expect(page.container.textContent).not.toContain("Look at the build");
+      expect(field()).toBeUndefined();
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-newest-result] a pane that opens again shows no old result, and its buttons wait for the newest one", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ae",
+      );
+      const client = createAppQueryClient();
+      const answerWith = (text: string) => (input: unknown) =>
+        answerTask(waiting, input, {
+          responses: [
+            {
+              id: CONN_ID,
+              attempt: 1,
+              responderParticipantId: CONN_ID,
+              text,
+              data: {},
+              createdAt: "2026-12-20T00:00:00.000Z",
+            },
+          ],
+        });
+      let read: (input: unknown) => Promise<Response> = async (input) =>
+        answerWith("First result")(input);
+      dom.setFetch(async (input) => read(input));
+      const open = () =>
+        dom.mount(
+          wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+            chrome: SAMPLE_CHROME,
+            queryClient: client,
+          }),
+        );
+      const first = await open();
+      for (
+        let turn = 0;
+        turn < 40 && !first.container.textContent.includes("First result");
+        turn += 1
+      )
+        await flushDom();
+      expect(first.container.textContent).toContain("First result");
+      await first.unmount();
+      await flushDom();
+
+      let arrive = () => {};
+      const hasArrived = new Promise<void>((done) => {
+        arrive = done;
+      });
+      read = async (input) => {
+        await hasArrived;
+        return answerWith("The second result")(input);
+      };
+      const second = await open();
+      await flushDom();
+      expect(second.container.textContent).not.toContain("First result");
+      expect(
+        findButtonByText(second.container, "Accept result"),
+      ).toBeUndefined();
+      arrive();
+      for (
+        let turn = 0;
+        turn < 40 && !second.container.textContent.includes("second result");
+        turn += 1
+      )
+        await flushDom();
+      expect(second.container.textContent).toContain("The second result");
+      await second.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-text-after-change] when the other side ends an item after a lost answer, the text of the person stays", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000af",
+      );
+      const client = createAppQueryClient();
+      let request = waiting.request;
+      dom.setFetch(async (input, init) => {
+        if (init?.method === "POST") throw new Error("no network");
+        return answerTask({ ...waiting, request }, input);
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
+      );
+      const button = () => findButtonByText(page.container, "Send back");
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      for (let turn = 0; turn < 40 && button() === undefined; turn += 1)
+        await flushDom();
+      await wait();
+      await clickNode(button());
+      await setInputValue(field(), "A test is missing");
+      await wait();
+      await clickNode(button());
+      await flushDom();
+      expect(page.container.textContent).toContain("The result is unknown.");
+
+      request = { ...request, status: "expired", transitionCount: 3 };
+      await React.act(() =>
+        client.invalidateQueries({ queryKey: ["work-item"] }),
+      );
+      await flushDom();
+      expect(page.container.textContent).not.toContain(
+        "The result is unknown.",
+      );
+      expect(field()?.value).toBe("A test is missing");
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-own-change] after an own action the task does not say that it changed, and after a change of the other side it does", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b7",
+      );
+      const client = createAppQueryClient();
+      let { request } = waiting;
+      const change = () => {
+        request = { ...request, transitionCount: request.transitionCount + 1 };
+      };
+      dom.setFetch(async (input, init) => {
+        if (init?.method !== "POST")
+          return answerTask({ ...waiting, request }, input);
+        change();
+        return Response.json({ request });
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
+      );
+      const button = () => findButtonByText(page.container, "Accept result");
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const readAgain = async () => {
+        await wait();
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["work-item"] }),
+        );
+        await wait();
+      };
+      for (let turn = 0; turn < 40 && button() === undefined; turn += 1)
+        await flushDom();
+      await wait();
+      await clickNode(button());
+      await flushDom();
+      expect(request.transitionCount).toBe(waiting.request.transitionCount + 1);
+      await readAgain();
+      expect(button()).toBeDefined();
+      expect(page.container.textContent).not.toContain(
+        "This changed after you opened it.",
+      );
+      change();
+      await readAgain();
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it.",
+      );
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-item-reads] an open task reads again at its end with the clock of the server, and an event never stops a read", async () => {
+    await withMountedDom(async (dom) => {
+      const CLOCK_IS_AHEAD_MS = 240_000;
+      const serverNowMs = () => Date.now() - CLOCK_IS_AHEAD_MS;
+      const endMs = serverNowMs() + 4_000;
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b8",
+      );
+      const { request } = waiting;
+      const expiresAt = new Date(endMs).toISOString();
+      const readsAtMs: number[] = [];
+      let aborted = 0;
+      let readMs = 0;
+      dom.setFetch(async (input, init) => {
+        if (!String(input).includes("/work/request/"))
+          return answerTask(waiting, input);
+        readsAtMs.push(serverNowMs());
+        const answer: unknown = await answerTask(
+          { ...waiting, request: { ...request, expiresAt } },
+          input,
+        ).json();
+        await new Promise<void>((done) => setTimeout(done, readMs));
+        if (init?.signal?.aborted === true) aborted += 1;
+        return Response.json({
+          ...(answer instanceof Object ? answer : {}),
+          observedAt: new Date(serverNowMs()).toISOString(),
+        });
+      });
+      const listeners: (typeof SAMPLE_CHROME & {
+        status: "ready";
+      })["listeners"] = new Set();
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: { ...SAMPLE_CHROME, listeners },
+        }),
+      );
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      await wait(3_400);
+      expect(readsAtMs).toHaveLength(1);
+      await wait(1_000);
+      expect(readsAtMs).toHaveLength(2);
+      expect(readsAtMs[1]).toBeGreaterThanOrEqual(endMs);
+
+      readMs = 300;
+      await wait(3_000);
+      for (let turn = 0; turn < 8; turn += 1) {
+        for (const consumer of listeners) {
+          consumer.onEvent({
+            type: "request.updated",
+            workspaceId: CONV_ID,
+            conversationId: CONV_ID,
+            requestId: request.id,
+          });
+          consumer.flush();
+        }
+        await wait(100);
+      }
+      expect(aborted).toBe(0);
+      expect(readsAtMs).toHaveLength(3);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-item-names] the history names the person of each AI, also of an AI that is in no row", async () => {
+    await withMountedDom(async (dom) => {
+      const claude = "00000000-0000-4000-8000-0000000000c1";
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b9",
+      );
+      const from = {
+        ...waiting.item.from,
+        ownerParticipantId: claude,
+        ownerDisplayName: "Maya Ortiz",
+      };
+      const participants = [
+        ...SAMPLE_SHELL_VIEW.participants,
+        {
+          participantId: claude,
+          handle: "claude",
+          displayName: "Claude",
+          kind: "agent" as const,
+          role: "member" as const,
+        },
+      ];
+      const directory = {
+        capabilities: [],
+        description: null,
+        guest: null,
+        lastMessageAt: null,
+        openRequestCount: null,
+        ownerDisplayName: "Ben Hall",
+        ownerParticipantId: CONV_ID,
+        providers: [],
+      };
+      const step = (seq: number, actorParticipantId: string) => ({
+        id: `00000000-0000-4000-8000-0000000000d${seq}`,
+        seq,
+        action: "ask_input",
+        actorKind: "participant",
+        actorParticipantId,
+        awaitingAfter: null,
+        expiryTrigger: null,
+        fromStatus: null,
+        toStatus: "needs_input",
+        leaseToken: null,
+        messageId: null,
+        note: null,
+        occurredAt: waiting.request.createdAt,
+        responseId: null,
+        viaAdmin: false,
+      });
+      let hasDirectory = false;
+      dom.setFetch(async (input) => {
+        if (String(input).includes("directory=1"))
+          return hasDirectory
+            ? Response.json({
+                ...SAMPLE_SHELL_VIEW,
+                participants: participants.map((one) => ({
+                  ...one,
+                  directory,
+                })),
+              })
+            : Response.json({ error: { code: "X" } }, { status: 503 });
+        if (String(input).includes("/work/request/"))
+          return answerTask(
+            { ...waiting, item: { ...waiting.item, from } },
+            input,
+          );
+        return Response.json({
+          request: waiting.request,
+          transitions: [step(1, from.participantId), step(2, claude)],
+          responses: [],
+          historyTruncated: false,
+        });
+      });
+      const view = { ...SAMPLE_SHELL_VIEW, participants };
+      const readHistory = async () => {
+        const page = await dom.mount(
+          wrapProviders(
+            renderTask(waiting.item, createDecisionStore(), { view }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        for (let turn = 0; turn < 40; turn += 1) await flushDom();
+        const text = page.container.textContent;
+        await page.unmount();
+        return text;
+      };
+      const unread = await readHistory();
+      expect(unread).toContain("Codex, Maya Ortiz asked a question");
+      expect(unread).toContain("Claude asked a question");
+      hasDirectory = true;
+      const read = await readHistory();
+      expect(read).toContain("Codex, Maya Ortiz asked a question");
+      expect(read).toContain("Claude, Ben Hall asked a question");
+    });
+  }, 20_000);
+
+  test("[control:b06-keep-it] one more hour keeps the result that the person writes, also after a refusal, and a later change by others still shows", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ba",
+      );
+      const client = createAppQueryClient();
+      let request: typeof waiting.request = {
+        ...waiting.request,
+        claimable: true,
+        status: "accepted",
+      };
+      let answer = () => new Response("{}", { status: 402 });
+      const sent: unknown[] = [];
+      dom.setFetch(async (input, init) => {
+        if (init?.method === "POST") {
+          sent.push(JSON.parse(String(init.body)).action);
+          return answer();
+        }
+        const read = answerTask({ ...waiting, request }, input);
+        if (!String(input).includes("/work/request/")) return read;
+        const opened: OpenWorkItemResponseDto = await read.json();
+        const actions = ["respond", "ask_input", "renew_lease"] as const;
+        return Response.json({
+          ...opened,
+          actions: actions.map((action) => ({ action, refusal: null })),
+        });
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
+      );
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const press = async (text: string) => {
+        await wait();
+        await clickNode(button(text));
+        await wait();
+      };
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await setInputValue(field(), "Half of my result");
+      await press("Keep it");
+      expect(page.container.textContent).toContain("read-only now");
+      expect(field()?.value).toBe("Half of my result");
+      answer = () => Response.json({ request });
+      await press("Keep it");
+      expect(sent).toEqual(["renew_lease", "renew_lease"]);
+      expect(field()?.value).toBe("Half of my result");
+      request = { ...request, transitionCount: request.transitionCount + 1 };
+      await React.act(() =>
+        client.invalidateQueries({ queryKey: ["work-item"] }),
+      );
+      await wait();
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it.",
+      );
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-go-back] a question with an unknown result stays in view until the person sent it again", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000bb",
+      );
+      dom.setFetch(async (input, init) => {
+        if (init?.method === "POST") throw new Error("no network");
+        return answerTask(waiting, input);
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const press = async (text: string) => {
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+        await clickNode(button(text));
+        await flushDom();
+      };
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      await press("Send back");
+      expect(button("Go back")?.hasAttribute("disabled")).toBe(false);
+      await setInputValue(field(), "Add a test");
+      await press("Send back");
+      expect(page.container.textContent).toContain("The result is unknown.");
+      expect(button("Go back")?.hasAttribute("disabled")).toBe(true);
+      expect(field()?.value).toBe("Add a test");
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-approval-reads] at the end of an Approval the list reads one time, and the row is decided", async () => {
+    await withMountedDom(async (dom) => {
+      const approval: GetApprovalResponseDto = {
+        approvalId: "00000000-0000-4000-8000-0000000000bc",
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: {},
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: new Date(Date.now() + 3_500).toISOString(),
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      let reads = 0;
+      dom.setFetch(async () => {
+        reads += 1;
+        return Response.json({ items: [approval], nextCursor: null });
+      });
+      const filters = {
+        chat: null,
+        holder: null,
+        starter: null,
+        answer: null,
+        waitsFor: null,
+      };
+      function Groups(): React.ReactNode {
+        const { groups = [] } = useApprovals("team", PART_ID, filters);
+        return groups.map(({ group, rows }) => `${group} ${rows.length} `);
+      }
+      const page = await dom.mount(
+        wrapProviders(React.createElement(Groups), { chrome: SAMPLE_CHROME }),
+      );
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      await wait(500);
+      expect(page.container.textContent).toContain("needs_you 1");
+      await wait(3_300);
+      expect(page.container.textContent).toContain("decided 1");
+      await wait(3_500);
+      expect(reads).toBe(2);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
+    const { item } = makeWaitingRequest(CONV_ID);
+    const { conversation, from } = item;
+    const show = (group: "needs_you" | "in_progress") =>
+      renderWithProviders(
+        React.createElement(HomeRows, {
+          listRef: React.createRef<HTMLDivElement>(),
+          ticks: [],
+          isAllAi: false,
+          layout: layoutHome(1200, false),
+          hrefOf: ({ id }) => `?report=${id}`,
+          sections: [
+            {
+              group: "needs_you",
+              rows: [
+                {
+                  kind: "task",
+                  id: CONV_ID,
+                  group,
+                  newestAt: item.newestAt,
+                  report: {
+                    rootMessageId: CONV_ID,
+                    ai: { ...from, kind: "agent" },
+                    conversation,
+                    title: "Refunds",
+                    pullRequest: null,
+                    stage: "QUESTION",
+                    group,
+                    need: group === "needs_you" ? "question" : null,
+                    nextAction: "Which rule?",
+                    nextActionIsLabelled: true,
+                    startedAt: item.newestAt,
+                    newestAt: item.newestAt,
+                  },
+                },
+              ],
+            },
+          ],
+          counts: { needs_you: 0, in_progress: 1, quiet: 0, finished: 0 },
+          hasFilter: false,
+          view: SAMPLE_SHELL_VIEW,
+          nowMs: Date.now(),
+          unknownResults: new Set<string>(),
+          mayUseKeys: () => false,
+          activeId: null,
+          onOpen: () => {},
+        }),
+      );
+    expect(show("needs_you")).not.toContain("No longer needs you");
+    expect(show("in_progress")).toContain("No longer needs you");
+  });
+
+  test("[control:b05-answer-after-end] when a question ends while the person writes, each text of the answer stays to copy", async () => {
+    await withMountedDom(async (dom) => {
+      const questionId = "00000000-0000-4000-8000-0000000000b0";
+      const { item: waiting } = makeWaitingRequest(questionId);
+      const item: WaitingItemDto = {
+        ...waiting,
+        kind: "knowledge_request",
+        status: "open",
+        side: "asked",
+        title: "Which bank do we use?",
+      };
+      const client = createAppQueryClient();
+      const store = createDecisionStore();
+      let status: "open" | "cancelled" | "responded" = "open";
+      dom.setFetch(async () => Response.json(makeQuestion(questionId, status)));
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(WaitingDetail, {
+            item,
+            isGone: false,
+            isReadOnly: false,
+            mayUseKeys: () => false,
+            view: SAMPLE_SHELL_VIEW,
+            nowMs: Date.now(),
+            store,
+            headingRef: null,
+            onShowNext: null,
+            onClose: () => {},
+            onDecided: () => {},
+            onNotDecided: () => {},
+            onChanged: () => {},
+          }),
+          { chrome: SAMPLE_CHROME, queryClient: client },
+        ),
+      );
+      const field = () =>
+        walkNodes(page.container).find(
+          (node) => node.attrs.get("data-slot") === "textarea",
+        );
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await setInputValue(field(), "The blue one");
+      const typed = field();
+      const readAgain = async (next: typeof status) => {
+        status = next;
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["waiting-question"] }),
+        );
+        await flushDom();
+      };
+      for (const ended of ["cancelled", "responded"] as const) {
+        await readAgain(ended);
+        expect(page.container.textContent).toContain(
+          "This no longer waits for you.",
+        );
+        expect(field()).toBe(typed);
+        expect(field()?.value).toBe("The blue one");
+        expect(field()?.hasAttribute("readOnly")).toBe(true);
+        expect(findButtonByText(page.container, "Send answer")).toBeUndefined();
+      }
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:unsent-answer-stays] when a reply in the thread answers a question while the person writes, the Knowledge page keeps the text and says that it did not go out", async () => {
+    await withMountedDom(async (dom) => {
+      const open = makeQuestion(PART_ID, "open");
+      const replied: GetKnowledgeRequestResponseDto = {
+        ...makeQuestion(PART_ID, "responded"),
+        response: makeResponse("I look into it."),
+      };
+      const answers = createItemMemory<KnowledgeDraft>();
+      let show: (detail: GetKnowledgeRequestResponseDto) => void = () => {};
+      function Page() {
+        const [detail, setDetail] = React.useState(open);
+        show = setDetail;
+        return React.createElement(KnowledgeDetailCard, {
+          answers,
+          workspaceSlug: "team",
+          chats: { channels: [] },
+          viewerParticipantId: PART_ID,
+          detail,
+          detailError: "",
+          cancelBusy: false,
+          cancelError: "",
+          onSaved: () => {},
+          onCancel: async () => {},
+        });
+      }
+      const page = await dom.mount(
+        wrapProviders(React.createElement(Page), { chrome: SAMPLE_CHROME }),
+      );
+      await flushDom();
+      const field = () =>
+        walkNodes(page.container).find(
+          (node) => node.attrs.get("data-slot") === "textarea",
+        );
+      const typed = field();
+      await setInputValue(typed, "The blue one, because it is in London.");
+      await React.act(() => show(replied));
+      await flushDom();
+      expect(field()).toBe(typed);
+      expect(field()?.value).toBe("The blue one, because it is in London.");
+      expect(field()?.hasAttribute("readOnly")).toBe(true);
+      expect(page.container.textContent).toContain("This text did not go out.");
+      await page.unmount();
+
+      const store = { ...createDecisionStore(), questions: answers };
+      expect(findLeftText(store, PART_ID)).toEqual({
+        words:
+          "This text did not go out. You can copy it, or write it in the thread.",
+        text: "The blue one, because it is in London.",
+      });
+      expect(findLeftText(store, CONN_ID)).toBeNull();
+
+      const later = await dom.mount(
+        wrapProviders(
+          React.createElement(KnowledgeDetailCard, {
+            answers,
+            workspaceSlug: "team",
+            chats: { channels: [] },
+            viewerParticipantId: PART_ID,
+            detail: replied,
+            detailError: "",
+            cancelBusy: false,
+            cancelError: "",
+            onSaved: () => {},
+            onCancel: async () => {},
+          }),
+          { chrome: SAMPLE_CHROME },
+        ),
+      );
+      await flushDom();
+      expect(later.container.textContent).toContain("did not go out");
+      await React.act(() => answers.forget(PART_ID));
+      expect(later.container.textContent).not.toContain("did not go out");
+      await later.unmount();
+    });
+  }, 20_000);
+
+  test.each([
+    { reply: "The blue one", lost: [] },
+    { reply: "I send it soon.", lost: ["an answer"] },
+  ])(
+    '[control:unsent-answer-arrived] when the reply in the thread is "$reply", a sign-out asks about $lost',
+    async ({ reply, lost }) => {
+      await withMountedDom(async (dom) => {
+        const answers = createItemMemory<KnowledgeDraft>();
+        let show: (detail: GetKnowledgeRequestResponseDto) => void = () => {};
+        function Page() {
+          const [detail, setDetail] = React.useState(
+            makeQuestion(PART_ID, "open"),
+          );
+          show = setDetail;
+          return React.createElement(KnowledgeDetailCard, {
+            answers,
+            workspaceSlug: "team",
+            chats: { channels: [] },
+            viewerParticipantId: PART_ID,
+            detail,
+            detailError: "",
+            cancelBusy: false,
+            cancelError: "",
+            onSaved: () => {},
+            onCancel: async () => {},
+          });
+        }
+        const page = await dom.mount(
+          wrapProviders(React.createElement(Page), { chrome: SAMPLE_CHROME }),
+        );
+        await flushDom();
+        await setInputValue(
+          walkNodes(page.container).find(
+            (node) => node.attrs.get("data-slot") === "textarea",
+          ),
+          "The blue one",
+        );
+        const store = { ...createDecisionStore(), questions: answers };
+        expect(listTextsToLose(store)).toEqual(["an answer"]);
+        await React.act(() =>
+          show({
+            ...makeQuestion(PART_ID, "responded"),
+            response: makeResponse(reply),
+          }),
+        );
+        await flushDom();
+        expect(listTextsToLose(store)).toEqual(lost);
+        await page.unmount();
+      });
+    },
+    20_000,
+  );
+
+  const FILE_ID = "ab000000-0000-4000-8000-0000000000cd";
+  const typedAnswer = (typed: Partial<KnowledgeDraft>): KnowledgeDraft => ({
+    outcome: "answered",
+    answer: "The blue one",
+    note: "",
+    asOfDate: "",
+    sources: [],
+    uncertaintiesText: "",
+    pending: null,
+    isSending: false,
+    isUnknown: false,
+    refusal: null,
+    ...typed,
+  });
+  const openAnswered = async (
+    dom: Parameters<Parameters<typeof withMountedDom>[0]>[0],
+    draft: KnowledgeDraft,
+    response: Partial<ReturnType<typeof makeResponse>>,
+  ) => {
+    const answers = createItemMemory<KnowledgeDraft>();
+    answers.write(PART_ID, draft);
+    const page = await dom.mount(
+      wrapProviders(
+        React.createElement(KnowledgeDetailCard, {
+          answers,
+          workspaceSlug: "team",
+          chats: { channels: [] },
+          viewerParticipantId: PART_ID,
+          detail: {
+            ...makeQuestion(PART_ID, "responded"),
+            response: { ...makeResponse("The blue one"), ...response },
+          },
+          detailError: "",
+          cancelBusy: false,
+          cancelError: "",
+          onSaved: () => {},
+          onCancel: async () => {},
+        }),
+        { chrome: SAMPLE_CHROME },
+      ),
+    );
+    await flushDom();
+    const fields = walkNodes(page.container)
+      .filter((node) => node.attrs.get("data-slot") === "textarea")
+      .map((node) => node.value);
+    const text = page.container.textContent;
+    await page.unmount();
+    return { isKept: answers.read(PART_ID) !== undefined, fields, text };
+  };
+  const web = (url: string) => ({ kind: "url", url }) as const;
+
+  test.each<
+    readonly [
+      string,
+      Partial<KnowledgeDraft>,
+      Partial<ReturnType<typeof makeResponse>>,
+      string,
+    ]
+  >([
+    [
+      "a different doubt",
+      { uncertaintiesText: "The price can change." },
+      { uncertainties: ["I did not ask Bob."] },
+      "The price can change.",
+    ],
+    [
+      "a date, and a normal reply arrived",
+      { asOfDate: "2026-12-20" },
+      { asOfAt: "2026-12-26T09:00:00.000Z" },
+      "2026-12-20",
+    ],
+    [
+      "a different source",
+      { sources: [web("https://acme.example/blue")] },
+      {
+        sources: [
+          {
+            index: 0,
+            redacted: false,
+            verified: false,
+            ...web("https://acme.example/red"),
+          },
+        ],
+      },
+      "https://acme.example/blue",
+    ],
+  ])(
+    "[control:unsent-answer-details] the same words with %s keep the text of the person, and the page shows it",
+    async (_what, typed, arrived, shown) => {
+      await withMountedDom(async (dom) => {
+        const { isKept, fields, text } = await openAnswered(
+          dom,
+          typedAnswer(typed),
+          arrived,
+        );
+        expect(isKept).toBe(true);
+        expect(fields).toEqual(["The blue one", shown]);
+        expect(text).toContain("This text did not go out.");
+      });
+    },
+    20_000,
+  );
+
+  test("[control:unsent-answer-all-fields] after a lost answer with each field, the page knows that the text arrived in the form of the server", async () => {
+    await withMountedDom(async (dom) => {
+      const { isKept, fields, text } = await openAnswered(
+        dom,
+        typedAnswer({
+          answer: " The blue one ",
+          note: " Bob has the key. ",
+          asOfDate: "2026-12-20",
+          uncertaintiesText: " The price can change. \n\n I did not ask Bob.",
+          sources: [
+            { kind: "message", messageId: FILE_ID.toUpperCase() },
+            {
+              kind: "artefact_version",
+              artefactVersionId: FILE_ID.toUpperCase(),
+            },
+            web("https://acme.example/Blue"),
+          ],
+          isUnknown: true,
+        }),
+        {
+          note: "Bob has the key.",
+          asOfAt: "2026-12-20T00:00:00.000Z",
+          uncertainties: ["The price can change.", "I did not ask Bob."],
+          sources: [
+            {
+              index: 0,
+              redacted: false,
+              kind: "message",
+              messageId: FILE_ID,
+              conversationId: CONN_ID,
+              senderParticipantId: PART_ID,
+              postedAt: "2026-12-19T09:00:00.000Z",
+            },
+            {
+              index: 1,
+              redacted: false,
+              kind: "artefact_version",
+              artefactId: CONN_ID,
+              artefactVersionId: FILE_ID,
+              versionNumber: 1,
+              conversationId: CONN_ID,
+              filename: "offer.pdf",
+              detectedMimeType: "application/pdf",
+              sizeBytes: 40_000,
+              sha256: "a".repeat(64),
+            },
+            {
+              index: 2,
+              redacted: false,
+              verified: false,
+              ...web("https://acme.example/Blue"),
+            },
+          ],
+        },
+      );
+      expect(isKept).toBe(false);
+      expect(fields).toEqual([]);
+      expect(text).not.toContain("did not go out");
+    });
+  }, 20_000);
+
+  test.each([
+    { answer: "I send it soon.", isKept: true },
+    { answer: "The blue one", isKept: false },
+  ])(
+    '[control:unsent-answer-unknown] after an unknown result and the answer "$answer", Home keeps the text of the person: $isKept',
+    async ({ answer, isKept }) => {
+      await withMountedDom(async (dom) => {
+        const { item: waiting } = makeWaitingRequest(PART_ID);
+        const item: WaitingItemDto = {
+          ...waiting,
+          kind: "knowledge_request",
+          status: "open",
+          side: "asked",
+          title: "Which bank do we use?",
+        };
+        const client = createAppQueryClient();
+        let detail = makeQuestion(PART_ID, "open");
+        dom.setFetch(async (_input, init) => {
+          if (init?.method === "POST") throw new Error("no network");
+          return Response.json(detail);
+        });
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(WaitingDetail, {
+              item,
+              isGone: false,
+              isReadOnly: false,
+              mayUseKeys: () => false,
+              view: SAMPLE_SHELL_VIEW,
+              nowMs: Date.now(),
+              store: createDecisionStore(),
+              headingRef: null,
+              onShowNext: null,
+              onClose: () => {},
+              onDecided: () => {},
+              onNotDecided: () => {},
+              onChanged: () => {},
+            }),
+            { chrome: SAMPLE_CHROME, queryClient: client },
+          ),
+        );
+        const field = () =>
+          walkNodes(page.container).find(
+            (node) => node.attrs.get("data-slot") === "textarea",
+          );
+        for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+          await flushDom();
+        await setInputValue(field(), "The blue one");
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+        await clickNode(findButtonByText(page.container, "Send answer"));
+        await flushDom();
+        expect(page.container.textContent).toContain("The result is unknown.");
+        detail = {
+          ...makeQuestion(PART_ID, "responded"),
+          response: makeResponse(answer),
+        };
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["waiting-question"] }),
+        );
+        await flushDom();
+        expect(field()?.value ?? null).toBe(isKept ? "The blue one" : null);
+        expect(
+          page.container.textContent.includes("This text did not go out."),
+        ).toBe(isKept);
+        await page.unmount();
+      });
+    },
+    20_000,
+  );
+
+  test("[control:answer-shows-its-note] a form that folds its details shows them when the text of the person has a note, a doubt, a date or a source", async () => {
+    await withMountedDom(async (dom) => {
+      const labels = async (typed: Partial<KnowledgeDraft>) => {
+        const memory = createItemMemory<KnowledgeDraft>();
+        memory.write(PART_ID, {
+          outcome: "answered",
+          answer: "42",
+          note: "",
+          asOfDate: "",
+          sources: [],
+          uncertaintiesText: "",
+          pending: null,
+          isSending: false,
+          isUnknown: false,
+          refusal: null,
+          ...typed,
+        });
+        const page = await dom.mount(
+          wrapProviders(
+            React.createElement(KnowledgeAnswerForm, {
+              workspaceSlug: "team",
+              knowledgeRequestId: PART_ID,
+              memory,
+              foldsDetails: true,
+              onSaved: () => {},
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        await flushDom();
+        const isShown = page.container.textContent.includes(
+          "Uncertainties (one per line)",
+        );
+        await page.unmount();
+        return isShown;
+      };
+      expect(await labels({})).toBe(false);
+      for (const typed of [
+        { note: "Not sure, ask Bob first" },
+        { uncertaintiesText: "The tax" },
+        { asOfDate: "2026-12-20" },
+        { sources: [{ kind: "url", url: "https://example.com/a" }] },
+      ] satisfies readonly Partial<KnowledgeDraft>[])
+        expect(await labels(typed)).toBe(true);
+    });
+  }, 20_000);
+
+  test("[control:b05-answer-is-meant] the answer to a question waits like each other decision, and an unknown result keeps its key", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: string[] = [];
+      const saved: string[] = [];
+      let answer: () => Promise<Response> = async () => {
+        throw new Error("no network");
+      };
+      dom.setFetch(async (_input, init) => {
+        sent.push(String(init?.body));
+        return answer();
+      });
+      const memory = createItemMemory<KnowledgeDraft>();
+      const form = () =>
+        dom.mount(
+          wrapProviders(
+            React.createElement(KnowledgeAnswerForm, {
+              workspaceSlug: "team",
+              knowledgeRequestId: PART_ID,
+              memory,
+              onSaved: () => saved.push("saved"),
+            }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const first = await form();
+      await flushDom();
+      const field = walkNodes(first.container).find(
+        (node) => node.attrs.get("data-slot") === "textarea",
+      );
+      await setInputValue(field, "The blue one, but do NOT");
+      await clickNode(findButtonByText(first.container, "Send answer"));
+      expect(sent).toEqual([]);
+      await first.unmount();
+
+      const second = await form();
+      const send = () => findButtonByText(second.container, "Send answer");
+      await clickNode(send());
+      expect(sent).toEqual([]);
+      await wait();
+      await clickNode(send());
+      await clickNode(send());
+      await flushDom();
+      expect(sent).toHaveLength(1);
+      expect(second.container.textContent).toContain("The result is unknown.");
+      const again = () => findButtonByText(second.container, "Send again");
+      await clickNode(again());
+      expect(sent).toHaveLength(1);
+      answer = async () =>
+        Response.json({ error: { code: "X" } }, { status: 409 });
+      await wait();
+      await clickNode(again());
+      await flushDom();
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toBe(sent[0]);
+      expect(second.container.textContent).toContain("Unable to save changes.");
+      expect(saved).toEqual([]);
+      await second.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b05-confirm-waits] the confirm button of a dialog works only after a time, so a double tap cannot confirm", async () => {
+    await withMountedDom(async (dom) => {
+      const done: string[] = [];
+      const page = await dom.mount(
+        wrapProviders(
+          React.createElement(ConfirmAction, {
+            label: "Cancel Approval",
+            onConfirm: () => done.push("done"),
+          }),
+        ),
+      );
+      await clickNode(findButtonByText(page.container, "Cancel Approval"));
+      await flushDom();
+      const confirm = () =>
+        findButtonByText(
+          page.container.parentNode ?? page.container,
+          "Confirm cancel approval",
+        );
+      expect(confirm()?.hasAttribute("disabled")).toBe(true);
+      await clickNode(confirm());
+      expect(done).toEqual([]);
+      await React.act(
+        () =>
+          new Promise<void>((wake) => setTimeout(wake, READY_AFTER_MS + 50)),
+      );
+      await clickNode(confirm());
+      expect(done).toEqual(["done"]);
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("regression: real mounted ApprovalCard duplicates hydrate cleanly", async () => {
     await withMountedDom(async (dom) => {
       const client = createAppQueryClient();
       expect(client.getDefaultOptions().mutations?.gcTime).toBe(0);
@@ -956,64 +2799,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(cardB?.textContent).toContain("deploy.prod");
       expect(cardB?.textContent).not.toContain("Loading approval");
       await mounted.unmount();
-
-      const capturedSignalRef: { current: AbortSignal | null } = {
-        current: null,
-      };
-      dom.setFetch(
-        async (_input, init) =>
-          new Promise<Response>((_resolve, reject) => {
-            capturedSignalRef.current = init?.signal ?? null;
-            init?.signal?.addEventListener("abort", () => {
-              reject(new DOMException("Aborted", "AbortError"));
-            });
-          }),
-      );
-      const approvalCardItem = toApprovalCard(approvalFixture, 0);
-      const approvalsClient = createAppQueryClient();
-      const approvalsMounted = await dom.mount(
-        wrapProviders(
-          React.createElement(ApprovalsClient, {
-            workspaceSlug: "team",
-            query: "tab=all",
-            viewer: PART_ID,
-            items: [approvalCardItem],
-            channels: SAMPLE_SHELL_VIEW.channels,
-            initialNextCursor: "cursor-page-2",
-          }),
-          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      const loadMoreBtn = findButtonByText(
-        approvalsMounted.container,
-        "Load more",
-      );
-      expect(loadMoreBtn).toBeDefined();
-      await clickNode(loadMoreBtn);
-      await flushDom();
-      expect(capturedSignalRef.current).not.toBeNull();
-      expect(capturedSignalRef.current?.aborted).toBe(false);
-
-      await approvalsMounted.rerender(
-        wrapProviders(
-          React.createElement(ApprovalsClient, {
-            workspaceSlug: "team",
-            query: "tab=all&status=pending",
-            viewer: PART_ID,
-            items: [{ ...approvalCardItem }],
-            channels: SAMPLE_SHELL_VIEW.channels,
-            initialNextCursor: null,
-          }),
-          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      await flushDom();
-      expect(capturedSignalRef.current?.aborted).toBe(true);
-      await approvalsMounted.unmount();
     });
   });
 
-  test("regression: mounted useConnectionsAdmin, useContactsData, and ActivityClient load fresh server initialData on same-tick remount and avoid stale prop rollback", async () => {
+  test("regression: mounted useConnectionsAdmin and ActivityClient load fresh server initialData on same-tick remount and avoid stale prop rollback", async () => {
     await withMountedDom(async (dom) => {
       const client = createAppQueryClient();
       const connB: ConnectionSummaryDto = {
@@ -1094,131 +2883,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(visit2.container.textContent).toContain("Refetched Client Bot");
       await visit2.unmount();
 
-      const contactA: ListContactsResponseDto["contacts"][number] = {
-        id: "66666666-6666-4666-8666-666666666601",
-        participantId: "66666666-6666-4666-8666-666666666611",
-        displayName: "Alpha Contact",
-        handle: "alpha",
-        status: "active",
-        domain: null,
-        domainStatus: "unverified",
-        conversationId: CONV_ID,
-        historyMode: "none",
-        pinnedThreadRootId: null,
-        hardExpiresAt: null,
-        scopes: ["messages:read"],
-        createdAt: "2026-12-20T00:00:00.000Z",
-      };
-      const contactB: ListContactsResponseDto["contacts"][number] = {
-        ...contactA,
-        id: "66666666-6666-4666-8666-666666666602",
-        participantId: "66666666-6666-4666-8666-666666666612",
-        displayName: "Beta Contact",
-        handle: "beta",
-      };
-      const emptyInvites: ListInvitationsResponseDto = { invitations: [] };
-      const latestContactsRef: {
-        current: ReturnType<typeof useContactsData> | null;
-      } = { current: null };
-      function ContactsProbe({
-        contacts,
-      }: {
-        readonly contacts: ListContactsResponseDto;
-      }) {
-        const state = useContactsData(
-          SAMPLE_SHELL_VIEW,
-          contacts,
-          emptyInvites,
-          null,
-        );
-        latestContactsRef.current = state;
-        return React.createElement(
-          "div",
-          null,
-          state.contacts.contacts.map((c) => c.displayName).join(","),
-          state.dialog,
-        );
-      }
-
-      const contacts1 = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA] },
-          }),
-          { queryClient: client, chrome: SAMPLE_CHROME },
-        ),
-      );
-      expect(contacts1.container.textContent).toContain("Alpha Contact");
-      await contacts1.unmount();
-
-      const contactsRotateClient = new QueryClient();
-      dom.setFetch(async (input) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url.includes("/rotate-credential")) {
-          return new Response(
-            JSON.stringify({
-              credential: {
-                token: "nech_rotated_contact_secret_xyz",
-                expiresAt: null,
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url.includes("/connect-limits")) {
-          return new Response(
-            JSON.stringify({
-              contacts: 2,
-              pendingInvitations: 0,
-              maxContacts: 25,
-              maxPendingInvitations: 50,
-              ceilingContacts: 100,
-              ceilingPendingInvitations: 100,
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(
-          JSON.stringify({ contacts: [contactA, contactB] }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      });
-
-      const contacts2 = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA, contactB] },
-          }),
-          { queryClient: client, chrome: SAMPLE_CHROME },
-        ),
-      );
-      expect(contacts2.container.textContent).toContain(
-        "Alpha Contact,Beta Contact",
-      );
-      await contacts2.unmount();
-
-      const contactsRotateMounted = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA, contactB] },
-          }),
-          { queryClient: contactsRotateClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      await React.act(async () => {
-        await latestContactsRef.current?.act(contactA, "rotate");
-      });
-      await flushDom();
-      expect(latestContactsRef.current?.error).toBeNull();
-      const cacheAfterRotate = JSON.stringify(
-        contactsRotateClient
-          .getMutationCache()
-          .getAll()
-          .map((entry) => entry.state),
-      );
-      expect(cacheAfterRotate).not.toContain("nech_rotated_contact_secret_xyz");
-      await contactsRotateMounted.unmount();
-
       const exportA: ListWorkspaceExportsResponseDto["exports"][number] = {
         exportId: "77777777-7777-4777-8777-777777777701",
         requestedByParticipantId: PART_ID,
@@ -1241,6 +2905,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA] },
@@ -1257,6 +2922,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA, exportB] },
@@ -1271,6 +2937,131 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
+  test("regression: the new key of a guest shows one time in the copy dialog, and neither the MutationCache nor the QueryCache of useGuests keeps it", async () => {
+    await withMountedDom(async (dom) => {
+      const guest: ListContactsResponseDto["contacts"][number] = {
+        id: "66666666-6666-4666-8666-666666666601",
+        participantId: "66666666-6666-4666-8666-666666666611",
+        displayName: "Harbour orders",
+        handle: "harbour",
+        status: "active",
+        domain: null,
+        domainStatus: "unverified",
+        conversationId: CONV_ID,
+        historyMode: "none",
+        pinnedThreadRootId: null,
+        hardExpiresAt: null,
+        scopes: ["messages:read"],
+        createdAt: "2026-12-20T00:00:00.000Z",
+      };
+      const newKey = "nech_rotated_contact_secret_xyz";
+      const writes: string[] = [];
+      dom.setFetch(async (input, init) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          writes.push(`${url} ${String(init.body)}`);
+          return Response.json({
+            credential: { token: newKey, expiresAt: null },
+          });
+        }
+        return url.endsWith("/contacts")
+          ? Response.json({ contacts: [guest] })
+          : Response.json({ invitations: [] });
+      });
+
+      const news: string[] = [];
+      function GuestPage() {
+        const guests = useGuests(SAMPLE_SHELL_VIEW, ({ text }) =>
+          news.push(text),
+        );
+        const [row] = groupGuests({
+          view: SAMPLE_SHELL_VIEW,
+          contacts: guests.contacts,
+          directory: [],
+          nowMs: 0,
+        }).inside;
+        return React.createElement(
+          React.Fragment,
+          null,
+          row === undefined
+            ? null
+            : React.createElement(GuestPane, {
+                view: SAMPLE_SHELL_VIEW,
+                guest: row,
+                headingRef: null,
+                nowMs: 0,
+                hrefOf: () => "?open",
+                onOpen: () => {},
+                onClose: () => {},
+                onNews: () => {},
+                onChanged: async () => {},
+                isBusy: guests.isBusy,
+                error: guests.failureOf(guest.participantId),
+                onErrorClosed: () =>
+                  guests.forgetFailureOf(guest.participantId),
+                onAct: guests.act,
+              }),
+          guests.dialog,
+        );
+      }
+
+      const client = new QueryClient();
+      const mutations = attachMutationCacheAudit(client);
+      const queries: string[] = [];
+      const stopQueries = client
+        .getQueryCache()
+        .subscribe(({ query }) => queries.push(JSON.stringify(query.state)));
+      const page = await dom.mount(
+        wrapProviders(React.createElement(GuestPage), {
+          queryClient: client,
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+      await flushDom();
+      const press = async (role: string, name: string) => {
+        const target = walkNodes(page.container).find(
+          (node) =>
+            (node.getAttribute("role") ?? node.tagName) === role &&
+            (node.getAttribute("aria-label") ?? node.textContent) === name,
+        );
+        if (target === undefined) throw new Error(`there is no ${name}`);
+        await clickNode(target);
+        await flushDom();
+      };
+      const shownKeys = () =>
+        walkNodes(page.container)
+          .filter(
+            (node) =>
+              node.getAttribute("data-testid") === "copy-once-secret-value",
+          )
+          .map((node) => node.textContent);
+
+      await press("BUTTON", "More actions");
+      await press("menuitem", "Make a new key");
+      expect(writes).toEqual([]);
+      await React.act(
+        () =>
+          new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+      );
+      await press("BUTTON", "Make a new key");
+      expect(writes).toEqual([
+        `/api/workspaces/team/contacts/rotate-credential {"contactId":"${guest.id}"}`,
+      ]);
+      expect(shownKeys()).toEqual([newKey]);
+      expect(news).toEqual(["Harbour orders has a new key."]);
+
+      await press("BUTTON", "Done");
+      expect(shownKeys()).toEqual([]);
+      expect(page.container.textContent).not.toContain(newKey);
+      await page.unmount();
+      mutations.expectCleanAndTransitioned([newKey]);
+      expect(queries.join()).toContain("Harbour orders");
+      expect(queries.join()).not.toContain(newKey);
+      mutations.unsubscribe();
+      stopQueries();
+    });
+  });
+
   test("[control:export-list-recovers] an Activity page without the list of exports asks for it again, and says when it is not available", async () => {
     await withMountedDom(async (dom) => {
       const answers = [
@@ -1282,6 +3073,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: "not_loaded",
@@ -1520,7 +3312,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           );
         });
         const mounted = await dom.mount(
-          wrapProviders(React.createElement(ConnectRedeemClient, { manifest })),
+          wrapProviders(
+            React.createElement(ConnectRedeemClient, {
+              chatHere: null,
+              manifest,
+            }),
+          ),
         );
         const text = () => mounted.container.textContent;
         await clickNode(findButtonByText(mounted.container, "Harness"));
@@ -1620,9 +3417,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expiresAt: "2026-12-25T00:00:00.000Z",
       };
       const connectMounted = await dom.mount(
-        wrapProviders(React.createElement(ConnectRedeemClient, { manifest }), {
-          queryClient: secretAuditClient,
-        }),
+        wrapProviders(
+          React.createElement(ConnectRedeemClient, {
+            chatHere: null,
+            manifest,
+          }),
+          {
+            queryClient: secretAuditClient,
+          },
+        ),
       );
       const displayInput = findFirstByTag(connectMounted.container, "INPUT");
       await setInputValue(displayInput, "Connected Agent");
@@ -1984,6 +3787,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             role: "member" as const,
             mcpConnections: [],
             earlier: { kind: "none" as const },
+            sameApp: [],
+            takenNames: [],
           },
         ],
       };
@@ -2237,7 +4042,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(sessionCalls).toBe(1);
         expect(latestGuestRef.current?.terminal).toBeNull();
         expect(latestGuestRef.current?.loading).toBe(true);
-        expect(latestGuestRef.current?.bootNotice).toContain("Retrying in 12s");
+        expect(latestGuestRef.current?.bootNotice).toBe(
+          "Nech takes no more from you for a moment. This page tries again in 12 seconds.",
+        );
         expect(scheduled[0]?.ms).toBe(12_000);
 
         const retryCb = scheduled[0]?.fn;
@@ -2549,84 +4356,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression: ContactsClient schedules an automatic count update at the next contact expiry deadline", async () => {
-    await withMountedDom(async (dom) => {
-      const baseNow = Date.now();
-      let fakeNow = baseNow;
-      const origDateNow = Date.now;
-      Date.now = () => fakeNow;
-      const timers = new Map<
-        number,
-        { readonly fn: () => void; readonly ms: number }
-      >();
-      let nextTimerId = 1;
-      const origSetTimeout = window.setTimeout;
-      const origClearTimeout = window.clearTimeout;
-      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
-        const id = nextTimerId++;
-        if (typeof fn === "function") {
-          timers.set(id, { fn: () => fn(), ms: ms ?? 0 });
-        }
-        return id;
-      });
-      Reflect.set(window, "clearTimeout", (id?: number) => {
-        if (id !== undefined) timers.delete(id);
-      });
-      dom.setFetch(async () =>
-        Response.json({ contacts: [], invitations: [] }),
-      );
-
-      const expiringSoon = new Date(baseNow + 5_000).toISOString();
-      try {
-        const mounted = await dom.mount(
-          wrapProviders(
-            React.createElement(ContactsClient, {
-              view: SAMPLE_SHELL_VIEW,
-              initialContacts: {
-                contacts: [
-                  {
-                    id: "66666666-6666-4666-8666-666666666699",
-                    participantId: "66666666-6666-4666-8666-666666666698",
-                    displayName: "Expiring Guest",
-                    handle: "expiring-guest",
-                    status: "active",
-                    domain: null,
-                    domainStatus: "unverified",
-                    conversationId: CONV_ID,
-                    historyMode: "thread_only",
-                    pinnedThreadRootId: "66666666-6666-4666-8666-666666666697",
-                    hardExpiresAt: expiringSoon,
-                    scopes: ["messages:read"],
-                    createdAt: new Date(baseNow - 60_000).toISOString(),
-                  },
-                ],
-              },
-              initialInvitations: { invitations: [] },
-              initialLimits: null,
-            }),
-            { chrome: SAMPLE_CHROME },
-          ),
-        );
-        expect(mounted.container.textContent).toContain("1 guest");
-        const entry = Array.from(timers.values()).find(
-          (item) => item.ms >= 5_000 && item.ms <= 6_000,
-        );
-        expect(entry).toBeDefined();
-
-        fakeNow = baseNow + 5_050;
-        await React.act(async () => {
-          entry?.fn();
-        });
-        expect(mounted.container.textContent).not.toContain("1 guest");
-        await mounted.unmount();
-      } finally {
-        Date.now = origDateNow;
-        window.setTimeout = origSetTimeout;
-        window.clearTimeout = origClearTimeout;
-      }
-    });
-  });
-
   test("regression: useGuestSession retains session and shows logoutError on failed logout until retry succeeds", async () => {
     await withMountedDom(async (dom) => {
       const futureIso = new Date(Date.now() + 3_600_000).toISOString();
@@ -2639,12 +4368,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       Reflect.set(window, "setInterval", () => 1);
       Reflect.set(window, "clearInterval", () => undefined);
 
-      let deleteAttempts = 0;
+      let leaveAttempts = 0;
+      const calls: string[] = [];
       dom.setFetch(async (input, init) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/guest/session" && init?.method === "DELETE") {
-          deleteAttempts += 1;
-          if (deleteAttempts === 1) {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/guest/session/leave") {
+          leaveAttempts += 1;
+          if (leaveAttempts === 1) {
             return Response.json(
               {
                 error: {
@@ -2699,19 +4430,24 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(1);
+        expect(leaveAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
-        expect(guestRef.current?.logoutError).toContain(
-          "Logout service temporarily unavailable.",
-        );
+        expect(guestRef.current?.logoutError).toEqual({
+          title: "You did not leave the chat yet",
+          text: "Nech could not end your access, so this browser can still open the chat. Try again.",
+        });
 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(2);
+        expect(leaveAttempts).toBe(2);
         expect(guestRef.current?.terminal).toBe("logged_out");
         expect(guestRef.current?.logoutError).toBeNull();
+        expect(calls.filter((call) => !call.startsWith("GET"))).toEqual([
+          "POST /api/guest/session/leave",
+          "POST /api/guest/session/leave",
+        ]);
         await mounted.unmount();
       } finally {
         window.setTimeout = origSetTimeout;
@@ -3148,11 +4884,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(guestRef.current?.pinnedRoot?.id).toBe(threadRootId);
 
-        let sendPromise: Promise<boolean> | undefined;
+        let sendPromise: Promise<FormSendResult> | undefined;
         await React.act(async () => {
           sendPromise = guestRef.current?.sendMessage({
             text: "Delayed reply",
             threadRootMessageId: threadRootId,
+            idempotencyKey: "reply-1",
           });
           await Promise.resolve();
         });
@@ -3199,6 +4936,224 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         window.clearTimeout = origClearTimeout;
         window.setInterval = origSetInterval;
         window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("[control:guest-leave-tabs] each end of a leave has its true cause in this tab and in a second one", async () => {
+    await withMountedDom(async (dom) => {
+      const names = [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+      ] as const;
+      const real = names.map((name) => window[name]);
+      for (const name of names) Reflect.set(window, name, () => 1);
+      const contactId = "11111111-1111-4111-8111-111111111111";
+      const REVOKED = new TextEncoder().encode(
+        'event: revoked\ndata: {"reason":"access_revoked"}\n\n',
+      );
+      let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+      let hasAccess = true;
+      let isOnline = true;
+      let answerLeave: (answer: Response) => void = () => undefined;
+      dom.setFetch(async (input, init) => {
+        const { pathname } = new URL(String(input), "http://127.0.0.1:3700");
+        if (!isOnline && pathname !== "/api/guest/session/leave")
+          throw new TypeError("network");
+        if (pathname === "/api/guest/session/leave")
+          return await new Promise<Response>((resolve) => {
+            answerLeave = resolve;
+          });
+        if (
+          pathname === "/api/guest/session" &&
+          init?.method !== "DELETE" &&
+          !hasAccess
+        )
+          return Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "ended" } },
+            { status: 401, headers: { "x-nech-guest-contact-id": contactId } },
+          );
+        if (pathname === "/api/guest/session" && init?.method !== "DELETE")
+          return Response.json({
+            state: "active",
+            contactId,
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: "2030-01-01T21:00:00.000Z",
+            retryAfterSeconds: null,
+          });
+        if (pathname === "/api/guest/events")
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start: (controller) => {
+                stream = controller;
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        if (pathname === "/api/guest/messages")
+          return Response.json({
+            messages: [],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        return Response.json({ ok: true });
+      });
+      const guest: { now: ReturnType<typeof useGuestSession> | null } = {
+        now: null,
+      };
+      function LeaveProbe() {
+        guest.now = useGuestSession();
+        return React.createElement("div", null, guest.now.terminal ?? "live");
+      }
+      const open = async () => {
+        const mounted = await dom.mount(React.createElement(LeaveProbe));
+        await flushDom();
+        await flushDom();
+        expect(guest.now?.session?.contactId).toBe(contactId);
+        return mounted;
+      };
+      const endStream = async () => {
+        await React.act(async () => {
+          stream?.enqueue(REVOKED);
+          await new Promise((done) => setImmediate(done));
+        });
+        await flushDom();
+      };
+      const press = async () => {
+        let end: Promise<void> | undefined;
+        await React.act(async () => {
+          end = guest.now?.logout();
+          await new Promise((done) => setImmediate(done));
+        });
+        return { end };
+      };
+      const answer = async (
+        { end }: Awaited<ReturnType<typeof press>>,
+        status: number,
+        code: string,
+      ) => {
+        await React.act(async () => {
+          answerLeave(
+            Response.json({ error: { code, message: code } }, { status }),
+          );
+          await end;
+          await Bun.sleep(20);
+        });
+      };
+      const other = new BroadcastChannel("nech.guest.left");
+      const heard: unknown[] = [];
+      other.addEventListener("message", ({ data }) => heard.push(data));
+      const tell = async (left: string) => {
+        await React.act(async () => {
+          other.postMessage({ contactId: left });
+          await Bun.sleep(20);
+        });
+      };
+      try {
+        const first = await open();
+        const leaving = await press();
+        await endStream();
+        expect(guest.now?.terminal).toBeNull();
+        await React.act(async () => {
+          answerLeave(Response.json({ ok: true }));
+          await leaving.end;
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBe("confirmed");
+        expect(heard).toEqual([{ contactId }]);
+        await first.unmount();
+
+        const second = await open();
+        await tell("22222222-2222-4222-8222-222222222222");
+        expect(guest.now?.terminal).toBeNull();
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await tell(contactId);
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        await second.unmount();
+
+        const told = await open();
+        await React.act(async () => {
+          other.postMessage({ contactId });
+          await Bun.sleep(20);
+          stream?.enqueue(REVOKED);
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        await told.unmount();
+
+        const late = await open();
+        const waiting = await press();
+        await tell(contactId);
+        await answer(waiting, 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        await late.unmount();
+
+        const older = await open();
+        await answer(await press(), 409, "GUEST_SESSION_REPLACED");
+        expect(guest.now?.terminal).toBe("replaced");
+        expect(guest.now?.leaveResult).toBe("not_sent");
+        await older.unmount();
+
+        const stays = await open();
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError?.title).toBe(
+          "You did not leave the chat yet",
+        );
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await stays.unmount();
+
+        const gone = await open();
+        await answer(await press(), 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("missing");
+        expect(guest.now?.leaveResult).toBe("not_sent");
+        await gone.unmount();
+
+        const blocked = await open();
+        const refused = await press();
+        await endStream();
+        await answer(refused, 403, "CONTACT_BLOCKED");
+        expect(guest.now?.terminal).toBe("blocked");
+        await blocked.unmount();
+
+        const offline = await open();
+        isOnline = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError?.title).toBe(
+          "Nech does not know if you left",
+        );
+        isOnline = true;
+        await offline.unmount();
+
+        heard.length = 0;
+        const lost = await open();
+        hasAccess = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        expect(heard).toEqual([{ contactId }]);
+        await lost.unmount();
+      } finally {
+        other.close();
+        names.forEach((name, index) => Reflect.set(window, name, real[index]));
       }
     });
   });
@@ -3293,9 +5248,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(guestRef.current?.session?.contactId).toBe(guestAContactId);
 
-        let sendPromise: Promise<boolean> | undefined;
+        let sendPromise: Promise<FormSendResult> | undefined;
         await React.act(async () => {
-          sendPromise = guestRef.current?.sendMessage({ text: "Late send" });
+          sendPromise = guestRef.current?.sendMessage({
+            text: "Late send",
+            idempotencyKey: "late-1",
+          });
           await Promise.resolve();
         });
         expect(postResolveRef.current).not.toBeNull();
@@ -3448,6 +5406,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -3627,6 +5586,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -3783,6 +5743,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -3964,6 +5925,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         setTickRef.current = setTick;
         setTargetRef.current = setTargetId;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4149,6 +6111,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4202,7 +6165,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(mounted.container.textContent).toContain(
           "Unable to load more replies.",
         );
-        expect(mounted.container.textContent).not.toContain(sentReplyText);
+        expect(mounted.container.textContent).toContain(`${sentReplyText}Sent`);
 
         page1Mode = "missing_cursor";
         await React.act(async () => {
@@ -4225,6 +6188,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(afterSeqRequests).toEqual(["101", "101"]);
         expect(mounted.container.textContent).toContain(sentReplyText);
+        expect(mounted.container.textContent).not.toContain(
+          `${sentReplyText}Sent`,
+        );
         expect(mounted.container.textContent).not.toContain(
           "Unable to load more replies.",
         );
@@ -4342,6 +6308,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4392,7 +6359,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         await flushDom();
 
-        expect(mounted.container.textContent).toContain("Send reply");
         expect(mounted.container.textContent).not.toContain("Sending...");
         expect(mounted.container.textContent).toContain(
           "Received an invalid thread response.",
@@ -4478,6 +6444,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -4648,6 +6615,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [targetId, setTargetId] = React.useState<string | null>(null);
           setTargetRef.current = setTargetId;
           return React.createElement(ThreadDrawer, {
+            chatScope: CHAT_SCOPE,
             reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
@@ -4832,6 +6800,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const [tick, setTick] = React.useState(0);
         setTickRef.current = setTick;
         return React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: SAMPLE_SHELL_VIEW,
@@ -5628,7 +7597,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache and prevents stale aborted runs from resetting a newer thread reply", async () => {
+  test("[control:mc-mounted-thread] regression (issue #44): ThreadDrawer keeps reply idempotency keys out of MutationCache, and a reply that still runs in one Thread does not touch the other Thread", async () => {
     await withMountedDom(async (dom) => {
       const rootIdA = "77777777-7777-4777-8777-777777777710";
       const rootIdB = "77777777-7777-4777-8777-777777777711";
@@ -5725,6 +7694,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
             setRootRef = setRootId;
             setTickRef = setTick;
             return React.createElement(ThreadDrawer, {
+              chatScope: CHAT_SCOPE,
               reading: STILL_READING,
               workspaceSlug: "team",
               view: SAMPLE_SHELL_VIEW,
@@ -5764,7 +7734,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           expect(resolveReply1).not.toBeNull();
           const key1 = capturedKeys[0] ?? "";
           expect(key1.length).toBeGreaterThan(10);
-          expect(audit.statuses).toContain("pending");
           expect(audit.snapshots.join("\n")).not.toContain(key1);
 
           await React.act(async () => {
@@ -5812,7 +7781,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           await flushDom();
           await flushDom();
 
-          audit.expectCleanAndTransitioned([key1, key2]);
+          expect(audit.snapshots.join("\n")).not.toContain(key1);
+          expect(audit.snapshots.join("\n")).not.toContain(key2);
           expect(client.getMutationCache().getAll()).toHaveLength(0);
           expect(setTickRef).not.toBeNull();
           await mounted.unmount();
@@ -5823,7 +7793,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression (issue #44 S1): ThreadDrawer resets reply observer during thread-switch cleanup so Thread B submits before Thread A refresh settles and aborted switches evict MutationCache", async () => {
+  test("regression (issue #44 S1): ThreadDrawer sends in Thread B before the refresh of Thread A settles, and neither Thread shows a reply of the other", async () => {
     await withMountedDom(async (dom) => {
       const rootIdA = "77777777-7777-4777-8777-777777777720";
       const rootIdB = "77777777-7777-4777-8777-777777777721";
@@ -5928,6 +7898,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           const [tick, setTick] = React.useState(0);
           setRootRef = setRootId;
           return React.createElement(ThreadDrawer, {
+            chatScope: CHAT_SCOPE,
             reading: STILL_READING,
             workspaceSlug: "team",
             view: SAMPLE_SHELL_VIEW,
@@ -5968,7 +7939,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(postedTexts).toEqual(["Reply while refresh held"]);
         expect(releaseOnMutatedA).not.toBeNull();
-        expect(mounted.container.textContent).toContain("Sending...");
+        expect(mounted.container.textContent).toContain(
+          "Reply while refresh held",
+        );
 
         await React.act(async () => {
           setRootRef?.(rootIdB);
@@ -5976,7 +7949,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         });
         await flushDom();
 
-        expect(mounted.container.textContent).not.toContain("Sending...");
+        expect(mounted.container.textContent).not.toContain(
+          "Reply while refresh held",
+        );
 
         await setInputValue(
           findById(mounted.container, "thread-reply-input"),
@@ -6357,6 +8332,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           role: "owner" as const,
           mcpConnections: [],
           earlier: { kind: "none" as const },
+          sameApp: [],
+          takenNames: [],
         },
       ];
 
@@ -6865,6 +8842,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         workspaces: [
           {
             ...ALLOW_PAGE_WORKSPACE,
+            takenNames: ["Claude Code"],
             mcpConnections: [CLAUDE_CODE_CONNECTION],
             earlier: {
               kind: "same_client" as const,
@@ -6879,7 +8857,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       expect(radioState(reuse.container)).toEqual([
         ["Continue as Claude Code", "true"],
-        ["Add as a new AIClaude Code 2", "false"],
+        ["Add as a new AI", "false"],
       ]);
       await clickNode(findButtonByText(reuse.container, "Allow"));
       await flushDom();
@@ -6946,7 +8924,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 workspaces: [
                   {
                     ...ALLOW_PAGE_WORKSPACE,
-                    mcpConnections: [CLAUDE_CODE_CONNECTION],
+                    mcpConnections: [
+                      { ...CLAUDE_CODE_CONNECTION, provider: "codex" },
+                    ],
                   },
                 ],
               },
@@ -6980,6 +8960,65 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(dom.assignedUrls).toEqual([]);
     });
   });
+
+  const mountAllowPage = (
+    dom: Parameters<Parameters<typeof withMountedDom>[0]>[0],
+    workspaces: readonly (typeof SAME_APP_WORKSPACE)[],
+  ) =>
+    dom.mount(
+      wrapProviders(
+        React.createElement(OAuthConsentClient, {
+          state: { ...ALLOW_PAGE_STATE, workspaces },
+        }),
+      ),
+    );
+
+  test("[control:names-must-answer] Allow with no answer to the question sends nothing and says what is missing", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: string[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body === "string") sent.push(init.body);
+        return Response.json({}, { status: 404 });
+      });
+      const mounted = await mountAllowPage(dom, [SAME_APP_WORKSPACE]);
+      await clickNode(findButtonByText(mounted.container, "Allow"));
+      await flushDom();
+      expect(mounted.container.textContent).toContain(
+        "Say if this is the Claude Code that you already have.",
+      );
+      expect(sent).toEqual([]);
+      await mounted.unmount();
+    });
+  });
+
+  test("[control:names-yes] Yes gives the access to the AI that the person selected", async () => {
+    await withMountedDom(async (dom) => {
+      const sent: unknown[] = [];
+      dom.setFetch(async (_input, init) => {
+        if (typeof init?.body === "string") sent.push(JSON.parse(init.body));
+        return Response.json({}, { status: 404 });
+      });
+      const mounted = await mountAllowPage(dom, [SAME_APP_WORKSPACE]);
+      const yes = walkNodes(mounted.container).find(
+        (node) =>
+          node.getAttribute("role") === "radio" &&
+          node.textContent.includes("Yes, it is Claude Code"),
+      );
+      if (yes === undefined) throw new Error("expected the answer Yes");
+      await clickNode(yes);
+      await clickNode(findButtonByText(mounted.container, "Allow"));
+      await flushDom();
+      expect(sent).toEqual([
+        expect.objectContaining({
+          target: {
+            mode: "existing",
+            connectionId: CLAUDE_CODE_CONNECTION.connectionId,
+          },
+        }),
+      ]);
+      await mounted.unmount();
+    });
+  });
 });
 
 const ALLOW_PAGE_WORKSPACE = {
@@ -6989,6 +9028,8 @@ const ALLOW_PAGE_WORKSPACE = {
   role: "member" as const,
   mcpConnections: [],
   earlier: { kind: "none" as const },
+  sameApp: [],
+  takenNames: [],
 };
 
 const ALLOW_PAGE_STATE = {
@@ -7012,6 +9053,20 @@ const CLAUDE_CODE_CONNECTION: ConnectionSummaryDto = {
   transport: "mcp",
   provider: "claude-code",
   destinationUrl: null,
+};
+
+const SAME_APP_WORKSPACE = {
+  ...ALLOW_PAGE_WORKSPACE,
+  mcpConnections: [CLAUDE_CODE_CONNECTION],
+  sameApp: [
+    {
+      connectionId: CLAUDE_CODE_CONNECTION.connectionId,
+      participantId: CLAUDE_CODE_CONNECTION.participantId,
+      name: CLAUDE_CODE_CONNECTION.participantDisplayName,
+      provider: CLAUDE_CODE_CONNECTION.provider,
+      note: "",
+    },
+  ],
 };
 
 const CLAUDE_CODE_APPROVAL: ClientApproval = {
@@ -7119,6 +9174,7 @@ class FakeDomNode {
     this.tagName = nodeName;
     this.ownerDocument = ownerDocument;
   }
+  scrollIntoView(): void {}
   get value(): string {
     return this._value;
   }
@@ -7342,6 +9398,7 @@ class FakeDomDocument extends FakeDomNode {
   readonly body: FakeDomNode;
   defaultView: Record<string, unknown> | null = null;
   activeElement: FakeDomNode | null = null;
+  visibilityState = "visible";
   constructor() {
     super(9, "#document", null);
     this.ownerDocument = this;
@@ -7548,7 +9605,11 @@ function wrapProviders(
   const queryTree = React.createElement(
     QueryClientProvider,
     { client },
-    React.createElement(ChatMemoryProvider, null, wrapped),
+    React.createElement(
+      ChatMemoryProvider,
+      null,
+      React.createElement(DecisionStoresProvider, null, wrapped),
+    ),
   );
   const nuqsProps =
     options?.searchParams !== undefined

@@ -29,15 +29,14 @@ import {
   type RlsDb,
 } from "../src";
 import { messages } from "../src/schema/workspaces";
+import { ANON_KEY, REST_URL } from "./file-store-env";
+import { SUPABASE_JWT_SECRET } from "./sign-in-env";
 import {
   ADMIN_URL,
-  ANON_KEY,
-  REST_URL,
   RUNTIME_URL,
   SUPABASE_WORKDIR,
   WORKER_RUNTIME_URL,
   createTestHumanJwtVerifier,
-  readLocalSupabaseJwtSecret,
   signHumanTestJwt,
   signTestJwt,
 } from "./test-env";
@@ -533,7 +532,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       }
     }
 
-    const supabaseJwtSecret = readLocalSupabaseJwtSecret();
+    const supabaseJwtSecret = SUPABASE_JWT_SECRET;
     const nowSec = Math.floor(Date.now() / 1000);
     const authenticatedJwt = signTestJwt(
       {
@@ -1193,7 +1192,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
     expect(converged).toEqual({
       ok: true,
-      value: { sqlTables: 71, drizzleTables: 44, liveChecked: true },
+      value: { sqlTables: 84, drizzleTables: 52, liveChecked: true },
     });
   });
 
@@ -1297,6 +1296,132 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270102000100_owner_exports.sql"),
         join(migrationsDir, "20270103000100_agent_owner_change.sql"),
         join(migrationsDir, "20270103000100_agent_owner_change.sql"),
+        join(migrationsDir, "20270104000100_channel_policy.sql"),
+        join(migrationsDir, "20270104000100_channel_policy.sql"),
+        join(migrationsDir, "20270105000100_guest_token_managers.sql"),
+        join(migrationsDir, "20270105000100_guest_token_managers.sql"),
+        join(migrationsDir, "20270106000100_event_subscription_access.sql"),
+        join(migrationsDir, "20270106000100_event_subscription_access.sql"),
+        join(migrationsDir, "20270107000100_adapter_account.sql"),
+        join(migrationsDir, "20270107000100_adapter_account.sql"),
+        join(migrationsDir, "20270108000100_message_read_rule.sql"),
+        join(migrationsDir, "20270108000100_message_read_rule.sql"),
+        join(migrationsDir, "20270109000100_message_read_one_call.sql"),
+        join(migrationsDir, "20270109000100_message_read_one_call.sql"),
+        join(migrationsDir, "20270110000100_agent_topics.sql"),
+        join(migrationsDir, "20270110000100_agent_topics.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
+        join(migrationsDir, "20270111000100_temporary_objects.sql"),
+        join(migrationsDir, "20270112000100_work_read_rule_requests.sql"),
+        join(migrationsDir, "20270112000100_work_read_rule_requests.sql"),
+        join(
+          migrationsDir,
+          "20270112000200_work_read_rule_request_transitions.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270112000200_work_read_rule_request_transitions.sql",
+        ),
+        join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
+        join(migrationsDir, "20270112000300_work_read_rule_handoffs.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(migrationsDir, "20270115000100_artefact_picture_shape.sql"),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270115000200_artefact_picture_shape_validate.sql",
+        ),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
+        join(migrationsDir, "20270116000100_pending_answers.sql"),
+        join(migrationsDir, "20270116000100_pending_answers.sql"),
+        join(migrationsDir, "20270117000100_pending_messages.sql"),
+        join(migrationsDir, "20270117000100_pending_messages.sql"),
+        join(migrationsDir, "20270117000200_held_texts.sql"),
+        join(migrationsDir, "20270117000200_held_texts.sql"),
+        join(migrationsDir, "20270117000300_message_files.sql"),
+        join(migrationsDir, "20270117000300_message_files.sql"),
+        join(migrationsDir, "20270118000100_kept_answers.sql"),
+        join(migrationsDir, "20270118000100_kept_answers.sql"),
+        join(migrationsDir, "20270118000200_kept_answers_validate.sql"),
+        join(migrationsDir, "20270118000200_kept_answers_validate.sql"),
+        join(migrationsDir, "20270118000300_guest_file_versions.sql"),
+        join(migrationsDir, "20270118000300_guest_file_versions.sql"),
+        join(migrationsDir, "20270118000350_held_files.sql"),
+        join(migrationsDir, "20270118000350_held_files.sql"),
+        join(migrationsDir, "20270118000400_reply_answers.sql"),
+        join(migrationsDir, "20270118000400_reply_answers.sql"),
+        ...["first", "again"].flatMap(() =>
+          readdirSync(migrationsDir)
+            .filter((file) => /_upload_addresses(_validate)?\.sql$/.test(file))
+            .sort()
+            .map((file) => join(migrationsDir, file)),
+        ),
+        join(migrationsDir, "20270118000450_held_message_extras.sql"),
+        join(migrationsDir, "20270118000450_held_message_extras.sql"),
+        join(migrationsDir, "20270118000500_text_after_question.sql"),
+        join(migrationsDir, "20270118000500_text_after_question.sql"),
+        join(migrationsDir, "20270127000100_app_uploads.sql"),
+        join(migrationsDir, "20270127000100_app_uploads.sql"),
+        join(migrationsDir, "20270128000100_guest_leaves.sql"),
+        join(migrationsDir, "20270128000100_guest_leaves.sql"),
+        join(migrationsDir, "20270129000100_redacted_facts.sql"),
+        join(migrationsDir, "20270129000100_redacted_facts.sql"),
+        join(migrationsDir, "20270130000100_card_of_two_questions.sql"),
+        join(migrationsDir, "20270130000100_card_of_two_questions.sql"),
+        join(migrationsDir, "20270131000100_memory_read_rule.sql"),
+        join(migrationsDir, "20270131000100_memory_read_rule.sql"),
+        join(migrationsDir, "20270131000200_question_read_rule.sql"),
+        join(migrationsDir, "20270131000200_question_read_rule.sql"),
+        join(migrationsDir, "20270131000300_answer_read_rule.sql"),
+        join(migrationsDir, "20270131000300_answer_read_rule.sql"),
+        join(migrationsDir, "20270131000400_facts_in_one_statement.sql"),
+        join(migrationsDir, "20270131000400_facts_in_one_statement.sql"),
+        join(migrationsDir, "20270201000100_mcp_event_filters.sql"),
+        join(migrationsDir, "20270201000100_mcp_event_filters.sql"),
+        join(migrationsDir, "20270201000200_mcp_event_filters_validate.sql"),
+        join(migrationsDir, "20270201000200_mcp_event_filters_validate.sql"),
+        join(migrationsDir, "20270202000100_message_reactions.sql"),
+        join(migrationsDir, "20270202000100_message_reactions.sql"),
+        join(migrationsDir, "20270203000100_thread_labels.sql"),
+        join(migrationsDir, "20270203000100_thread_labels.sql"),
+        join(migrationsDir, "20270204000100_request_dags.sql"),
+        join(migrationsDir, "20270204000100_request_dags.sql"),
+        join(migrationsDir, "20270204000200_request_dags_validate.sql"),
+        join(migrationsDir, "20270204000200_request_dags_validate.sql"),
+        join(migrationsDir, "20270205000100_thread_inbox_preferences.sql"),
+        join(migrationsDir, "20270205000100_thread_inbox_preferences.sql"),
+        join(migrationsDir, "20270206000100_scheduled_messages.sql"),
+        join(migrationsDir, "20270206000100_scheduled_messages.sql"),
+        join(migrationsDir, "20270207000100_sandbox_tokens.sql"),
+        join(migrationsDir, "20270207000100_sandbox_tokens.sql"),
+        join(migrationsDir, "20270207000200_sandbox_tokens_validate.sql"),
+        join(migrationsDir, "20270207000200_sandbox_tokens_validate.sql"),
+        join(migrationsDir, "20270208000100_structured_data_blocks.sql"),
+        join(migrationsDir, "20270208000100_structured_data_blocks.sql"),
+        join(
+          migrationsDir,
+          "20270208000200_structured_data_blocks_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270208000200_structured_data_blocks_validate.sql",
+        ),
+        join(migrationsDir, "20270209000100_channel_group_paths.sql"),
+        join(migrationsDir, "20270209000100_channel_group_paths.sql"),
+        join(migrationsDir, "20270209000200_channel_group_paths_validate.sql"),
+        join(migrationsDir, "20270209000200_channel_group_paths_validate.sql"),
+        join(migrationsDir, "20270210000100_channel_sync.sql"),
+        join(migrationsDir, "20270210000100_channel_sync.sql"),
+        join(migrationsDir, "20270210000200_channel_sync_validate.sql"),
+        join(migrationsDir, "20270210000200_channel_sync_validate.sql"),
       ];
       const reapply = Bun.spawnSync(
         [
@@ -1326,7 +1451,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 71, drizzleTables: 44, liveChecked: true },
+        value: { sqlTables: 84, drizzleTables: 52, liveChecked: true },
       });
     });
   });
@@ -1336,6 +1461,9 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
 
     await admin.unsafe(
       `create database ${tempDbName} template ${migratedTemplateDb}`,
+    );
+    await admin.unsafe(
+      `revoke temporary on database ${tempDbName} from public`,
     );
     const tempUrl = ADMIN_URL.replace(/\/postgres$/, `/${tempDbName}`);
     const tempAdmin = postgres(tempUrl, {

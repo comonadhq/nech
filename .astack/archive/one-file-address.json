@@ -1,0 +1,645 @@
+{
+  "version": 1,
+  "change": "one-file-address",
+  "base": "8513e815d728f6079dad61fdbc14c0ae85035b94",
+  "scope": [
+    {
+      "path": ".astack/archive/setup-asks-again.json",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": ".astack/one-file-address-links.json",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": ".astack/proof/one-file-address.json",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": ".astack/proof/setup-asks-again.json",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "Dockerfile",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/close-process.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/lost-answer.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/src/upload-address.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/closed-process-probe.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/tests/closed-process.test.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/lost-answer.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/upload-address.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "apps/app/e2e/upload-address.spec.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/app/upload/page.tsx",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/exports-tab-panel.tsx",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefact-detail-card.tsx",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-list-card.tsx",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/upload/upload-address-view.tsx",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/components/upload/use-upload-address.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/lib/export-words.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/upload-address-client.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/lib/upload-address.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "apps/app/tests/share-images.test.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/app/tests/upload-address.test.tsx",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "apps/worker/tests/upload-addresses.test.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "docs/plans/files-and-mockups.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "docs/plans/one-file-address.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "formal/UploadAddress.cfg",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "formal/UploadAddress.tla",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/application/src/handoffs.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/application/tests/handoffs.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/auth/src/index.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/auth/src/principal.ts",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/contracts/src/share-images.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/contracts/src/upload-sender.ts",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/artefacts.ts",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/billing.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/src/rls.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/src/upload-addresses.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/file-uses-fixture.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/files-in-use.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/message-files.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/upload-addresses.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/domain/src/artefact-view.ts",
+      "obligation": "UPLOAD-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/domain/src/billing.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/domain/src/uploads.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/domain/tests/uploads.test.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/runtime/src/compliance-worker.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/runtime/src/worker.ts",
+      "obligation": "UPLOAD-LIMIT-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/http.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000420_upload_addresses.sql",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000430_upload_addresses_validate.sql",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhb_upload_addresses.sql",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhb_upload_addresses_validate.sql",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "UPLOAD-ACCESS-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "tests/b24-ops-assets.test.ts",
+      "obligation": "UPLOAD-SECRET-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "UPLOAD-SEND-01"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "tests/secret-tools.test.ts",
+      "obligation": "UPLOAD-ONE-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "UPLOAD-ONE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/one-file-address.md",
+    "aggregate": {
+      "path": "packages/db/src/upload-addresses.ts",
+      "symbol": "CreatedUploadAddress"
+    },
+    "terms": ["Artefact", "Conversation", "Participant", "Workspace"],
+    "invariants": [
+      {
+        "name": "One address stores one file at most",
+        "modelRef": "OneAddressStoresOneFile"
+      },
+      {
+        "name": "An address stores nothing after its owner lost the right",
+        "modelRef": "NoFileComesAfterTheAccess"
+      },
+      {
+        "name": "One address reads the bytes of ten tries at most",
+        "modelRef": "TenTriesAtMost"
+      },
+      {
+        "name": "The row of the address names each place in the store",
+        "modelRef": "TheRowNamesEachObject"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/one-file-address-links.json",
+      "criteria": [
+        "UPLOAD-ONE-01",
+        "UPLOAD-ACCESS-01",
+        "UPLOAD-TRIES-01",
+        "UPLOAD-SECRET-01",
+        "UPLOAD-LIMIT-01",
+        "UPLOAD-SEND-01",
+        "UPLOAD-GUEST-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0069-an-ai-gets-an-address-for-one-file.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Whose address it is, what its owner can do now, how many tries are left, and where the bytes of each try stand.",
+    "callersKnow": [
+      "A caller has one secret. It sends one file and gets the same answer for the same bytes, or a refusal that says the next step."
+    ],
+    "deletionTest": "Without the address, an AI writes each byte of a file as text, or a person looks for the chat and signs in.",
+    "alternatives": [
+      {
+        "name": "A signed address of the storage",
+        "rejectedBecause": "It passes the removal of private data, the limits and the audit."
+      },
+      {
+        "name": "The secret in the path",
+        "rejectedBecause": "Proxies write paths into their logs."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/upload-addresses.ts",
+          "symbol": "takeUploadTryInTx"
+        },
+        "modelAction": "Arrive"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/upload-addresses.ts",
+          "symbol": "prepareUploadInTx"
+        },
+        "modelAction": "Prepare"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/upload-addresses.ts",
+          "symbol": "storeUploadInTx"
+        },
+        "modelAction": "Commit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/upload-addresses.ts",
+          "symbol": "closeUploadAddressInTx"
+        },
+        "modelAction": "Clean"
+      }
+    ],
+    "omitted": [
+      "The limits of a day, a Workspace and all Workspaces. The database tests race two files for the last place.",
+      "The page behind the link. Its states are pure functions with their own tests.",
+      "The number ten. The model has two tries for three calls, so the limit comes before the last call."
+    ]
+  },
+  "model": {
+    "module": "formal/UploadAddress.tla",
+    "config": "formal/UploadAddress.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three calls to one address, two contents, two tries, one loss of the right at each moment, one end of the time and one cleaning."
+    ],
+    "fairness": [
+      "Each call that arrived goes on until its answer, or its line breaks.",
+      "The time ends, and the worker cleans after it."
+    ],
+    "invariants": [
+      "TypeOK",
+      "OneAddressStoresOneFile",
+      "EachGoodAnswerIsAboutTheStoredFile",
+      "TenTriesAtMost",
+      "TheRowNamesEachObject",
+      "NoFileLosesItsContent",
+      "NoFileComesAfterTheAccess"
+    ],
+    "properties": ["NoLostBytesStay"]
+  },
+  "negative": [
+    {
+      "file": "formal/UploadAddress.tla",
+      "action": "Commit",
+      "original": "IF hasAccess /\\ ~IsUsed",
+      "replacement": "IF hasAccess",
+      "defect": "N01: A second upload does not see the first file",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAddressStoresOneFile"
+      }
+    },
+    {
+      "file": "formal/UploadAddress.tla",
+      "action": "Arrive",
+      "original": "/\\ Cardinality(readers) < MostTries",
+      "replacement": "",
+      "defect": "N02: The tries of an address have no end",
+      "expect": {
+        "kind": "invariant",
+        "name": "TenTriesAtMost"
+      }
+    },
+    {
+      "file": "formal/UploadAddress.tla",
+      "action": "Prepare",
+      "original": "tries' = tries \\cup {call}",
+      "replacement": "UNCHANGED tries",
+      "defect": "N03: The bytes go into the store before the row names their place",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheRowNamesEachObject"
+      }
+    },
+    {
+      "file": "formal/UploadAddress.tla",
+      "action": "Commit",
+      "original": "IF hasAccess /\\ ~IsUsed",
+      "replacement": "IF ~IsUsed",
+      "defect": "N04: Nobody asks for the right in the transaction that stores the file",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFileComesAfterTheAccess"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real PostgreSQL and no real store. The database tests hold the locks, and an API test holds two uploads in the store at the same moment.",
+    "Nobody can prove who held the link. The audit names the address and its owner."
+  ]
+}

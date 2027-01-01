@@ -129,7 +129,7 @@ function binding(p: ParticipantPrincipal) {
     case "external-contact":
       return prefix + p.contactId + ":" + p.credentialId;
     case "machine":
-      return prefix + p.connectionId;
+      return prefix + p.connectionId + (p.sandbox ? ":" + p.credentialId : "");
     default:
       return p satisfies never;
   }
@@ -179,6 +179,7 @@ function matchFrame(event: RealtimeNotification): MatchFrame {
     case "auth.participant":
     case "auth.contact":
     case "auth.credential":
+    case "pending_message.updated":
     case "revoke_all":
       return { kind: "other" };
     default:
@@ -714,20 +715,19 @@ export function createMcpSessionManager(
   }
 
   async function openSession(input: AuthenticatedMcpRequest) {
-    if (
-      shuttingDown ||
-      sessions.size + reservedTotal >= maxSessionsPerInstance
-    ) {
+    if (shuttingDown)
       return Response.json(
         {
           error: {
             code: "STORAGE_UNAVAILABLE",
-            message: "MCP session capacity reached",
+            message:
+              "Nech restarts for a release. No session is open. Connect again after 5 seconds.",
           },
         },
         { status: 503, headers: { "Retry-After": "5" } },
       );
-    }
+    if (sessions.size + reservedTotal >= maxSessionsPerInstance)
+      return runRequestTransport(input, handlers);
     const { principal } = input;
     const key = principalKey(principal);
     const own = sessionsByPrincipal.get(key);
@@ -742,16 +742,7 @@ export function createMcpSessionManager(
         )
           victim = candidate;
       }
-      if (!victim)
-        return Response.json(
-          {
-            error: {
-              code: "RATE_LIMITED",
-              message: "maximum concurrent MCP sessions reached for principal",
-            },
-          },
-          { status: 429, headers: { "Retry-After": "5" } },
-        );
+      if (!victim) return runRequestTransport(input, handlers);
       void closeSession(victim);
     }
     reservedTotal++;

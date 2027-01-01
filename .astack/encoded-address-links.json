@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/encoded-address.md"],
+  "tests": ["apps/app/tests/proxy-encoded-address.test.ts"],
+  "links": [
+    {
+      "criterion": "ADDRESS-SPELLING-01",
+      "controls": ["encoded-address"]
+    }
+  ],
+  "exemptions": []
+}

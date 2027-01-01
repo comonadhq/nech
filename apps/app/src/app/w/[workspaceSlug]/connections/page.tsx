@@ -7,13 +7,15 @@ import {
   resolveDocsOrigin,
   resolvePublicSnippetApiOrigin,
 } from "../../../../lib/env";
-import { sanitizeReturnUrl } from "../../../../lib/return-url";
+import { workspaceTarget } from "../../../../lib/return-url";
 import { loadWorkspaceChrome } from "../../../../lib/workspace-shell";
 
 export const dynamic = "force-dynamic";
 
 interface ConnectionsPageProps {
-  readonly searchParams?: Promise<{ tab?: string }>;
+  readonly searchParams?: Promise<
+    Readonly<Record<string, string | readonly string[] | undefined>>
+  >;
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
@@ -21,14 +23,14 @@ export default async function WorkspaceConnectionsPage({
   params,
   searchParams,
 }: ConnectionsPageProps) {
-  const tab = (await searchParams)?.tab;
+  const query = (await searchParams) ?? {};
   const { workspaceSlug } = await params;
   const outcome = await loadWorkspaceChrome(workspaceSlug);
   if (outcome.kind === "unauthenticated")
     redirect(
       "/login?next=" +
         encodeURIComponent(
-          sanitizeReturnUrl("/w/" + workspaceSlug + "/connections?tab=" + tab),
+          workspaceTarget("/w/" + workspaceSlug + "/connections", query),
         ),
     );
   if (outcome.kind === "not_found") notFound();
@@ -50,6 +52,7 @@ export default async function WorkspaceConnectionsPage({
   const people = outcome.view.participants.map(
     ({ participantId, displayName }) => ({ participantId, displayName }),
   );
+  const { tab } = query;
   const resolvedTab =
     tab === "held" || tab === "deliveries" ? tab : "connections";
 

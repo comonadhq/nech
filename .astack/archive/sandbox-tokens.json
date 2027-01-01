@@ -1,0 +1,543 @@
+{
+  "version": 1,
+  "change": "sandbox-tokens",
+  "base": "77ef267c90820d7a03a301556d06d8eef5d4da9d",
+  "scope": [
+    {
+      "path": ".astack/archive/scheduled-messages.json",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": ".astack/proof/sandbox-tokens.json",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": ".astack/proof/scheduled-messages.json",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": ".astack/sandbox-tokens-links.json",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/mcp-sessions.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/realtime.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/oauth-mcp.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/realtime.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/api/tests/sandbox-tokens.test.ts",
+      "obligation": "SANDBOX-03"
+    },
+    {
+      "path": "apps/app/e2e/sandbox-tokens.spec.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/connections/[connectionId]/sandbox/route.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/components/connections/sandbox-channels.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/components/connections/sandbox-tokens.tsx",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/app/src/lib/sandbox-tokens.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "docs/adr/0085-ephemeral-channel-scoped-sandbox-tokens.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "docs/plans/sandbox-tokens.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "formal/SandboxTokens.cfg",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "formal/SandboxTokens.tla",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/application/src/connections.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/application/src/participants.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/application/tests/b02-pre-dns-guards.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/auth/src/index.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/auth/src/principal.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/src/memory.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/src/rls.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/src/sandbox-tokens.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/src/schema/credentials.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b08-connections.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/conversation-read-rules.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/participant-access.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/db/tests/sandbox-tokens.test.ts",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/domain/src/connections.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/config.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/http.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/sandbox-tokens.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270207000100_sandbox_tokens.sql",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270207000200_sandbox_tokens_validate.sql",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzg_sandbox_tokens.sql",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzg_sandbox_tokens_validate.sql",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "SANDBOX-02"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "skills/nech/references/channels-and-threads.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tests/agent-default-access.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tests/public-agent-skill.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tests/secret-tools.test.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "SANDBOX-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "SANDBOX-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/sandbox-tokens.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/connections.ts",
+      "symbol": "CreateSandboxTokenInput"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "Message"
+    ],
+    "invariants": [
+      {
+        "name": "One source covers all permissions.",
+        "modelRef": "Monotonicity"
+      },
+      {
+        "name": "A sandbox cannot give access.",
+        "modelRef": "NoChaining"
+      },
+      {
+        "name": "Only selected Conversations permit access.",
+        "modelRef": "Isolation"
+      },
+      {
+        "name": "A revoke or the end time stops use.",
+        "modelRef": "Cutoff"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0085-ephemeral-channel-scoped-sandbox-tokens.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0085-ephemeral-channel-scoped-sandbox-tokens.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0085-ephemeral-channel-scoped-sandbox-tokens.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/sandbox-tokens-links.json",
+      "criteria": ["SANDBOX-01", "SANDBOX-02", "SANDBOX-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The database locks the source and checks each Conversation.",
+    "callersKnow": [
+      "Select the Conversations and the least access for the task."
+    ],
+    "deletionTest": "Without the restriction a reader could see another Channel.",
+    "alternatives": [
+      {
+        "name": "Check only the API",
+        "rejectedBecause": "A database writer could miss the rule."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/sandbox-tokens.ts",
+          "symbol": "createSandboxTokenInTx"
+        },
+        "modelAction": "Mint"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/sandbox-tokens.ts",
+          "symbol": "revokeSandboxTokenInTx"
+        },
+        "modelAction": "EndAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/rls.ts",
+          "symbol": "withRlsTransaction"
+        },
+        "modelAction": "Use"
+      }
+    ],
+    "omitted": [
+      "The database tests cover the limits and the rules for a guest."
+    ]
+  },
+  "model": {
+    "module": "formal/SandboxTokens.tla",
+    "config": "formal/SandboxTokens.cfg",
+    "dependencies": [],
+    "bounds": ["One token, two Channels and three actions."],
+    "fairness": [],
+    "invariants": ["Monotonicity", "NoChaining", "Isolation", "Cutoff"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/SandboxTokens.tla",
+      "action": "Mint",
+      "original": "rights \\subseteq Source",
+      "replacement": "rights \\subseteq Actions",
+      "defect": "N01: Give more access than the source.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Monotonicity"
+      }
+    },
+    {
+      "file": "formal/SandboxTokens.tla",
+      "action": "Mint",
+      "original": "actor = \"parent\"",
+      "replacement": "actor \\in {\"parent\",\"sandbox\"}",
+      "defect": "N02: Allow another sandbox.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoChaining"
+      }
+    },
+    {
+      "file": "formal/SandboxTokens.tla",
+      "action": "Use",
+      "original": "c \\in rooms /\\ c \\in member",
+      "replacement": "c \\in Channels /\\ c \\in member",
+      "defect": "N03: Ignore the list of Conversations.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Isolation"
+      }
+    },
+    {
+      "file": "formal/SandboxTokens.tla",
+      "action": "Use",
+      "original": "live /\\ parent /\\ ~expired",
+      "replacement": "live /\\ ~expired",
+      "defect": "N04: Ignore a revoked Connection.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Cutoff"
+      }
+    },
+    {
+      "file": "formal/SandboxTokens.tla",
+      "action": "Use",
+      "original": "live /\\ parent /\\ ~expired",
+      "replacement": "live /\\ parent",
+      "defect": "N05: Ignore the end time.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Cutoff"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats a transaction as one step. It does not model network delays or row locks."
+  ]
+}

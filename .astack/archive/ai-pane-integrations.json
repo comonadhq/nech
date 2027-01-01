@@ -1,0 +1,314 @@
+{
+  "version": 1,
+  "change": "ai-pane-integrations",
+  "base": "a94f4b628329fc9c8027f300f2737029ce557bdc",
+  "scope": [
+    {
+      "path": ".astack/ai-pane-integrations-links.json",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": ".astack/archive/channel-integration-builder.json",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": ".astack/proof/ai-pane-integrations.json",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": ".astack/proof/channel-integration-builder.json",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-agent-onboarding.spec.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/e2e/b11-requests-feed.spec.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/agent-setup-guide-card.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-credentials-card.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-destination-card.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-header-bar.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-list-sidebar.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/use-agent-onboarding.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-integration-builder.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-outputs.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-projects.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-switchboard.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/project-agent-connect-panel.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/use-connection-scopes.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-pane-chats.tsx",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-pane-content.tsx",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-update-instructions-dialog.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ask-field.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-parts.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/people/read-ai-chats.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/use-conversation-reader.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/use-conversation-view.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/lib/ai-pane-integrations-model.ts",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/src/lib/integration-builder-model.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/ai-pane-integrations.test.ts",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/tests/ai-update-dialog.test.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/people-access.test.tsx",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/people-pane.test.tsx",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/support/ai-integration-scene.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/app/tests/support/small-dom.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "docs/plans/ai-pane-integrations.md",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
+      "path": "formal/AiPaneIntegrations.cfg",
+      "obligation": "PANE-READ-01"
+    },
+    {
+      "path": "formal/AiPaneIntegrations.tla",
+      "obligation": "PANE-READ-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ai-pane-integrations.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/ai-pane-integrations-model.ts",
+      "symbol": "AiChannel"
+    },
+    "terms": ["Channel Instruction", "Workspace", "Channel", "Connection"],
+    "invariants": [
+      {
+        "name": "A private Channel outside membership stays hidden.",
+        "modelRef": "PrivateHidden"
+      },
+      {
+        "name": "Only active shared Channels offer setup.",
+        "modelRef": "SharedSetup"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/ai-pane-integrations-links.json",
+      "criteria": ["PANE-READ-01", "PANE-SETUP-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Names, versions and the order of Channels.",
+    "callersKnow": [
+      "The chat records carry the access of the viewer and the shell carries the instruction version."
+    ],
+    "deletionTest": "Without the membership filter a private name could enter a prompt.",
+    "alternatives": [
+      {
+        "name": "Filter only the visible rows",
+        "rejectedBecause": "The copied instructions could still include a hidden Channel."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/ai-pane-integrations-model.ts",
+          "symbol": "listReadChats"
+        },
+        "modelAction": "Choose"
+      }
+    ],
+    "omitted": [
+      "The interaction tests cover stopped access, route conflicts and clipboard actions."
+    ]
+  },
+  "model": {
+    "module": "formal/AiPaneIntegrations.tla",
+    "config": "formal/AiPaneIntegrations.cfg",
+    "dependencies": [],
+    "bounds": ["One Channel with both membership, privacy and archive states."],
+    "fairness": [],
+    "invariants": ["PrivateHidden", "SharedSetup"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiPaneIntegrations.tla",
+      "action": "Choose",
+      "original": "shown' = (member \\/ ~privateChannel)",
+      "replacement": "shown' = TRUE",
+      "defect": "N01: Show every private Channel.",
+      "expect": {
+        "kind": "invariant",
+        "name": "PrivateHidden"
+      }
+    },
+    {
+      "file": "formal/AiPaneIntegrations.tla",
+      "action": "Choose",
+      "original": "setup' = (member /\\ active)",
+      "replacement": "setup' = active",
+      "defect": "N02: Offer setup outside membership.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SharedSetup"
+      }
+    }
+  ],
+  "limits": [
+    "The model covers a single Channel. Tests check mixed chat lists and prompts for several projects."
+  ]
+}

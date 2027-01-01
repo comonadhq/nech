@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ai-listens.md"],
+  "tests": [
+    "apps/api/tests/lost-answer.test.ts",
+    "apps/api/tests/b24-readiness.test.ts",
+    "apps/api/tests/b21-doors.test.ts",
+    "apps/api/tests/mcp-tool-hints.test.ts",
+    "apps/api/tests/mcp-answer-format.test.ts",
+    "packages/application/tests/artefacts.test.ts",
+    "packages/db/tests/write-failure.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LOST-WRITE-01",
+      "controls": [
+        "lost-commit-person",
+        "lost-commit-no-key",
+        "lost-commit-workspace",
+        "lost-statement-invite",
+        "refused-write",
+        "write-failure-proof",
+        "write-failure-unknown",
+        "lost-commit-adapter",
+        "lost-read",
+        "lost-upload-ended"
+      ]
+    },
+    {
+      "criterion": "LOST-RETRY-01",
+      "controls": [
+        "lost-commit-key",
+        "lost-commit-redeem",
+        "lost-commit-answer",
+        "lost-commit-secret",
+        "b12-preflight-orphan",
+        "b12-scan-pipeline",
+        "lost-next-step"
+      ]
+    },
+    {
+      "criterion": "LOST-RELEASE-01",
+      "controls": ["lost-release", "b24-readiness"]
+    },
+    {
+      "criterion": "LOST-SECRET-01",
+      "controls": [
+        "b21-openapi-secret",
+        "b21-door-counts",
+        "b21-adapters-available"
+      ]
+    },
+    {
+      "criterion": "LOST-TITLES-01",
+      "controls": [
+        "mcp-tool-hints",
+        "mcp-effect-destructive",
+        "mcp-read-writes-nothing"
+      ]
+    },
+    {
+      "criterion": "LOST-FIELD-01",
+      "controls": [
+        "mcp-new-field",
+        "mcp-known-field",
+        "mcp-open-answers",
+        "mcp-own-answer"
+      ]
+    }
+  ],
+  "exemptions": []
+}

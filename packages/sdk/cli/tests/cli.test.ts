@@ -122,7 +122,7 @@ export function setup() {
     );
     expect(stdout + stderr).not.toContain(token);
     expect(stderr).not.toMatch(
-      /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
+      /Bearer \S+|nech_(?:sbx|pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
     );
     return { exit, stdout, stderr };
   }
@@ -180,7 +180,7 @@ describe("[control:b16-cli-redaction] secrets never reach diagnostics or pending
         failure(status, "API", text, { nested: [text] }),
       );
       expect(result.stdout).not.toMatch(
-        /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
+        /Bearer \S+|nech_(?:sbx|pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
       );
       expect(JSON.parse(result.stdout).error.details.nested).toEqual([
         Array(7).fill("[REDACTED]").join(" "),
@@ -548,7 +548,7 @@ describe("[control:b16-cli-memory-update] merge with an expected version", () =>
   });
 });
 
-describe("[control:b16-cli-lease] claimant actions use only the explicit receipt", () => {
+describe("[control:b16-cli-lease] claimant actions use only claim and renewal receipts", () => {
   test("renew and release require a receipt before any request", async () => {
     const f = setup();
     for (const action of ["renew", "release"])
@@ -1367,4 +1367,724 @@ test("[control:sh-cli-flag] messages send passes --sender-harness and rejects bl
   );
   expect(blankSpaces.exit).toBe(2);
   expect(f.calls).toHaveLength(1);
+});
+
+describe("[control:message-files-cli] a message with only a file", () => {
+  const file = {
+    type: "artefact_ref",
+    artefactId: other,
+    filename: "window.jpg",
+  };
+  test("the list and the thread print it, with and without --json", async () => {
+    const page = { messages: [{ id, blocks: [file] }], hasMore: false };
+    for (const args of [
+      ["messages", "list", "--conversation", id],
+      ["messages", "thread", other, "--conversation", id],
+    ])
+      for (const human of [true, false]) {
+        const result = await setup().run(args, () => Response.json(page), {
+          human,
+        });
+        expect({ args, exit: result.exit, stderr: result.stderr }).toEqual({
+          args,
+          exit: 0,
+          stderr: "",
+        });
+        expect(result.stdout).toContain("window.jpg");
+      }
+  });
+});
+
+test("[control:snooze-cli] inbox snooze sends an absolute UTC deadline and rejects bad durations locally", async () => {
+  const now = () => new Date("2028-02-01T12:00:00Z");
+  const snooze = (until: string) => [
+    "inbox",
+    "snooze",
+    "--thread",
+    id,
+    "--until",
+    until,
+  ];
+  for (const [duration, deadline] of [
+    ["1m", "2028-02-01T12:01:00.000Z"],
+    ["30m", "2028-02-01T12:30:00.000Z"],
+    ["3h", "2028-02-01T15:00:00.000Z"],
+    ["1d", "2028-02-02T12:00:00.000Z"],
+    ["30d", "2028-03-02T12:00:00.000Z"],
+  ] as const) {
+    const { run, calls } = setup();
+    const result = await run(snooze(duration), undefined, { deps: { now } });
+    expect(result.exit).toBe(0);
+    expect(JSON.parse(calls[0]?.body ?? "{}").until).toBe(deadline);
+  }
+  for (const duration of [
+    "31d",
+    "0m",
+    "3.5h",
+    "tomorrow",
+    "2028-02-01T12:00:59.999Z",
+    "2028-03-02T12:00:00.001Z",
+  ]) {
+    const { run, calls } = setup();
+    expect(
+      (await run(snooze(duration), undefined, { deps: { now } })).exit,
+    ).toBe(2);
+    expect(calls).toHaveLength(0);
+  }
+});
+
+describe("[control:wait-cli] nech wait", () => {
+  const timeout = (nextCursor: string) =>
+    Response.json({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+      nextCursor,
+    });
+  test("resolves a channel once, chains bounded waits and emits only the last JSON page", async () => {
+    const { run, calls } = setup();
+    const result = await run(
+      [
+        "wait",
+        "--conversation",
+        "#general",
+        "--thread",
+        other,
+        "--after",
+        "7",
+        "--unread-only",
+        "--limit",
+        "2",
+        "--timeout",
+        "2m",
+      ],
+      (url) => {
+        if (url.pathname === "/v1/workspace-shell")
+          return Response.json({
+            activeConversation: {
+              kind: "channel",
+              channel: { slug: "general", conversationId: id },
+            },
+          });
+        return timeout(String(6 + calls.length));
+      },
+    );
+    expect(result.exit).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+      nextCursor: "10",
+    });
+    expect(
+      calls.slice(1).map(({ url }) => Object.fromEntries(url.searchParams)),
+    ).toEqual(
+      ["55", "55", "10"].map((timeoutSeconds, i) => ({
+        afterCursor: String(i + 7),
+        conversationId: id,
+        threadRootMessageId: other,
+        unreadOnly: "true",
+        limit: "2",
+        timeoutSeconds,
+      })),
+    );
+  });
+  for (const args of [
+    ["wait", "--timeout", "0"],
+    ["inbox", "poll"],
+  ]) {
+    test(`${args.join(" ")} keeps the group prefix in the printed continuation`, async () => {
+      const { run, calls } = setup();
+      const result = await run(
+        [...args, "--prefix", "ops"],
+        () =>
+          args[0] === "wait"
+            ? timeout("9")
+            : Response.json({ items: [], hasMore: false, nextCursor: "9" }),
+        { human: true },
+      );
+      expect(result.exit).toBe(0);
+      expect(calls[0]?.url.searchParams.get("groupPrefix")).toBe("ops");
+      expect(result.stdout).toContain(
+        "Next: nech wait --after 9 --prefix ops\n",
+      );
+    });
+  }
+  test("quotes shell metacharacters in a printed group prefix", async () => {
+    const { run } = setup();
+    const result = await run(
+      ["wait", "--timeout", "0", "--prefix", "ops' $HOME"],
+      () => timeout("9"),
+      { human: true },
+    );
+    expect(result.stdout).toContain("--prefix 'ops'\\'' $HOME'\n");
+  });
+  test("stops on changed and prints the continuation for wait and poll", async () => {
+    for (const args of [
+      ["wait", "--timeout", "30m"],
+      ["wait", "--timeout", "30s"],
+      ["inbox", "poll"],
+    ]) {
+      const { run, calls } = setup();
+      const result = await run(
+        args,
+        () =>
+          Response.json({
+            changed: true,
+            timedOut: false,
+            items: [{ inboxCursor: "9" }],
+            hasMore: false,
+            nextCursor: "9",
+          }),
+        { human: true },
+      );
+      expect(result.stdout).toContain("Next: nech wait --after 9\n");
+      expect(result.stdout).not.toContain("--prefix");
+      expect(calls).toHaveLength(1);
+      if (args[0] === "wait")
+        expect(calls[0]?.url.searchParams.get("timeoutSeconds")).toBe(
+          args[2] === "30s" ? "30" : "55",
+        );
+    }
+  });
+  test("a signal ends a long wait without starting another request", async () => {
+    const { run, calls } = setup();
+    const controller = new AbortController();
+    const result = await run(
+      ["wait", "--timeout", "120"],
+      () => {
+        controller.abort();
+        return timeout("1");
+      },
+      { deps: { signal: controller.signal } },
+    );
+    expect(result.exit).toBe(130);
+    expect(calls).toHaveLength(1);
+  });
+  test.each([
+    ["--timeout", "31m"],
+    ["--timeout", "1.5"],
+    ["--limit", "51"],
+    ["--thread", other],
+  ])("rejects %s %s before making a request", async (flag, value) => {
+    const { run, calls } = setup();
+    expect((await run(["wait", flag, value])).exit).toBe(2);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+const claimedUntil = "2099-01-01T00:00:00.000Z";
+const receipt = () =>
+  Response.json({
+    request: { id },
+    claimedLeaseToken: 7,
+    claimedLeaseExpiresAt: claimedUntil,
+  });
+
+describe("saved claims", () => {
+  test("renew updates a private receipt and only the matching profile and workspace can use it", async () => {
+    const f = setup();
+    const env = {
+      NECH_CONFIG_DIR: join(f.HOME, "private"),
+      NECH_PROFILE: "../../train",
+    };
+    expect(
+      (await f.run(["requests", "claim", id], receipt, { env })).exit,
+    ).toBe(0);
+    const dir = join(env.NECH_CONFIG_DIR, "claims");
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    const file = join(dir, readdirSync(dir)[0] ?? "");
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      requestId: id,
+      profile: env.NECH_PROFILE,
+      workspaceId: id,
+      leaseToken: 7,
+      leaseExpiresAt: claimedUntil,
+    });
+    const renew = ["requests", "renew", id];
+    for (const otherEnv of [
+      { NECH_PROFILE: "other" },
+      { NECH_WORKSPACE_ID: other },
+    ])
+      expect(
+        (await f.run(renew, undefined, { env: { ...env, ...otherEnv } })).exit,
+      ).toBe(2);
+    expect(
+      (
+        await f.run(
+          renew,
+          () =>
+            Response.json({
+              requestId: id,
+              leaseToken: 8,
+              leaseExpiresAt: "2099-02-02T00:00:00Z",
+            }),
+          { env },
+        )
+      ).exit,
+    ).toBe(0);
+    expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+      leaseToken: 7,
+    });
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      leaseToken: 8,
+      leaseExpiresAt: "2099-02-02T00:00:00Z",
+    });
+    await f.run(
+      ["requests", "release", id, "--lease-token", "3"],
+      () => failure(409, "CLAIM_LEASE_STALE"),
+      { env },
+    );
+    expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+      leaseToken: 3,
+    });
+    await f.run(
+      ["requests", "ask-input", id, "--question", "When?"],
+      undefined,
+      { env },
+    );
+    expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+      leaseToken: 8,
+    });
+    expect(
+      (await f.run(["requests", "claim", "../../bad"], receipt, { env })).exit,
+    ).toBe(2);
+  });
+  for (const args of [
+    ["respond", id, "--text", "Done"],
+    ["release", id],
+    ["fail", id],
+  ]) {
+    test(
+      args[0] + " uses and clears the receipt on success or lost lease",
+      async () => {
+        const f = setup();
+        for (const reply of [
+          undefined,
+          () => failure(409, "REQUEST_EXPIRED"),
+        ]) {
+          await f.run(["requests", "claim", id], receipt);
+          await f.run(["requests", ...args], reply);
+          expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+            leaseToken: 7,
+          });
+          expect((await f.run(["requests", "renew", id])).exit).toBe(2);
+        }
+      },
+    );
+  }
+});
+
+describe("requests run", () => {
+  const start = ["requests", "run", "--json"];
+  const single = [...start, "--request", id];
+  const child = (program: string) => ["--", "node", "-e", program];
+  function answer(url: URL) {
+    switch (url.pathname) {
+      case "/v1/requests":
+        return Response.json({ requests: [{ id: other }, { id }] });
+      case "/v1/requests/claim":
+        return receipt();
+      case "/v1/requests/status":
+        return Response.json({
+          request: {
+            id,
+            conversationId: other,
+            title: "Train",
+            body: "Check dates",
+            input: { day: 2 },
+            threadRootMessageId: other,
+            lease: { token: 7 },
+            status: "accepted",
+          },
+        });
+      case "/v1/requests/renew-lease":
+        return Response.json({
+          requestId: id,
+          leaseToken: 8,
+          leaseExpiresAt: claimedUntil,
+        });
+      default:
+        return Response.json({ ok: true });
+    }
+  }
+  test("help describes how to run a command and override a saved receipt", async () => {
+    const { stdout } = await setup().run(["requests", "run", "--help"]);
+    expect(stdout).toContain("requests run --ready");
+    expect(stdout).toContain("saved claim");
+  });
+  test("keep the receipt when a conflicting key or invalid response leaves the claim active", async () => {
+    const f = setup();
+    await f.run(["requests", "claim", id], receipt);
+    await f.run(["requests", "release", id], () =>
+      failure(409, "IDEMPOTENCY_CONFLICT"),
+    );
+    expect((await f.run(["requests", "renew", id], answer)).exit).toBe(0);
+    await f.run(["requests", "release", id], answer);
+    const r = await f.run(
+      [...single, ...child("")],
+      (url) =>
+        url.pathname.endsWith("/respond")
+          ? failure(400, "INVALID_INPUT")
+          : answer(url),
+      { human: true },
+    );
+    expect(r.exit).toBe(2);
+    expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+      text: "Completed.",
+    });
+    expect((await f.run(["requests", "release", id], answer)).exit).toBe(0);
+  });
+  test("reject invalid options and a missing command before contacting Nech", async () => {
+    const f = setup();
+    for (const args of [
+      [],
+      ["--"],
+      ["--request", "bad", ...child("")],
+      ["--request", id, "--ready", ...child("")],
+      ["--on-failure", "skip", ...child("")],
+      ["--lease-seconds", "59", ...child("")],
+      ["--other", ...child("")],
+    ]) {
+      expect(
+        (await f.run([...start, ...args], answer, { human: true })).exit,
+      ).toBe(2);
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+  test("no ready requests is a successful no-op", async () => {
+    const f = setup();
+    const args = ["requests", "run", ...child("process.exit(1)")];
+    for (const json of [true, false]) {
+      const r = await f.run(
+        json ? ["--json", ...args] : args,
+        () => Response.json({ requests: [] }),
+        { human: true },
+      );
+      expect(r.exit).toBe(0);
+      expect(json ? JSON.parse(r.stdout) : r.stdout.trim()).toEqual(
+        json
+          ? { ran: false, reason: "no_ready_requests" }
+          : "No ready requests available.",
+      );
+    }
+  });
+  test("try the next ready task on conflict and pass only literal args and request data to a worker", async () => {
+    const f = setup();
+    const r = await f.run(
+      [
+        ...start,
+        "--ready",
+        "--conversation",
+        other,
+        "--match-capabilities",
+        "--lease-seconds",
+        "60",
+        ...child(`
+      const e=process.env;
+      console.log(JSON.stringify([e.NECH_REQUEST_ID,e.NECH_CONVERSATION_ID,e.NECH_REQUEST_TITLE,e.NECH_REQUEST_BODY,e.NECH_REQUEST_LEASE_TOKEN,e.NECH_REQUEST_INPUT_JSON,e.NECH_REQUEST_THREAD_ROOT_ID,e.NECH_TOKEN==="nech_pat_testSecret",process.argv.slice(1)]))
+    `),
+        "--",
+        "--token",
+        "$(echo bad)",
+      ],
+      (url, body) =>
+        body.includes('"requestId":"' + other + '"')
+          ? failure(409, "CONFLICT")
+          : answer(url),
+      { human: true },
+    );
+    expect(r.exit, r.stderr).toBe(0);
+    expect(Object.fromEntries(f.calls[0]?.url.searchParams ?? [])).toEqual({
+      role: "claimable",
+      readyOnly: "true",
+      limit: "20",
+      conversationId: other,
+      matchCapabilities: "true",
+    });
+    expect(f.calls.map((c) => c.url.pathname)).toEqual([
+      "/v1/requests",
+      "/v1/requests/claim",
+      "/v1/requests/claim",
+      "/v1/requests/status",
+      "/v1/requests/respond",
+    ]);
+    const bodies = f.calls.filter((c) => c.body).map((c) => JSON.parse(c.body));
+    expect(new Set(bodies.map((b) => b.idempotencyKey)).size).toBe(3);
+    expect(bodies[1]).toMatchObject({ leaseSeconds: 60, requestId: id });
+    expect(bodies[2]).toMatchObject({ requestId: id, leaseToken: 7 });
+    expect(JSON.parse(bodies[2].text)).toEqual([
+      id,
+      other,
+      "Train",
+      "Check dates",
+      "7",
+      '{"day":2}',
+      other,
+      false,
+      ["--token", "$(echo bad)"],
+    ]);
+    expect((await f.run(["requests", "renew", id])).exit).toBe(2);
+  });
+  test("renew while running and respond with the latest token and bounded Unicode", async () => {
+    const f = setup();
+    const r = await f.run(
+      [
+        ...single,
+        ...child('setTimeout(()=>console.log("😀".repeat(14000)),80)'),
+      ],
+      answer,
+      { human: true, deps: { renewAfterMs: () => 20 } },
+    );
+    expect(r.exit, r.stderr).toBe(0);
+    expect(f.calls[0]?.url.pathname).toBe("/v1/requests/claim");
+    expect(f.calls.some((c) => c.url.pathname.endsWith("/renew-lease"))).toBe(
+      true,
+    );
+    expect(JSON.parse(f.calls.at(-1)?.body ?? "")).toMatchObject({
+      text: "😀".repeat(12000),
+      leaseToken: 8,
+    });
+  });
+  for (const action of ["release", "fail"]) {
+    test("nonzero exit calls " + action, async () => {
+      const f = setup();
+      const r = await f.run(
+        [
+          ...single,
+          ...(action === "release" ? ["--on-failure", "release"] : []),
+          ...child(
+            'console.error("nech_pat_fake "+ "a".repeat(3000));process.exitCode=2',
+          ),
+        ],
+        answer,
+        { human: true },
+      );
+      expect(r.exit).toBe(1);
+      expect(f.calls.at(-1)?.url.pathname).toBe("/v1/requests/" + action);
+      const body = JSON.parse(f.calls.at(-1)?.body ?? "");
+      expect(body.leaseToken).toBe(7);
+      if (action === "fail") {
+        expect(body.reason).toHaveLength(2000);
+        expect(body.reason).toStartWith("[REDACTED]");
+      }
+      expect((await f.run(["requests", "release", id])).exit).toBe(2);
+    });
+  }
+  for (const reason of ["lost lease", "SIGINT"]) {
+    test.skipIf(process.platform === "win32")(
+      reason + " stops a subprocess holding the pipes after its parent exits",
+      async () => {
+        const f = setup();
+        const controller = new AbortController();
+        const pidFile = join(f.HOME, "pid");
+        const background = `
+          const { renameSync, writeFileSync } = require("node:fs");
+          const [, path, parent] = process.argv;
+          process.on("SIGTERM", () => writeFileSync(path + ".term", ""));
+          const ready = setInterval(() => {
+            if (process.ppid === Number(parent)) return;
+            clearInterval(ready);
+            writeFileSync(path + ".tmp", String(process.pid));
+            renameSync(path + ".tmp", path);
+          }, 10);
+          setTimeout(() => process.exit(1), 4000);
+        `;
+        const worker = `
+          require("node:child_process").spawn(process.execPath,
+            ["-e", process.argv[1], process.argv[2], String(process.pid)],
+            { stdio: "inherit" }).unref();
+        `;
+        const run = f.run(
+          [...single, ...child(worker), background, pidFile],
+          (url) => {
+            if (!url.pathname.endsWith("renew-lease") || !existsSync(pidFile))
+              return answer(url);
+            if (reason === "SIGINT") controller.abort("SIGINT");
+            return failure(409, "CLAIM_LEASE_STALE");
+          },
+          {
+            human: true,
+            deps: { renewAfterMs: () => 25, signal: controller.signal },
+          },
+        );
+        const deadline = Date.now() + 2500;
+        while (!existsSync(pidFile) && Date.now() < deadline)
+          await Bun.sleep(10);
+        const pid = Number(readFileSync(pidFile, "utf8"));
+        if (!Number.isSafeInteger(pid) || pid <= 1)
+          throw Error("Invalid worker PID");
+        const alive = () => {
+          try {
+            return process.kill(pid, 0);
+          } catch (error) {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "ESRCH"
+            )
+              return false;
+            throw error;
+          }
+        };
+        try {
+          while (alive() && Date.now() < deadline) await Bun.sleep(10);
+          expect(alive()).toBe(false);
+          expect(existsSync(pidFile + ".term")).toBe(true);
+          expect((await run).exit).toBe(reason === "SIGINT" ? 130 : 5);
+          expect(f.calls.at(-1)?.url.pathname).toBe(
+            reason === "SIGINT"
+              ? "/v1/requests/release"
+              : "/v1/requests/renew-lease",
+          );
+        } finally {
+          if (alive()) process.kill(pid, "SIGKILL");
+          await run;
+        }
+      },
+    );
+  }
+  for (const interrupt of [false, true]) {
+    test(
+      interrupt
+        ? "SIGINT releases even with the session aborted"
+        : "lost lease stops the child without any response",
+      async () => {
+        const f = setup();
+        const controller = new AbortController();
+        const r = await f.run(
+          [...single, ...child("setInterval(()=>{},10000)")],
+          (url) => {
+            if (url.pathname.endsWith("renew-lease")) {
+              if (interrupt) controller.abort("SIGINT");
+              return failure(409, "CLAIM_LEASE_STALE");
+            }
+            return answer(url);
+          },
+          {
+            human: true,
+            deps: { renewAfterMs: () => 60, signal: controller.signal },
+          },
+        );
+        expect(r.exit).not.toBe(0);
+        if (!interrupt) expect(r.stderr).toMatch(/lease/i);
+        expect(f.calls.at(-1)?.url.pathname).toBe(
+          interrupt ? "/v1/requests/release" : "/v1/requests/renew-lease",
+        );
+        expect((await f.run(["requests", "renew", id])).exit).toBe(2);
+      },
+    );
+  }
+});
+
+test("[control:schedule-cli] use exactly one time flag and keep the UTC deadline", async () => {
+  const now = () => new Date("2028-02-01T12:00:00Z");
+  const args = [
+    "messages",
+    "schedule",
+    "--conversation",
+    id,
+    "--text",
+    "Invoice",
+  ];
+  for (const flags of [
+    [],
+    ["--in", "0m"],
+    ["--in", "31d"],
+    ["--in", "1h", "--at", "2028-02-01T14:00:00Z"],
+    ["--at", "1m"],
+    ["--at", "2028-02-01T12:00:59Z"],
+  ]) {
+    const { run, calls } = setup();
+    expect(
+      (await run([...args, ...flags], undefined, { deps: { now } })).exit,
+    ).toBe(2);
+    expect(calls).toHaveLength(0);
+  }
+  for (const flags of [
+    ["--in", "1m"],
+    ["--at", "2028-02-01T13:01:00+01:00"],
+  ]) {
+    const { run, calls } = setup();
+    expect(
+      (await run([...args, ...flags], undefined, { deps: { now } })).exit,
+    ).toBe(0);
+    expect(JSON.parse(calls[0]?.body ?? "{}").sendAt).toBe(
+      "2028-02-01T12:01:00.000Z",
+    );
+  }
+});
+
+test("structured-data-cli", async () => {
+  const data = { total: 42 };
+  const json = JSON.stringify(data);
+  for (const command of ["send", "schedule", "edit"]) {
+    const f = setup();
+    const file = join(f.HOME, "invoice.json");
+    writeFileSync(file, json);
+    const input =
+      command === "send"
+        ? ["--data", json]
+        : [
+            "--data-file",
+            command === "schedule" ? file : "-",
+            "--text",
+            "Ready",
+          ];
+    const flags =
+      command === "edit"
+        ? [id, "--expected-revision", "0"]
+        : command === "schedule"
+          ? ["--in", "5m", ...key]
+          : key;
+    const result = await f.run(
+      [
+        "messages",
+        command,
+        ...flags,
+        "--conversation",
+        id,
+        ...input,
+        "--data-title",
+        "Invoice",
+        "--data-schema",
+        "invoice.summary",
+      ],
+      undefined,
+      { input: json },
+    );
+    expect(result.exit, result.stderr).toBe(0);
+    expect(JSON.parse(f.calls[0]?.body ?? "{}").blocks).toEqual([
+      ...(command === "send" ? [] : [{ type: "text", text: "Ready" }]),
+      { type: "data", data, title: "Invoice", schema: "invoice.summary" },
+    ]);
+  }
+  for (const flags of [
+    ["--data", "[]"],
+    ["--data", JSON.stringify({ items: Array(200).fill(null) })],
+    ["--data", JSON.stringify({ note: "\u0000" })],
+    ["--data", "{"],
+    ["--data-title", "A"],
+    ["--data", json, "--data-file", "-"],
+    ["--data-file", "-", "--text-stdin"],
+    ["--data", '{"__proto__":true}'],
+  ]) {
+    const f = setup();
+    expect(
+      (
+        await f.run([
+          "messages",
+          "send",
+          "--conversation",
+          id,
+          ...flags,
+          ...key,
+        ])
+      ).exit,
+    ).toBe(2);
+    expect(f.calls).toHaveLength(0);
+  }
 });

@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "change": "scheduled-messages",
+  "base": "07f71058a1da2c5d3cbdf125cd5ee853cc5b83d9",
+  "scope": [
+    {
+      "path": ".astack/archive/existing-client-instructions.json",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": ".astack/proof/existing-client-instructions.json",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": ".astack/proof/scheduled-messages.json",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": ".astack/scheduled-messages-links.json",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/app/e2e/scheduled-messages.spec.ts",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/scheduled/route.ts",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-file-drop.tsx",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/app/src/components/shell/scheduled-messages.tsx",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/app/src/lib/kept-texts.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/app/src/lib/scheduled-messages.ts",
+      "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/worker/src/governance.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/worker/src/index.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/worker/src/scheduled-messages.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/worker/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "docs/adr/0084-scheduled-follow-up-posts.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "docs/plans/scheduled-messages.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "formal/ScheduledMessages.cfg",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "formal/ScheduledMessages.tla",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/src/scheduled-sweep.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/db/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/domain/src/message-keys.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/domain/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/src/scheduled-messages.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/runtime/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270206000100_scheduled_messages.sql",
+      "obligation": "SCHEDULE-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzf_scheduled_messages.sql",
+      "obligation": "SCHEDULE-03"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "SCHEDULE-03"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "skills/nech/references/channels-and-threads.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "SCHEDULE-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/scheduled-messages.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "ScheduleMessage"
+    },
+    "terms": [
+      "Participant",
+      "Message",
+      "Conversation",
+      "Connection",
+      "Pending Answer"
+    ],
+    "invariants": [
+      {
+        "name": "Only the sender and Agent Owner can read the schedule.",
+        "modelRef": "Privacy"
+      },
+      {
+        "name": "A scheduled Message goes out at most once.",
+        "modelRef": "Once"
+      },
+      {
+        "name": "A cancelled Message never goes out.",
+        "modelRef": "Exclusion"
+      },
+      {
+        "name": "Only current access permits a post.",
+        "modelRef": "Authority"
+      },
+      {
+        "name": "A reply that needs a person waits.",
+        "modelRef": "Governance"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0084-scheduled-follow-up-posts.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0084-scheduled-follow-up-posts.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0084-scheduled-follow-up-posts.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/scheduled-messages-links.json",
+      "criteria": ["SCHEDULE-01", "SCHEDULE-02", "SCHEDULE-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "One row lock protects the decision to cancel, send, hold or refuse a post.",
+    "callersKnow": ["Choose a UTC time and keep the same key for a retry."],
+    "deletionTest": "Without the pending state check a second worker could post again.",
+    "alternatives": [
+      {
+        "name": "Queue the text with a timer",
+        "rejectedBecause": "Access and approval can change before the timer runs."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "listScheduledMessagesInTx"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "cancelScheduledMessageInTx"
+        },
+        "modelAction": "Cancel"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/scheduled-sweep.ts",
+          "symbol": "sweepScheduledMessages"
+        },
+        "modelAction": "Sweep"
+      }
+    ],
+    "omitted": [
+      "Database tests check the exact access rules and the browser checks local time."
+    ]
+  },
+  "model": {
+    "module": "formal/ScheduledMessages.tla",
+    "config": "formal/ScheduledMessages.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One row, three readers, two values for each of time, access and review."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "Once",
+      "Exclusion",
+      "Authority",
+      "Governance",
+      "Privacy"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ScheduledMessages.tla",
+      "action": "Sweep",
+      "original": "/\\ status = \"pending\"",
+      "replacement": "/\\ status \\in {\"pending\",\"sent\"}",
+      "defect": "N01: Let a second worker post again.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Once"
+      }
+    },
+    {
+      "file": "formal/ScheduledMessages.tla",
+      "action": "Sweep",
+      "original": "/\\ status = \"pending\"",
+      "replacement": "/\\ status \\in {\"pending\",\"cancelled\"}",
+      "defect": "N02: Let a worker take a cancelled row.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Exclusion"
+      }
+    },
+    {
+      "file": "formal/ScheduledMessages.tla",
+      "action": "Sweep",
+      "original": "IF ~allowed THEN",
+      "replacement": "IF FALSE THEN",
+      "defect": "N03: Ignore lost access.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Authority"
+      }
+    },
+    {
+      "file": "formal/ScheduledMessages.tla",
+      "action": "Sweep",
+      "original": "ELSE IF review THEN",
+      "replacement": "ELSE IF FALSE THEN",
+      "defect": "N04: Bypass review.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Governance"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats a database transaction as one step. It omits delivery retries and checks the effect of authority as a single decision."
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/early-text.md"],
+  "tests": [
+    "apps/app/e2e/early-text.spec.ts",
+    "apps/app/e2e/sign-in-focus.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "EARLY-TEXT-01",
+      "controls": ["sign-in-early-text"]
+    },
+    {
+      "criterion": "EARLY-TEXT-02",
+      "controls": ["workspace-early-text", "invite-early-text"]
+    },
+    {
+      "criterion": "SIGN-IN-FOCUS-01",
+      "controls": ["sign-in-focus"]
+    }
+  ],
+  "exemptions": []
+}

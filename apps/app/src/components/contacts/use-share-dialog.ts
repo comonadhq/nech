@@ -17,6 +17,7 @@ import {
   isExternalContactActiveAt,
   isShareLinkLiveAt,
 } from "./external-access";
+import { settlePress } from "./late-press";
 import {
   buildShareInput,
   createShareForm,
@@ -26,6 +27,7 @@ import {
 import { useExternalExpiryClock } from "./use-external-expiry-clock";
 
 const ACCESS_POLL_MS = 5_000;
+const DONE = { kind: "done" } as const;
 
 interface CreatedLink {
   readonly invitationId: string;
@@ -108,6 +110,34 @@ export function useShareDialog(options: {
     }
   }
 
+  async function press(
+    action: "approve" | "revoke",
+    contactId: string,
+  ): Promise<void> {
+    const guest = guests.data?.contacts.find(({ id }) => id === contactId);
+    if (busy || guest === undefined) return;
+    options.onBusyChange(true);
+    setWriteError(null);
+    try {
+      const outcome = await (action === "approve"
+        ? submitContactTransition(workspaceSlug, action, contactId)
+        : deleteWorkspaceContact(
+            workspaceSlug,
+            contactId,
+            "Stopped in the Share dialog",
+          ));
+      const settled = outcome.ok
+        ? DONE
+        : await settlePress(workspaceSlug, action, guest, outcome);
+      if (settled.kind === "done") options.onChanged?.();
+      else setWriteError(settled.text);
+      const reads = Promise.all([links.refetch(), guests.refetch()]);
+      if (settled.kind !== "unknown") await reads;
+    } finally {
+      options.onBusyChange(false);
+    }
+  }
+
   return {
     form,
     setForm,
@@ -151,20 +181,7 @@ export function useShareDialog(options: {
             link?.invitationId === invitationId ? null : link,
           ),
       ),
-    stopGuest: (contactId: string) =>
-      write(
-        () =>
-          deleteWorkspaceContact(
-            workspaceSlug,
-            contactId,
-            "Stopped in the Share dialog",
-          ),
-        () => undefined,
-      ),
-    letIn: (contactId: string) =>
-      write(
-        () => submitContactTransition(workspaceSlug, "approve", contactId),
-        () => undefined,
-      ),
+    stopGuest: (contactId: string) => press("revoke", contactId),
+    letIn: (contactId: string) => press("approve", contactId),
   };
 }

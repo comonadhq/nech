@@ -12,6 +12,7 @@ import { Switchboard } from "../../components/marketing/switchboard";
 import { WaitlistAction } from "../../components/marketing/waitlist-action";
 import { WaysIn } from "../../components/marketing/ways-in";
 import { HomeFaq, WhatIsNech } from "../../components/marketing/what-is-nech";
+import { YouDecide } from "../../components/marketing/you-decide";
 import { SiteFooter } from "../../components/site-footer";
 import { homeJsonLd } from "../../lib/entity-copy";
 import { pageMetadata } from "../../lib/public-page/page";
@@ -26,6 +27,7 @@ export default function Home() {
         <Hero action={<WaitlistAction tone="light" />} />
         <Switchboard />
         <AppPreview />
+        <YouDecide />
         <Relay />
         <Memory />
         <WaysIn />

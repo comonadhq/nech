@@ -4,6 +4,7 @@ import { getTableConfig, PgDialect, type PgTable } from "drizzle-orm/pg-core";
 import postgres from "postgres";
 import { publicSchema } from "../packages/db/src/schema/workspaces";
 import type { Result } from "./result";
+import { stackSetting } from "./stack-settings";
 import {
   renderWorkspaceBlockedTermsBody,
   WORKSPACE_BLOCKED_TERMS_FUNCTION_SIGNATURE,
@@ -430,6 +431,22 @@ function parseSqlTablesFromStripped(
   statements: readonly string[],
 ): readonly TableSpec[] {
   const tables: TableSpec[] = [];
+  const namedUniques = new Map<string, string>();
+  const uniquePattern =
+    /^(?:constraint\s+([a-z_][a-z0-9_]*)\s+)?unique(?:\s+nulls\s+(?:not\s+)?distinct)?\s*\(([^)]+)\)/i;
+  function recordUnique(
+    table: string,
+    clause: string,
+    uniques: Set<string>,
+  ): boolean {
+    const match = uniquePattern.exec(clause);
+    if (!match?.[2]) return false;
+    const columns = "(" + match[2].replace(/\s/g, "").toLowerCase() + ")";
+    uniques.add(columns);
+    if (match[1])
+      namedUniques.set(table + "." + match[1].toLowerCase(), columns);
+    return true;
+  }
   const headerPattern =
     /create\s+table\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(/gi;
 
@@ -502,19 +519,8 @@ function parseSqlTablesFromStripped(
         continue;
       }
 
-      const uniqueMatch =
-        /^(?:constraint\s+[a-z_][a-z0-9_]*\s+)?unique\s*\(([^)]+)\)/i.exec(
-          normalized,
-        );
-      if (uniqueMatch !== null) {
-        const cols = (uniqueMatch[1] ?? "")
-          .split(",")
-          .map((col) => col.trim().toLowerCase())
-          .join(",");
-        uniqueConstraints.add(`(${cols})`);
+      if (recordUnique(schema + "." + name, normalized, uniqueConstraints))
         continue;
-      }
-
       if (
         /^(constraint|primary\s+key|unique|foreign\s+key|check)\b/i.test(
           normalized,
@@ -627,18 +633,23 @@ function parseSqlTablesFromStripped(
               }
               continue;
             }
-            const addUniqueMatch =
-              /^add\s+(?:constraint\s+[a-z_][a-z0-9_]*\s+)?unique\s*\(([^)]+)\)/i.exec(
+            const drop =
+              /^drop\s+constraint\s+(?:if\s+exists\s+)?([a-z_][a-z0-9_]*)/i.exec(
                 clause,
               );
-            if (addUniqueMatch !== null) {
-              const cols = (addUniqueMatch[1] ?? "")
-                .split(",")
-                .map((col) => col.trim().toLowerCase())
-                .join(",");
-              mutableUniques.add(`(${cols})`);
+            const table = schema + "." + tableName;
+            if (drop?.[1]) {
+              const key = table + "." + drop[1].toLowerCase();
+              const columns = namedUniques.get(key);
+              if (columns) mutableUniques.delete(columns);
+              namedUniques.delete(key);
               continue;
             }
+            if (
+              /^add /i.test(clause) &&
+              recordUnique(table, clause.slice(4), mutableUniques)
+            )
+              continue;
             const addFkMatch =
               /^add\s+(?:constraint\s+[a-z_][a-z0-9_]*\s+)?foreign\s+key\s*\(([^)]+)\)\s+references\s+([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\s*\(([^)]+)\)/i.exec(
                 clause,
@@ -1768,6 +1779,13 @@ async function checkLiveDatabase(
   const errors: string[] = [];
   const client = postgres(connectionString, { max: 1, prepare: false });
   try {
+    const publicTemporary = await client`
+      select from pg_database d
+      cross join lateral aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) held
+      where d.datname = current_database() and held.grantee = 0 and held.privilege_type = 'TEMPORARY'`;
+    if (publicTemporary.length > 0)
+      errors.push("live database gives TEMPORARY to PUBLIC");
+
     const rlsRows = await client<
       {
         nspname: string;
@@ -2333,6 +2351,7 @@ async function checkLiveDatabase(
     for (const signature of [
       "private.lock_active_guest_contact(uuid, uuid)",
       "private.contact_history_mode(uuid, uuid)",
+      "private.can_replace_contact_credential(uuid, uuid)",
     ]) {
       const governanceLock =
         signature === "private.lock_active_guest_contact(uuid, uuid)";
@@ -2745,10 +2764,7 @@ export async function checkSchemaDrift(
 
 async function main(args: readonly string[]): Promise<number> {
   const liveFlag = args.includes("--live");
-  const liveUrl = liveFlag
-    ? (process.env.NECH_DRIFT_DB_URL ??
-      "postgresql://postgres:postgres@127.0.0.1:55322/postgres")
-    : process.env.NECH_DRIFT_DB_URL;
+  const liveUrl = liveFlag ? stackSetting("NECH_TEST_ADMIN_DB_URL") : undefined;
 
   const verdict = await checkSchemaDrift(
     liveUrl !== undefined ? { liveConnectionString: liveUrl } : {},

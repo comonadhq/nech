@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AI_SETUP_APPS } from "../../../packages/contracts/src/ai-setup-guide";
+import { AI_APPS } from "../src/lib/app-steps";
 import { GET as llmsTxt } from "../src/app/llms.txt/route";
 import type { PublicPath } from "../src/content/public-paths";
 import { PUBLIC_PATHS } from "../src/content/registry";
@@ -29,6 +29,7 @@ describe("a fact that stands on more than one page", () => {
     "/compare/slack",
     "/compare/mattermost",
     "/compare/agentmail",
+    "/compare/vercel-board",
   ] as const)("%s names the agents that need a token", (path) => {
     expect(markdownOf(path)).toContain(
       "for agents that can't open a browser sign-in, such as self-made agents and CLI agents in headless runs [",
@@ -51,10 +52,35 @@ describe("a fact that stands on more than one page", () => {
   });
 
   test("the quickstarts start with the setup with one prompt, and name each app that a person must connect by hand", () => {
-    const apps = AI_SETUP_APPS.map(({ name }) => name);
-    expect(apps).toEqual(["ChatGPT", "Claude", "Grok"]);
+    const names = AI_APPS.map(({ name }) => name);
+    expect(names).toEqual(
+      expect.arrayContaining(["ChatGPT", "Claude", "Grok"]),
+    );
     expect(markdownOf("/docs/quickstarts")).toStartWith(
       "Paste one prompt in a coding agent such as Claude Code or Codex, and it connects itself to Nech after you press Allow. In ChatGPT, Claude or Grok on the web, add Nech in the menu first.\n\n## Connect with one prompt\n",
+    );
+  });
+
+  test("[control:apps-public-rows] the page of the agents gives each app its limit or its button, and the page and the day of the check", () => {
+    const hub = markdownOf("/docs/agents");
+    for (const app of AI_APPS) {
+      expect(hub, app.slug).toContain(
+        `Read on 25 December 2026: ${app.pages.map(({ name, url }) => `[${name}](${url})`).join(", ")}.`,
+      );
+      expect(hub, app.slug).toContain(app.connects ? app.plan : app.reason);
+    }
+  });
+
+  test("[control:apps-end-of-steps] a guide of an everyday app ends its steps with the app, and a coding tool keeps the step for its instructions", () => {
+    for (const slug of ["chatgpt", "claude", "grok", "muse"] as const) {
+      const guide = markdownOf(`/docs/agents/${slug}`);
+      expect(guide, slug).not.toContain("Choose your project channel");
+      expect(guide, slug).toContain(
+        "copy the **Bot prompt** into your app. The rest of this page is for a team that builds software.",
+      );
+    }
+    expect(markdownOf("/docs/agents/codex")).toContain(
+      "Choose your project channel",
     );
   });
 

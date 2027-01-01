@@ -136,6 +136,7 @@ export const invitations = pgTable(
       .notNull(),
     pinnedThreadRootId: uuid("pinned_thread_root_id"),
     requireApproval: boolean("require_approval").default(true).notNull(),
+    aisAnswerAlone: boolean("ais_answer_alone").default(false).notNull(),
     credentialTtlSeconds: integer("credential_ttl_seconds"),
     hardExpiresAt: timestamp("hard_expires_at", { withTimezone: true }),
     note: text("note"),
@@ -383,6 +384,7 @@ export const conversations = pgTable(
 export const channels = pgTable(
   "channels",
   {
+    groupPath: text("group_path"),
     conversationId: uuid("conversation_id").primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     slug: text("slug").notNull(),
@@ -398,6 +400,9 @@ export const channels = pgTable(
   },
   (table) => [
     unique("channels_workspace_slug_key").on(table.workspaceId, table.slug),
+    index("channels_workspace_group_path_idx")
+      .on(table.workspaceId, table.groupPath.op("text_pattern_ops"))
+      .where(sql`${table.groupPath} is not null`),
     unique("channels_workspace_conversation_key").on(
       table.workspaceId,
       table.conversationId,
@@ -476,6 +481,8 @@ export const messages = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     senderParticipantId: uuid("sender_participant_id").notNull(),
+    syncExternal: boolean("sync_external").notNull().default(true),
+    externalSyncId: uuid("external_sync_id"),
     senderHarness: text("sender_harness"),
     sequence: bigint("sequence", { mode: "bigint" }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
@@ -867,6 +874,230 @@ export const channelInstructionVersions = pgTable(
   ],
 );
 
+export const messageReactions = pgTable(
+  "message_reactions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    reaction: text("reaction").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.messageId,
+        table.participantId,
+        table.reaction,
+      ],
+    }),
+    foreignKey({
+      name: "message_reactions_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_reactions_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_reactions_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+export const scheduledMessages = pgTable(
+  "scheduled_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    sourceConnectionId: uuid("source_connection_id"),
+    threadRootMessageId: uuid("thread_root_message_id"),
+    broadcastToChannel: boolean("broadcast_to_channel")
+      .default(false)
+      .notNull(),
+    blocks: jsonb("blocks").notNull(),
+    mentionParticipantIds: uuid("mention_participant_ids")
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
+    senderHarness: text("sender_harness"),
+    sendAt: timestamp("send_at", { withTimezone: true }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    status: text("status").default("pending").notNull(),
+    sentMessageId: uuid("sent_message_id"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    heldPendingAnswerId: uuid("held_pending_answer_id"),
+    heldAt: timestamp("held_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledByParticipantId: uuid("cancelled_by_participant_id"),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.id),
+    unique().on(t.workspaceId, t.senderParticipantId, t.idempotencyKey),
+    foreignKey({
+      columns: [t.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.threadRootMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    index("scheduled_messages_due_idx")
+      .on(t.sendAt, t.id)
+      .where(sql`${t.status} = 'pending'`),
+    index("scheduled_messages_sender_idx").on(
+      t.workspaceId,
+      t.senderParticipantId,
+      t.status,
+      t.sendAt,
+    ),
+    index("scheduled_messages_conversation_idx").on(
+      t.workspaceId,
+      t.conversationId,
+      t.status,
+      t.sendAt,
+    ),
+  ],
+);
+
+export const threadInboxPreferences = pgTable(
+  "thread_inbox_preferences",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    following: boolean("following").default(true).notNull(),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    snoozedAtSequence: bigint("snoozed_at_sequence", { mode: "bigint" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("thread_inbox_expiry_idx")
+      .on(table.workspaceId, table.participantId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} is not null`),
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.threadRootMessageId,
+        table.participantId,
+      ],
+    }),
+    foreignKey({
+      name: "thread_inbox_preferences_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_inbox_preferences_message_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.threadRootMessageId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_inbox_preferences_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
+export const threadLabels = pgTable(
+  "thread_labels",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    labelKey: text("label_key").notNull(),
+    labelValue: text("label_value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("thread_labels_filter_idx").on(
+      table.workspaceId,
+      table.conversationId,
+      table.labelKey,
+      table.labelValue,
+    ),
+    primaryKey({
+      columns: [table.workspaceId, table.threadRootMessageId, table.labelKey],
+    }),
+    foreignKey({
+      name: "thread_labels_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_labels_message_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.threadRootMessageId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_labels_participant_fkey",
+      columns: [table.workspaceId, table.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
 export const messageMentions = pgTable(
   "message_mentions",
   {
@@ -974,6 +1205,8 @@ export const requests = pgTable(
     transitionCount: integer("transition_count").default(0).notNull(),
     createIdempotencyKey: text("create_idempotency_key").notNull(),
     createPayloadHash: text("create_payload_hash").notNull(),
+    batchPayloadHash: text("batch_payload_hash"),
+    editHeld: boolean("edit_held").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -1065,9 +1298,53 @@ export const requestResponses = pgTable(
   ],
 );
 
+export const requestDependencies = pgTable(
+  "request_dependencies",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    dependsOnRequestId: uuid("depends_on_request_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.requestId, t.dependsOnRequestId] }),
+    index("request_dependencies_unblock_idx").on(
+      t.workspaceId,
+      t.dependsOnRequestId,
+    ),
+    foreignKey({
+      name: "request_dependencies_workspace_fkey",
+      columns: [t.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "request_dependencies_request_fkey",
+      columns: [t.workspaceId, t.conversationId, t.requestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "request_dependencies_prerequisite_fkey",
+      columns: [t.workspaceId, t.conversationId, t.dependsOnRequestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const requestTransitions = pgTable(
   "request_transitions",
   {
+    readyRequestIds: uuid("ready_request_ids").array(),
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
@@ -1254,6 +1531,8 @@ export const artefactVersions = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedByParticipantId: uuid("revoked_by_participant_id"),
     revokeReason: text("revoke_reason"),
+    pictureWidth: integer("picture_width"),
+    pictureHeight: integer("picture_height"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -1698,6 +1977,9 @@ export const knowledgeRequests = pgTable(
     terminalAt: timestamp("terminal_at", { withTimezone: true }),
     createIdempotencyKey: text("create_idempotency_key").notNull(),
     createPayloadHash: text("create_payload_hash").notNull(),
+    waitingForPersonSince: timestamp("waiting_for_person_since", {
+      withTimezone: true,
+    }),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("knowledge_requests_workspace_id_id_key").on(
@@ -1792,6 +2074,8 @@ export const knowledgeResponses = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    decidedByParticipantId: uuid("decided_by_participant_id"),
+    personDecision: text("person_decision"),
   },
   (table) => [
     unique("knowledge_responses_workspace_id_id_key").on(
@@ -1833,6 +2117,11 @@ export const knowledgeResponses = pgTable(
       columns: [table.workspaceId, table.responderParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "knowledge_responses_decider_fkey",
+      columns: [table.workspaceId, table.decidedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }),
     foreignKey({
       name: "knowledge_responses_message_fkey",
       columns: [table.workspaceId, table.conversationId, table.messageId],
@@ -1877,6 +2166,10 @@ export const memoryRecords = pgTable(
       .defaultNow()
       .notNull(),
     terminalAt: timestamp("terminal_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    answerMessageId: uuid("answer_message_id"),
+    standsOnMessageIds: uuid("stands_on_message_ids").array(),
+    answerKey: text("answer_key"),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("memory_records_workspace_id_id_key").on(
@@ -1911,6 +2204,15 @@ export const memoryRecords = pgTable(
       columns: [table.workspaceId, table.confirmedByParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_records_answer_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.answerMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }),
     foreignKey({
       name: "memory_records_replaces_fkey",
       columns: [
@@ -2874,7 +3176,150 @@ export const workspaceExports = pgTable(
   ],
 );
 
+export const channelSyncs = pgTable(
+  "channel_syncs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    provider: text("provider").notNull(),
+    displayName: text("display_name").notNull(),
+    targetRef: text("target_ref").notNull(),
+    team: boolean("team").notNull().default(false),
+    direction: text("direction").notNull().default("two_way"),
+    aiSyncMode: text("ai_sync_mode").notNull().default("hold"),
+    status: text("status").notNull().default("active"),
+    createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.id),
+    unique().on(t.workspaceId, t.conversationId, t.id),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [channels.workspaceId, channels.conversationId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    uniqueIndex("channel_syncs_target_key")
+      .on(t.workspaceId, t.conversationId, t.provider, t.targetRef)
+      .where(sql`status <> 'disabled'`),
+  ],
+);
+export const channelSyncThreadLinks = pgTable(
+  "channel_sync_thread_links",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    syncId: uuid("sync_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    externalThreadId: text("external_thread_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.syncId, t.threadRootMessageId] }),
+    unique().on(t.workspaceId, t.syncId, t.externalThreadId),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.syncId],
+      foreignColumns: [
+        channelSyncs.workspaceId,
+        channelSyncs.conversationId,
+        channelSyncs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.threadRootMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+export const channelSyncDeliveries = pgTable(
+  "channel_sync_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    syncId: uuid("sync_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    status: text("status").notNull(),
+    attempt: integer("attempt").notNull().default(0),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '7 days'`),
+    approvedByParticipantId: uuid("approved_by_participant_id"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    rejectedByParticipantId: uuid("rejected_by_participant_id"),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    lastFailureCode: text("last_failure_code"),
+    deadLetterReason: text("dead_letter_reason"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.syncId, t.messageId),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.syncId],
+      foreignColumns: [
+        channelSyncs.workspaceId,
+        channelSyncs.conversationId,
+        channelSyncs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.approvedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.rejectedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    index("channel_sync_due_idx")
+      .on(t.nextAttemptAt, t.id)
+      .where(sql`status='pending'`),
+    index("channel_sync_waiting_idx").on(t.workspaceId, t.status, t.createdAt),
+  ],
+);
 export const publicSchema = {
+  channelSyncs,
+  channelSyncThreadLinks,
+  channelSyncDeliveries,
   workspaceExports,
   workspaceRetentionSettings,
   billingSubscriptions,
@@ -2896,6 +3341,10 @@ export const publicSchema = {
   channels,
   conversationMembers,
   messages,
+  messageReactions,
+  scheduledMessages,
+  threadInboxPreferences,
+  threadLabels,
   messageMentions,
   messageRevisions,
   inboxItems,
@@ -2907,6 +3356,7 @@ export const publicSchema = {
   requests,
   requestResponses,
   requestTransitions,
+  requestDependencies,
   artefacts,
   artefactVersions,
   handoffs,

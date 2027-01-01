@@ -18,6 +18,10 @@ import {
   POST as guestMessagesPost,
 } from "../src/app/api/guest/messages/route";
 import {
+  POST as guestReact,
+  DELETE as guestUnreact,
+} from "../src/app/api/guest/messages/reactions/route";
+import {
   DELETE as guestSessionDelete,
   GET as guestSessionGet,
 } from "../src/app/api/guest/session/route";
@@ -35,7 +39,10 @@ import {
   fetchGuestThreadPages,
   logoutGuestSession,
 } from "../src/components/guest/guest-api";
-import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
+import {
+  EMPTY_UPLOAD,
+  GuestArtefactsPanel,
+} from "../src/components/guest/guest-artefacts-panel";
 import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
 import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
@@ -77,6 +84,7 @@ import type {
   WebMcpModelContext,
   WebMcpToolDefinition,
 } from "../src/types/webmcp";
+import { renderPage } from "./render-page";
 
 const ORIGIN = getCanonicalWebOrigin();
 const SECRET = "s".repeat(48);
@@ -464,6 +472,8 @@ describe("shareable-webmcp-links S2", () => {
   test("[control:sl-guest-bff] proxy bypasses human auth with 6 headers, /connect sets encrypted cookie, and /api/guest/* enforces per-tab lock, thread_only, purge, pending polling, and SSE", async () => {
     for (const pathname of [
       "/guest",
+      "/upload",
+      "/%75pload",
       "/api/guest/session",
       "/api/guest/events",
     ]) {
@@ -474,10 +484,12 @@ describe("shareable-webmcp-links S2", () => {
 
     const originalFetch = globalThis.fetch;
     const calls: { readonly path: string; readonly method: string }[] = [];
+    let lastBody: BodyInit | null | undefined;
     let nextHandlers: Array<() => Response> = [];
     globalThis.fetch = Object.assign(
       async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
         const url = new URL(String(input), ORIGIN);
+        lastBody = init?.body;
         calls.push({
           path: url.pathname + url.search,
           method: init?.method ?? "GET",
@@ -973,6 +985,27 @@ describe("shareable-webmcp-links S2", () => {
       expect(calls).toHaveLength(0);
       assertSixPrivacyHeaders(replacedRes);
 
+      for (const [method, change] of [
+        ["POST", guestReact],
+        ["DELETE", guestUnreact],
+      ] as const) {
+        const replaced = await change(
+          new NextRequest(`${ORIGIN}/api/guest/messages/reactions`, {
+            method,
+            headers: {
+              origin: ORIGIN,
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: OTHER_CONTACT_ID,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ messageId: OTHER_ROOT_ID, reaction: "👍" }),
+          }),
+        );
+        expect(replaced.status).toBe(409);
+        assertSixPrivacyHeaders(replaced);
+        expect(calls).toHaveLength(0);
+      }
+
       const wrongThreadWrite = await guestMessagesPost(
         new NextRequest(`${ORIGIN}/api/guest/messages`, {
           method: "POST",
@@ -990,6 +1023,31 @@ describe("shareable-webmcp-links S2", () => {
       );
       expect(wrongThreadWrite.status).toBe(403);
       expect(calls).toHaveLength(0);
+
+      const writeWithoutText = (artefactVersionIds: readonly string[]) =>
+        guestMessagesPost(
+          new NextRequest(`${ORIGIN}/api/guest/messages`, {
+            method: "POST",
+            headers: {
+              origin: ORIGIN,
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: CONTACT_ID,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ text: " ", artefactVersionIds }),
+          }),
+        );
+      expect((await writeWithoutText([])).status).toBe(400);
+      expect(calls).toHaveLength(0);
+      nextHandlers = [
+        () => Response.json({ error: { code: "TEST" } }, { status: 409 }),
+      ];
+      expect((await writeWithoutText([OTHER_ROOT_ID])).status).toBe(409);
+      expect(JSON.parse(String(lastBody))).toMatchObject({
+        blocks: [],
+        artefactVersionIds: [OTHER_ROOT_ID],
+      });
+      calls.length = 0;
 
       const wrongThreadRead = await guestThreadGet(
         new NextRequest(
@@ -1727,7 +1785,7 @@ describe("shareable-webmcp-links S2", () => {
         return { ok: true, filename: input.filename };
       },
       listKnowledgeRequests: async () => ({ requests: [] }),
-      askKnowledge: async () => ({ ok: true }),
+      askKnowledge: async () => ({ ok: true }) as const,
       answerKnowledge: async (input) => {
         answerKnowledgePayloads.push(input);
         return { ok: true };
@@ -2000,26 +2058,30 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:sl-guardrails-ui] renders guardrails banner, declarative WebMCP forms without toolautosubmit, pinned lock, External badge, and clean-only artefact downloads", () => {
-    const bannerHtml = renderToStaticMarkup(
+    const bannerHtml = renderPage(
       React.createElement(GuestGuardrailsBanner, {
         session: SAMPLE_PUBLIC_VIEW,
         nowMs: NOW_MS,
         webMcpSurface: "document",
         webMcpToolNames: ["nech_get_channel_context", "nech_post_message"],
+        unsent: {
+          hasText: false,
+          hasFile: false,
+          isSending: false,
+          isUploading: false,
+        },
         onLogout: async () => undefined,
       }),
     );
-    expect(bannerHtml).toContain(
-      "Safety and guardrails for external collaboration",
-    );
+    expect(bannerHtml).toContain("Before you write");
     expect(bannerHtml).toMatch(
       /data-testid="guest-external-badge"[^>]*>Guest</,
     );
-    expect(bannerHtml).toContain("Pinned thread only");
+    expect(bannerHtml).toContain("One thread only");
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");
 
-    const messagesHtml = renderToStaticMarkup(
+    const messagesHtml = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [
@@ -2057,18 +2119,27 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: { text: "", tickedVersionIds: [] },
+        history: {
+          hasMoreMessages: false,
+          loadingOlder: false,
+          olderError: null,
+          loadOlder: () => undefined,
+        },
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onReaction: () => {},
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
     expect(messagesHtml).toContain('toolname="nech_post_message_form"');
     expect(messagesHtml).not.toContain("toolautosubmit");
-    expect(messagesHtml).toContain("Composer locked to pinned thread");
+    expect(messagesHtml).toContain("Your message goes into this thread.");
     expect(messagesHtml).toContain("Guest");
     expect(messagesHtml).not.toContain("/w/");
 
-    const artefactsHtml = renderToStaticMarkup(
+    const artefactsHtml = renderPage(
       React.createElement(GuestArtefactsPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         artefacts: [
@@ -2148,7 +2219,9 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         uploading: false,
         error: null,
-        onUpload: async () => true,
+        draft: EMPTY_UPLOAD,
+        onDraftChange: () => undefined,
+        onUpload: async () => ({ ok: true }) as const,
       }),
     );
     expect(artefactsHtml).toContain('toolname="nech_upload_artefact_form"');
@@ -2158,7 +2231,7 @@ describe("shareable-webmcp-links S2", () => {
     );
     expect(artefactsHtml).toContain("Blocked until clean");
 
-    const confirmHtml = renderToStaticMarkup(
+    const confirmHtml = renderPage(
       React.createElement(GuestConfirmDialog, {
         request: null,
         onDecision: () => undefined,
@@ -2378,7 +2451,7 @@ describe("shareable-webmcp-links S2", () => {
       }),
     );
     expect(setupHtml).toContain("agent-setup-invitations-write-toggle");
-    expect(setupHtml).toContain("Risky · invitations:write");
+    expect(setupHtml).toContain("Requires approval to join");
   });
 
   test("[control:sl-s2-transitions] verifies guest session transitions and WebMCP write gate laws across all edge states", () => {
@@ -2441,8 +2514,9 @@ describe("shareable-webmcp-links S2", () => {
         nowMs: NOW_MS + 3000,
       },
     });
-    expect(revoked.next).toEqual({ phase: "terminal", reason: "revoked" });
-    expect(revoked.purgeCookie).toBe(true);
+    expect(revoked.next).toEqual(approved.next);
+    expect(revoked.recheck).toBe("revoked");
+    expect(revoked.purgeCookie).toBe(false);
 
     const staleTab = evaluateGuestSessionTransition({
       current: approved.next,
@@ -2757,7 +2831,7 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:rich-message-guest-ssr] GuestMessagesPanel SSR renders Markdown and external links with zero workspace href targets and zero raw mention UUIDs", () => {
-    const html = renderToStaticMarkup(
+    const html = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [
@@ -2815,9 +2889,18 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: { text: "", tickedVersionIds: [] },
+        history: {
+          hasMoreMessages: false,
+          loadingOlder: false,
+          olderError: null,
+          loadOlder: () => undefined,
+        },
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onReaction: () => {},
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 
@@ -2838,7 +2921,7 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:sh-guest-ui-mask] [control:sender-harness-guest-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
-    const guestHtml = renderToStaticMarkup(
+    const guestHtml = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [
@@ -2882,9 +2965,18 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: { text: "", tickedVersionIds: [] },
+        history: {
+          hasMoreMessages: false,
+          loadingOlder: false,
+          olderError: null,
+          loadOlder: () => undefined,
+        },
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onReaction: () => {},
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 

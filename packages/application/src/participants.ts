@@ -1,6 +1,7 @@
 import type { ParticipantPrincipal } from "@nech/auth";
 import {
   Forbidden,
+  type DescribeAgentCommand,
   type RenameAgentCommand,
   type AdminUpdateParticipantProfileCommand,
   type Conflict,
@@ -57,6 +58,9 @@ export interface ParticipantProfileRepository {
   readonly renameAgent: (
     command: RenameAgentCommand,
   ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
+  readonly describeAgent: (
+    command: DescribeAgentCommand,
+  ) => Effect.Effect<ParticipantProfileSnapshot, ParticipantMutationTxFailure>;
   readonly adminUpdateParticipantProfile: (
     command: AdminUpdateParticipantProfileCommand,
   ) => Effect.Effect<
@@ -97,6 +101,7 @@ export function toSelfProfileSnapshot(
       return {
         ...base,
         principalKind: "machine",
+        ...(principal.sandbox ? { sandbox: principal.sandbox } : {}),
         credentialExpiresAt: principal.credentialExpiresAt,
       };
     case "external-contact":
@@ -148,6 +153,13 @@ export interface ParticipantProfileServiceShape {
   >;
   readonly renameAgent: (
     command: RenameAgentCommand,
+  ) => Effect.Effect<
+    ParticipantProfileSnapshot,
+    Unauthenticated | ParticipantMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly describeAgent: (
+    command: DescribeAgentCommand,
   ) => Effect.Effect<
     ParticipantProfileSnapshot,
     Unauthenticated | ParticipantMutationTxFailure,
@@ -275,6 +287,16 @@ export const ParticipantProfileServiceLive: Layer.Layer<
             return yield* new Forbidden({ reason: "Human JWT required" });
           return yield* uow.transaction(principal, (repo) =>
             repo.renameAgent(command),
+          );
+        }),
+      describeAgent: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (principal.kind !== "human" || principal.authMode !== "jwt")
+            return yield* new Forbidden({ reason: "Human JWT required" });
+          return yield* uow.transaction(principal, (repo) =>
+            repo.describeAgent(command),
           );
         }),
       adminUpdateProfile: (command) =>

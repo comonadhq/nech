@@ -6,6 +6,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  CompactButton,
   Dialog,
   DialogBackdrop,
   DialogClose,
@@ -149,13 +150,20 @@ export function SearchDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       {initialQuery === undefined ? (
         <DialogTrigger
-          aria-label="Search messages"
-          data-testid="open-search-button"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
-        >
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Search</span>
-        </DialogTrigger>
+          render={
+            <CompactButton
+              variant="ghost"
+              size="bar-icon"
+              aria-label="Search messages"
+              data-testid="open-search-button"
+            >
+              <Search
+                className="h-4 w-4 touch:h-5 touch:w-5"
+                aria-hidden="true"
+              />
+            </CompactButton>
+          }
+        />
       ) : null}
       <DialogBackdrop />
       <DialogContent className="max-w-xl overflow-x-hidden">

@@ -32,9 +32,12 @@ import { pendingNotice, runConnect, invitationHint } from "./connect";
 import {
   pathFields,
   CLI_OPERATIONS,
+  sandboxConnections,
   operation,
   type CliOperation,
 } from "./operations";
+import { claimStore, leaseEnded, readLease, type ClaimStore } from "./claims";
+import { runRequest } from "./requests-run";
 import { watchEvents } from "./sse";
 
 export interface CliIo {
@@ -57,15 +60,12 @@ export interface CliSession {
   readonly now: () => Date;
   readonly beforeUnlink?: (() => Promise<void>) | undefined;
 }
-export type CliDeps = Partial<
+export type ClaimSession = CliSession & { readonly claims: ClaimStore };
+export type CliDeps = {
+  readonly renewAfterMs?: (remainingMs: number) => number;
+} & Partial<
   Pick<CliSession, "fetch" | "sleep" | "signal" | "now" | "beforeUnlink">
 >;
-export function resolveLeaseToken(
-  flagValue: number | undefined,
-): number | undefined {
-  return flagValue;
-}
-
 function missing(message: string): never {
   throw new CommandFailure({
     kind: "api",
@@ -91,9 +91,24 @@ const commandNames = new Map(
     "adapters.bindEmail": "adapters bind-email",
     "adapters.createLinkCode": "adapters link-code",
     "adapters.revokeMine": "adapters revoke-mine",
+    "connections.createSandboxToken": "sandbox mint",
+    "connections.listSandboxTokens": "sandbox list",
+    "connections.revokeSandboxToken": "sandbox revoke",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
+    "channelSync.create": "sync create",
+    "channelSync.list": "sync list",
+    "channelSync.update": "sync update",
+    "channelSync.setCredentials": "sync set-credentials",
+    "channelSync.listDeliveries": "sync deliveries",
+    "channelSync.approveDelivery": "sync approve",
+    "channelSync.rejectDelivery": "sync reject",
+    "messages.listScheduled": "messages scheduled",
+    "messages.cancelScheduled": "messages cancel-scheduled",
+    "messages.setLabel": "messages label",
+    "messages.removeLabel": "messages unlabel",
     "messages.listThread": "messages thread",
+    "requests.createBatch": "requests plan",
     "requests.status": "requests get",
     "requests.askInput": "requests ask-input",
     "requests.provideInput": "requests provide-input",
@@ -115,6 +130,9 @@ const commandNames = new Map(
     "oversight.listRevisions": "oversight revisions",
     "oversight.listEntities": "oversight entities",
     "oversight.searchMessages": "oversight search",
+    "inbox.followThread": "inbox follow",
+    "inbox.unfollowThread": "inbox unfollow",
+    "inbox.wait": "wait",
     "realtime.events": "watch",
   }),
 );
@@ -125,10 +143,12 @@ interface Command {
 const commands = new Map<string, Command>();
 for (const op of CLI_OPERATIONS) {
   commands.set(commandNames.get(op.id) ?? op.id.replace(".", " "), { op });
+  if (op.id === "requests.create") commands.set("requests send", { op });
   if (op.id === "contact.setDomain")
     commands.set("contact domain clear", { op, fixed: { domain: null } });
 }
 const specialCommands = new Set([
+  "requests run",
   "auth login",
   "auth status",
   "auth logout",
@@ -147,6 +167,8 @@ function matchCommand(words: string[]) {
   usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
+  "clear-group",
+  "if-unset",
   "secret-stdin",
   "json",
   "help",
@@ -157,12 +179,18 @@ const switches = new Set([
   "text-stdin",
   "answer-stdin",
   "body-stdin",
+  "items-stdin",
+  "ready-only",
+  "ready",
   "all",
   "broadcast",
+  "snoozed-only",
   "unread-only",
   "match-capabilities",
   "claimable",
   "requires-review",
+  "no-sync",
+  "team",
   "no-sources",
   "no-follow-up",
   "proposed",
@@ -186,8 +214,11 @@ const globalFlags = [
   "version",
 ];
 const listFlags = new Set([
+  "conversation",
+  "scope",
   "mention",
   "require-capability",
+  "depends-on",
   "kind",
   "status",
   "capability",
@@ -247,11 +278,21 @@ export class Flags {
 
 const wireFlags = new Map(
   Object.entries({
+    sendAt: "at",
+    groupPath: "group",
+    groupPrefix: "prefix",
     conversationId: "conversation",
     beforeSequence: "before",
+    allowedConversationIds: "conversation",
+    scopes: "scope",
+    ttlSeconds: "ttl",
+    includeInactive: "all",
     beforeVersion: "before",
     afterSequence: "after",
     afterCursor: "after",
+    timeoutSeconds: "timeout",
+    expectedLatestMessageId: "expected-latest",
+    messageId: "message",
     threadRootMessageId: "thread",
     broadcastToChannel: "broadcast",
     mentionParticipantIds: "mention",
@@ -260,6 +301,7 @@ const wireFlags = new Map(
     includeMemberConversations: "include-member-conversations",
     assigneeParticipantId: "assignee",
     requiredCapabilities: "require-capability",
+    dependsOnRequestIds: "depends-on",
     expiresInSeconds: "expires-in",
     causationMessageId: "causation",
     parameters: "parameters-json",
@@ -269,6 +311,7 @@ const wireFlags = new Map(
     data: "data-json",
     recipientParticipantId: "to",
     domains: "domain",
+    syncExternal: "no-sync",
     sourcesRequested: "no-sources",
     followUpAllowed: "no-follow-up",
     persistencePreference: "persistence",
@@ -291,6 +334,7 @@ const wireFlags = new Map(
 const clearFlags = new Map(
   Object.entries({
     summary: "clear-summary",
+    groupPath: "clear-group",
     body: "clear-body",
     tags: "clear-tags",
     knowledgeDomains: "clear-domains",
@@ -300,8 +344,11 @@ const clearFlags = new Map(
   }),
 );
 const arrays = new Set([
+  "allowedConversationIds",
+  "scopes",
   "mentionParticipantIds",
   "requiredCapabilities",
+  "dependsOnRequestIds",
   "domains",
   "sources",
   "uncertainties",
@@ -319,14 +366,21 @@ function flag(field: string) {
   );
 }
 function positional(op: CliOperation) {
+  if (op.id.startsWith("channelSync."))
+    return op.requiredInputFields.find(
+      (k) => k === "deliveryId" || k === "syncId",
+    );
   if (
     op.id === "adapters.set" ||
     op.id === "policies.getEffective" ||
     op.id === "approvals.request"
   )
     return undefined;
+  if (op.id === "connections.revokeSandboxToken") return "credentialId";
+  if (op.id === "messages.cancelScheduled") return "scheduledMessageId";
   if (op.id === "audit.get") return "auditEventId";
-  if (op.id === "messages.redactCorrelated") return "messageId";
+  if (op.id === "messages.edit" || op.id === "messages.redactCorrelated")
+    return "messageId";
   if (op.id === "exports.get") return "exportId";
   if (op.id === "contact.setDomain") return "domain";
   if (op.id === "messages.listThread") return "threadRootMessageId";
@@ -358,9 +412,15 @@ function mergeCommand(op: CliOperation) {
 }
 function allowed(op: CliOperation) {
   const names: string[] = [];
+  if (op.id === "connections.createSandboxToken")
+    names.push("format", "channel-prefix");
   if (op.id === "policies.set")
     names.push("scope", "conversation-id", "participant-id", "request-id");
-  if (op.id === "adapters.setCredential") names.push("secret-stdin");
+  if (
+    op.id === "adapters.setCredential" ||
+    op.id === "channelSync.setCredentials"
+  )
+    names.push("secret-stdin");
   for (const field of op.inputFields) {
     if (
       field === positional(op) ||
@@ -370,15 +430,27 @@ function allowed(op: CliOperation) {
       field === "channelSlug"
     )
       continue;
-    const name = flag(field);
+    const name =
+      field === "connectionId" && op.id.startsWith("connections.")
+        ? "connection"
+        : flag(field);
     names.push(name);
+    if (field === "blocks")
+      names.push("data", "data-file", "data-title", "data-schema");
+    if (field === "sendAt") names.push("in");
+    if (field === "items") names.push("items-file", "items-stdin");
     if (["body", "text", "answer"].includes(name)) names.push(name + "-stdin");
     if (field === "body" && op.id.startsWith("memories.")) {
       names.splice(names.indexOf("body"), 1);
       names.push("body-file");
     }
     const clear = clearFlags.get(field);
-    if (clear && (mergeCommand(op) || op.id === "participants.updateProfile"))
+    if (
+      clear &&
+      (op.id === "channels.update" ||
+        mergeCommand(op) ||
+        op.id === "participants.updateProfile")
+    )
       names.push(clear);
   }
   if (mergeCommand(op)) names.push("replace-all");
@@ -403,11 +475,13 @@ function help() {
         .filter(Boolean)
         .join(" "),
     ),
+    "Wait up to 30 minutes with --timeout 30, 30s or 2m. Without --after, wait starts now.",
     "Use a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.",
-    "Memory lists and searches default to active records. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
+    "Memory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
     "Source scopes for knowledge answer and memories create, update and resolve:",
     "msg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.",
-    "Use --lease-token from the claim receipt for claimant actions.",
+    "requests run --ready|--request UUID [--conversation UUID|#slug] [--lease-seconds 60..3600] [--match-capabilities] [--on-failure fail|release] [--json] -- <command> [args...]",
+    "With no request ID, --ready is the default. Use --lease-token to override the saved claim for this profile and workspace.",
   ].join("\n");
 }
 
@@ -450,9 +524,57 @@ function fileInput(path: string, json: boolean): unknown {
     usage("Cannot read input file");
   }
 }
-function scalar(op: CliOperation, field: string, value: string): unknown {
+function scalar(
+  op: CliOperation,
+  field: string,
+  value: string,
+  now: CliSession["now"],
+): unknown {
   switch (field) {
+    case "ttlSeconds": {
+      const duration = /^(\d+)([mh]?)$/.exec(value);
+      if (!duration?.[1]) usage("Use seconds or a duration such as 15m or 1h.");
+      return integer(
+        String(
+          Number(duration[1]) *
+            (duration[2] === "h" ? 3600 : duration[2] === "m" ? 60 : 1),
+        ),
+        300,
+        86400,
+      );
+    }
+    case "sendAt":
+    case "until": {
+      const maxMinutes = 30 * 24 * 60;
+      const minuteMs = 60_000;
+      const duration = /^(\d+)(m|h|d)$/.exec(value);
+      if (duration?.[1]) {
+        const minutes =
+          integer(duration[1], 1, maxMinutes) *
+          (duration[2] === "d" ? 1440 : duration[2] === "h" ? 60 : 1);
+        if (minutes > maxMinutes) usage("Choose at most 30 days.");
+        return new Date(now().getTime() + minutes * minuteMs).toISOString();
+      }
+      const remaining = Date.parse(value) - now().getTime();
+      if (
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(value) ||
+        !Number.isFinite(remaining)
+      )
+        usage("Use a UTC time or a duration such as 30m, 3h or 1d.");
+      if (remaining < minuteMs || remaining > maxMinutes * minuteMs)
+        usage("Choose a UTC time between one minute and 30 days from now.");
+      return value;
+    }
+    case "timeoutSeconds": {
+      const duration = /^(\d+)(s|m)?$/.exec(value);
+      if (!duration?.[1]) usage("Use seconds or minutes, such as 30s or 2m.");
+      return duration[2] === "m"
+        ? integer(duration[1], 0, 30) * 60
+        : integer(duration[1], 0, 1800);
+    }
     case "limit":
+      if (op.id === "messages.listScheduled") return integer(value, 1, 250);
+      if (op.id === "inbox.wait") return integer(value, 1, 50);
       if (op.id === "audit.list") return integer(value, 1, 200);
       return integer(
         value,
@@ -474,7 +596,7 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
     case "auditRetentionDays":
       return integer(value, 1, 2555);
     case "leaseToken":
-      return resolveLeaseToken(integer(value, 1, 2147483647));
+      return integer(value, 1, 2147483647);
     case "leaseSeconds":
       return integer(value, 60, 3600);
     case "parameters":
@@ -502,6 +624,9 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
       return fileInput(value, true);
     case "requestedStatus":
       return "proposed";
+    case "offset":
+      return integer(value, 0, 2147483647);
+    case "syncExternal":
     case "sourcesRequested":
     case "followUpAllowed":
       return false;
@@ -519,6 +644,16 @@ function list(op: CliOperation, field: string, values: string[]) {
       values.some((v) => !isUuid(v)))
   )
     usage("Pass 1 to 50 unique message UUIDs");
+  if (
+    field === "allowedConversationIds" &&
+    (values.length > 20 || values.some((id) => !isUuid(id)))
+  )
+    usage("Choose up to 20 conversation IDs.");
+  if (
+    (field === "allowedConversationIds" || field === "scopes") &&
+    new Set(values).size !== values.length
+  )
+    usage("Choose each channel and permission once.");
   if (field === "sources") {
     if (values.length > 20) usage("Pass at most 20 sources");
     return values.map((v) => source(v, op.id === "knowledge.answer"));
@@ -536,6 +671,21 @@ function list(op: CliOperation, field: string, values: string[]) {
 type Fields = Record<string, unknown>;
 const headFields = ["title", "summary", "body", "tags", "knowledgeDomains"];
 function validate(op: CliOperation, body: Fields, flags: Flags) {
+  if (
+    op.id === "connections.createSandboxToken" &&
+    !["env", "json"].includes(flags.one("format") ?? "json")
+  )
+    usage("Choose --format json or env.");
+  if (op.id === "messages.schedule" && !body.sendAt)
+    usage("Choose --in or --at.");
+  if (
+    op.id === "messages.listScheduled" &&
+    typeof body.status === "string" &&
+    !["pending", "sent", "held", "failed", "cancelled", "all"].includes(
+      body.status,
+    )
+  )
+    usage("Choose pending, sent, held, failed, cancelled or all.");
   for (const field of op.requiredInputFields) {
     if (
       field === "title" &&
@@ -550,6 +700,14 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
           : "Missing " + field,
       );
   }
+  if (
+    op.id === "inbox.wait" &&
+    body.threadRootMessageId &&
+    !body.conversationId
+  )
+    usage("--thread requires --conversation");
+  if (body.ifUnset && body.expectedValue !== undefined)
+    usage("Choose either --if-unset or --expected-value");
   if (body.broadcastToChannel && !body.threadRootMessageId)
     usage("--broadcast requires --thread");
   if (
@@ -670,17 +828,23 @@ async function inputs(
   { op, fixed }: Command,
   args: string[],
   flags: Flags,
-  session: CliSession,
+  session: ClaimSession,
 ) {
   flags.allow(allowed(op));
   const position = fixed ? undefined : positional(op);
   if (args.length > (position ? 1 : 0)) usage("Unexpected argument");
+  if (flags.has("text-stdin") && flags.one("data-file") === "-")
+    usage("Use stdin for either the text or the data.");
   const fields: Fields = { ...fixed };
   if (op.id === "policies.set") fields.target = policyTarget(flags);
   if (op.id === "adapters.set") fields.adapterId = null;
   if (position && args[0] !== undefined) fields[position] = args[0];
-  if (op.id === "adapters.setCredential") {
-    if (!fields.adapterId) usage("Invalid path parameter adapterId");
+  if (
+    op.id === "adapters.setCredential" ||
+    op.id === "channelSync.setCredentials"
+  ) {
+    if (!fields.adapterId && !fields.syncId)
+      usage("Invalid path parameter adapterId");
     const secret = unwrap(
       await readAdapterSecret(
         flags,
@@ -702,12 +866,17 @@ async function inputs(
       (fixed && Object.hasOwn(fixed, field))
     )
       continue;
-    const name = flag(field);
+    const name =
+      field === "connectionId" && op.id.startsWith("connections.")
+        ? "connection"
+        : flag(field);
     const clear = clearFlags.get(field);
     const choices = [
       name,
+      ...(field === "sendAt" ? ["in"] : []),
       ...(["text", "answer", "body"].includes(name) ? [name + "-stdin"] : []),
       ...(name === "body" ? ["body-file"] : []),
+      ...(name === "items" ? ["items-file", "items-stdin"] : []),
       ...(clear ? [clear] : []),
     ].filter((n) => flags.has(n));
     if (choices.length > 1) usage("Conflicting options for " + name);
@@ -718,25 +887,319 @@ async function inputs(
       continue;
     }
     if (arrays.has(field)) {
-      fields[field] = list(op, field, flags.values.get(choice) ?? []);
+      const values = flags.values.get(choice) ?? [];
+      fields[field] = list(
+        op,
+        field,
+        field === "allowedConversationIds" && flags.has("channel-prefix")
+          ? [...new Set(values.map((id) => id.toLowerCase()))]
+          : values,
+      );
       continue;
     }
     const value = choice.endsWith("-stdin")
       ? await session.io.stdin()
       : flags.one(choice);
+    if (field === "sendAt" && value !== undefined) {
+      if (choice === "in" && !/^\d+[mhd]$/.test(value))
+        usage("Use a duration such as 1m, 3h or 1d.");
+      if (choice === "at") {
+        if (
+          !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(
+            value,
+          ) ||
+          !Number.isFinite(Date.parse(value)) ||
+          new Date(value.slice(0, 10) + "T00:00:00Z")
+            .toISOString()
+            .slice(0, 10) !== value.slice(0, 10)
+        )
+          usage("Use a date and time with a time zone.");
+        fields.sendAt = scalar(
+          op,
+          field,
+          new Date(value).toISOString(),
+          session.now,
+        );
+        continue;
+      }
+    }
+    if (field === "items" && value !== undefined) {
+      let items: unknown;
+      if (choice === "items-file") items = fileInput(value, true);
+      else
+        try {
+          items = JSON.parse(value);
+        } catch {
+          usage("Pass a JSON array of steps.");
+        }
+      if (!Array.isArray(items) || items.length < 1 || items.length > 20)
+        usage("Pass 1 to 20 steps.");
+      fields[field] = items;
+      continue;
+    }
     if (value !== undefined)
       fields[field] =
         choice === "body-file"
           ? fileInput(value, false)
-          : scalar(op, field, value);
+          : scalar(op, field, value, session.now);
+  }
+  if (
+    typeof fields.requestId === "string" &&
+    (op.id === "requests.claim" || op.inputFields.includes("leaseToken"))
+  ) {
+    if (!isUuid(fields.requestId)) usage("Expected a request UUID");
+    if (
+      op.inputFields.includes("leaseToken") &&
+      fields.leaseToken === undefined
+    ) {
+      const saved = session.claims.read(fields.requestId);
+      if (saved) fields.leaseToken = saved.leaseToken;
+    }
+  }
+  if (op.inputFields.includes("blocks")) {
+    const inline = flags.one("data");
+    const file = flags.one("data-file");
+    const title = flags.one("data-title");
+    const schema = flags.one("data-schema");
+    if (inline !== undefined && file !== undefined)
+      usage("Choose --data or --data-file.");
+    if (inline !== undefined || file !== undefined) {
+      const source =
+        file === undefined
+          ? inline
+          : file === "-"
+            ? await session.io.stdin()
+            : fileInput(file, false);
+      if (typeof source !== "string") usage("Pass a JSON object.");
+      let data: unknown;
+      try {
+        data = JSON.parse(source);
+      } catch {
+        usage("Pass a JSON object.");
+      }
+      if (
+        !isObject(data) ||
+        !Object.keys(data).length ||
+        !validData(data) ||
+        Buffer.byteLength(JSON.stringify(data)) > 16384
+      )
+        usage(
+          "Pass a nonempty JSON object with up to 16 KiB, six levels and 200 entries.",
+        );
+      if (
+        title !== undefined &&
+        (!title ||
+          !validDataString(title) ||
+          title.trim() !== title ||
+          [...title].length > 120 ||
+          /[\p{Cc}\p{Cf}]/u.test(title))
+      )
+        usage("Use a title of 1 to 120 visible characters.");
+      if (schema !== undefined && !/^[a-z][a-z0-9._-]{0,63}$/.test(schema))
+        usage("Use a tag such as invoice.summary.");
+      fields.blocks = [
+        ...(Array.isArray(fields.blocks) ? fields.blocks : []),
+        { type: "data", data, title, schema },
+      ];
+    } else if (title !== undefined || schema !== undefined)
+      usage("Add --data or --data-file.");
+  }
+  const prefix = flags.one("channel-prefix");
+  if (prefix !== undefined) {
+    const ids = flags.values.get("conversation") ?? [];
+    fields.allowedConversationIds = await resolveChannelGroup(
+      prefix,
+      ids,
+      flags.one("connection"),
+      session,
+    );
   }
   validate(op, fields, flags);
   return fields;
 }
 
+function validDataString(value: string): boolean {
+  return !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+}
+
+function validData(data: object): boolean {
+  let entries = 0;
+  function visit(value: unknown, depth: number): boolean {
+    if (typeof value === "number") return Number.isFinite(value);
+    if (typeof value === "string") return validDataString(value);
+    if (value === null || typeof value === "boolean") return true;
+    if (typeof value !== "object" || depth > 6) return false;
+    for (const [key, item] of Object.entries(value)) {
+      if (
+        ++entries > 200 ||
+        !validDataString(key) ||
+        ["__proto__", "prototype", "constructor"].includes(key) ||
+        !visit(item, depth + 1)
+      )
+        return false;
+    }
+    return true;
+  }
+  return visit(data, 1);
+}
+
 function object(value: unknown) {
   if (!isObject(value)) throw new Error("Invalid API response");
   return value;
+}
+function channelGroupMatchesPrefix(path: unknown, prefix: string) {
+  return (
+    typeof path === "string" &&
+    (path === prefix || path.startsWith(prefix + "/"))
+  );
+}
+
+function channelId(value: unknown) {
+  if (typeof value !== "string" || !isUuid(value))
+    usage("Nech could not verify this group. Choose channels by ID.");
+  return value.toLowerCase();
+}
+
+function hasMember(
+  members: unknown,
+  participantId: string,
+  source: "shell" | "oversight",
+) {
+  if (!Array.isArray(members)) throw Error("Invalid member list");
+  return members.some((row: unknown) => {
+    const member = object(row);
+    return (
+      member.participantId === participantId &&
+      (member.conversationRole === "owner" ||
+        member.conversationRole === "member") &&
+      (source === "shell" || member.active === true)
+    );
+  });
+}
+
+async function agentChannels(
+  participantId: string,
+  prefix: string,
+  session: CliSession,
+) {
+  const query: Record<string, string> = {
+    agentParticipantId: participantId,
+    includeMemberConversations: "true",
+    limit: "50",
+  };
+  const ids = new Set<string>();
+  const seen = new Set<string>();
+  for (;;) {
+    const page = object(
+      unwrap(
+        await getJson(operation("oversight.listConversations"), query, session),
+      ),
+    );
+    if (!Array.isArray(page.conversations)) throw Error("Invalid channel list");
+    for (const row of page.conversations) {
+      const channel = object(row);
+      if (
+        channel.archivedAt === null &&
+        channel.name &&
+        (channel.kind === "public_channel" ||
+          channel.kind === "private_channel") &&
+        channelGroupMatchesPrefix(channel.groupPath, prefix) &&
+        hasMember(channel.members, participantId, "oversight")
+      )
+        ids.add(channelId(channel.conversationId));
+    }
+    if (page.hasMore === false) return ids;
+    if (
+      page.hasMore !== true ||
+      typeof page.nextCursor !== "string" ||
+      !page.nextCursor ||
+      seen.has(page.nextCursor)
+    )
+      throw Error("Invalid channel cursor");
+    query.cursor = page.nextCursor;
+    seen.add(page.nextCursor);
+  }
+}
+
+async function shellChannels(
+  groupPrefix: string,
+  prefix: string,
+  session: CliSession,
+  serviceId?: string,
+) {
+  const op = operation("workspaces.shell");
+  const query = { groupPrefix, messageLimit: "1" };
+  const shell = object(unwrap(await getJson(op, query, session)));
+  if (!Array.isArray(shell.channels)) throw Error("Invalid channel list");
+  const ids = new Set<string>();
+  for (const row of shell.channels) {
+    const channel = object(row);
+    if (channel.archivedAt !== null) continue;
+    if (!channelGroupMatchesPrefix(channel.groupPath, prefix))
+      usage("Nech could not verify this group. Choose channels by ID.");
+    const conversationId = channelId(channel.conversationId);
+    if (serviceId) {
+      const view = object(
+        unwrap(await getJson(op, { ...query, conversationId }, session)),
+      );
+      const active = object(view.activeConversation);
+      if (
+        active.kind !== "channel" ||
+        object(active.channel).conversationId !== conversationId
+      )
+        throw Error("Invalid channel");
+      if (!hasMember(active.members, serviceId, "shell")) continue;
+    }
+    ids.add(conversationId);
+  }
+  return ids;
+}
+
+async function resolveChannelGroup(
+  groupPrefix: string,
+  explicit: readonly string[],
+  connectionId: string | undefined,
+  session: CliSession,
+) {
+  const prefix = groupPrefix.trim().replace(/\/$/, "");
+  if (
+    prefix.length > 64 ||
+    !/^[a-z0-9][a-z0-9-]{0,31}(\/[a-z0-9][a-z0-9-]{0,31}){0,2}$/.test(prefix)
+  )
+    usage("Choose a group such as ops/billing.");
+  let ids: Set<string>;
+  if (connectionId !== undefined && tokenKind(session.auth.token) === "jwt") {
+    const { connections } = object(
+      unwrap(await getJson(sandboxConnections, {}, session)),
+    );
+    if (!Array.isArray(connections)) throw Error("Invalid connection list");
+    const target = connections
+      .map(object)
+      .find((c) => c.connectionId === connectionId.toLowerCase());
+    if (!target)
+      missing("Nech could not find this connection. Check the connection ID.");
+    const { participantId, participantKind } = target;
+    if (
+      typeof participantId !== "string" ||
+      !isUuid(participantId) ||
+      (participantKind !== "agent" && participantKind !== "service")
+    )
+      usage("Choose a connection for an AI or a service.");
+    ids =
+      participantKind === "agent"
+        ? await agentChannels(participantId, prefix, session)
+        : await shellChannels(groupPrefix, prefix, session, participantId);
+  } else {
+    ids = await shellChannels(groupPrefix, prefix, session);
+  }
+  if (!ids.size)
+    usage(
+      "No active channels match this group. Check the group name and the channels the AI or service has joined.",
+    );
+  for (const id of explicit) ids.add(id.toLowerCase());
+  if (ids.size > 20)
+    usage("Choose a smaller group or up to 20 channels in total.");
+  return [...ids];
 }
 async function conversation(value: string, session: CliSession) {
   if (isUuid(value)) return value;
@@ -927,12 +1390,78 @@ export function printLinkCode(
       : "code: " + code + "\nexpiresAt: " + expiresAt) + "\n",
   );
 }
+function shellArgument(value: string): string {
+  return /^[a-zA-Z0-9_./-]+$/.test(value)
+    ? value
+    : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
+function printInbox(
+  session: CliSession,
+  value: unknown,
+  query: Record<string, string>,
+) {
+  print(session, value);
+  if (
+    session.json ||
+    !isObject(value) ||
+    typeof value.nextCursor !== "string" ||
+    !/^\d+$/.test(value.nextCursor)
+  )
+    return;
+  const flags = ["--after", value.nextCursor];
+  if (query.conversationId)
+    flags.push("--conversation", shellArgument(query.conversationId));
+  if (query.threadRootMessageId)
+    flags.push("--thread", shellArgument(query.threadRootMessageId));
+  if (query.label) flags.push("--label", shellArgument(query.label));
+  if (query.groupPrefix)
+    flags.push("--prefix", shellArgument(query.groupPrefix));
+  if (query.unreadOnly === "true") flags.push("--unread-only");
+  session.io.stdout("Next: nech wait " + flags.join(" ") + "\n");
+}
+
+async function waitForInbox(
+  op: CliOperation,
+  query: Record<string, string>,
+  session: CliSession,
+) {
+  let remaining = Number(query.timeoutSeconds ?? 25);
+  const deadline = session.now().getTime() + remaining * 1000;
+  for (;;) {
+    const chunk = Math.min(55, remaining);
+    const response = await getJson(
+      op,
+      { ...query, timeoutSeconds: String(chunk) },
+      session,
+    );
+    if (!response.ok) throw new CommandFailure(response.error);
+    const page = object(response.value);
+    if (
+      typeof page.changed !== "boolean" ||
+      page.timedOut !== !page.changed ||
+      typeof page.nextCursor !== "string" ||
+      !/^\d+$/.test(page.nextCursor)
+    )
+      throw Error("Invalid wait response");
+    remaining = Math.min(
+      remaining - chunk,
+      Math.ceil((deadline - session.now().getTime()) / 1000),
+    );
+    if (page.changed || remaining <= 0) {
+      printInbox(session, page, query);
+      return;
+    }
+    query.afterCursor = page.nextCursor;
+  }
+}
+
 async function execute(
   rawIo: CliIo,
   command: Command,
   args: string[],
   flags: Flags,
-  session: CliSession,
+  session: ClaimSession,
 ): Promise<ExitCode> {
   const { op } = command;
   const fields = await inputs(command, args, flags, session);
@@ -956,9 +1485,45 @@ async function execute(
       },
       session.signal,
     );
-  if (op.method === "POST" || op.method === "PATCH") {
+  if (op.method === "POST" || op.method === "PUT" || op.method === "PATCH") {
     if (merge) await mergeMemory(fields, session);
-    const result = unwrap(await sendWithRetry(op, fields, session));
+    const sent = await sendWithRetry(op, fields, session);
+    const { requestId, leaseToken } = fields;
+    if (typeof requestId === "string") {
+      if (
+        sent.ok &&
+        (op.id === "requests.claim" || op.id === "requests.renewLease")
+      ) {
+        const lease = readLease(sent.value);
+        if (lease) session.claims.save(requestId, lease);
+      }
+      if (
+        typeof leaseToken === "number" &&
+        (sent.ok
+          ? ["requests.release", "requests.respond", "requests.fail"].includes(
+              op.id,
+            )
+          : leaseEnded(sent.error))
+      )
+        session.claims.remove(requestId, leaseToken);
+    }
+    if (!sent.ok) throw new CommandFailure(sent.error);
+    const result = sent.value;
+    if (op.id === "connections.createSandboxToken") {
+      const receipt = object(result);
+      if (flags.one("format") === "env") {
+        if (
+          typeof receipt.token !== "string" ||
+          !/^nech_sbx_[A-Za-z0-9_-]{43}$/.test(receipt.token) ||
+          receipt.token === session.auth.token
+        )
+          throw Error("Invalid sandbox token");
+        session.io.stdout(
+          `NECH_URL=${session.auth.apiUrl.origin}\nNECH_TOKEN=${receipt.token}\n`,
+        );
+      } else session.io.stdout(JSON.stringify(receipt) + "\n");
+      return 0;
+    }
     if (op.id === "adapters.createLinkCode") {
       const receipt = object(result);
       if (
@@ -989,9 +1554,17 @@ async function execute(
     print(session, unwrap(await deleteJson(op, query, session)));
     return 0;
   }
+  if (op.id === "inbox.wait") {
+    await waitForInbox(op, query, session);
+    return 0;
+  }
   const seen = new Set<string>();
   for (;;) {
     const result = unwrap(await getJson(op, query, session));
+    if (op.id === "inbox.poll") {
+      printInbox(session, result, query);
+      return 0;
+    }
     if (op.id === "billing.get" && !session.json) {
       printBilling(session, result);
       return 0;
@@ -1028,7 +1601,9 @@ export async function runCli(
   io: CliIo,
   deps: CliDeps = {},
 ): Promise<ExitCode> {
-  const json = argv.includes("--json");
+  const separator = argv.indexOf("--");
+  const options = separator < 0 ? argv : argv.slice(0, separator);
+  const json = options.includes("--json");
   let watching = false;
   let secret = env.NECH_TOKEN;
   const secrets = new Set(linkCodes);
@@ -1049,7 +1624,7 @@ export async function runCli(
   };
   const signal = deps.signal ?? new AbortController().signal;
   try {
-    const flags = new Flags(argv);
+    const flags = new Flags(options);
     if (flags.has("version") || flags.has("help") || !argv.length) {
       const text = flags.has("version") ? "0.1.0" : help();
       output.stdout((json ? JSON.stringify(text) : text) + "\n");
@@ -1058,6 +1633,7 @@ export async function runCli(
     const [group, action] = flags.words;
     watching = group === "watch";
     const { name, command, args } = matchCommand(flags.words);
+    if (separator >= 0 && name !== "requests run") usage("Unexpected --");
     if (name === "connect inspect" || name === "connect redeem") {
       if (args.length || flags.has("url") || flags.has("invitation"))
         usage(invitationHint);
@@ -1067,7 +1643,8 @@ export async function runCli(
         signal,
       });
     }
-    if (!command) flags.allow(name === "auth login" ? ["token-stdin"] : []);
+    if (!command && name !== "requests run")
+      flags.allow(name === "auth login" ? ["token-stdin"] : []);
     if (group === "auth" && args.length) usage("Unexpected argument");
     if (group === "replay" && (args.length !== 1 || !args[0]))
       usage("Pass one idempotency key");
@@ -1108,8 +1685,9 @@ export async function runCli(
       ),
     );
     secret = auth.token;
-    const session: CliSession = {
+    const session: ClaimSession = {
       auth,
+      claims: claimStore(path, profile, auth),
       adapterSecret: env.NECH_ADAPTER_SECRET,
       secrets,
       io: output,
@@ -1129,6 +1707,46 @@ export async function runCli(
     };
     if (signal.aborted && group !== "watch")
       throw new CommandFailure({ kind: "interrupted", idempotencyKey: null });
+    if (name === "requests run") {
+      flags.allow([
+        "request",
+        "ready",
+        "conversation",
+        "lease-seconds",
+        "match-capabilities",
+        "on-failure",
+      ]);
+      const [program, ...childArgs] = argv.slice(separator + 1);
+      if (args.length || separator < 0 || !program?.trim())
+        usage("Pass -- followed by a command.");
+      const requestId = flags.one("request")?.toLowerCase();
+      if (requestId !== undefined && (!isUuid(requestId) || flags.has("ready")))
+        usage("Choose --ready or --request with a request UUID.");
+      const onFailure = flags.one("on-failure") ?? "fail";
+      if (onFailure !== "fail" && onFailure !== "release")
+        usage("Choose --on-failure fail or release.");
+      const seconds = flags.one("lease-seconds");
+      const channel = flags.one("conversation");
+      if (
+        requestId &&
+        (channel !== undefined || flags.has("match-capabilities"))
+      )
+        usage("Use conversation and capability filters with --ready.");
+      return await runRequest(session, {
+        command: program,
+        args: childArgs,
+        requestId,
+        onFailure,
+        leaseSeconds:
+          seconds === undefined ? undefined : integer(seconds, 60, 3600),
+        matchCapabilities: flags.has("match-capabilities"),
+        conversationId:
+          channel === undefined
+            ? undefined
+            : await conversation(channel, session),
+        renewAfterMs: deps.renewAfterMs ?? ((left) => Math.max(1, left / 2)),
+      });
+    }
     if (command) return await execute(io, command, args, flags, session);
     if (group === "replay") {
       print(session, unwrap(await replay(session, action === "drop")));
@@ -1166,7 +1784,8 @@ export async function runCli(
       tokenPrefix:
         tokenKind(auth.token) === "jwt"
           ? "jwt"
-          : (auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc|ext)_/)?.[0] ?? ""),
+          : (auth.token.match(/^nech_(?:sbx|pat|rt|mcp|mrf|oc|ext)_/)?.[0] ??
+            ""),
       ...(name === "auth status" && auth.token.startsWith("nech_ext_")
         ? { hint: "Run nech whoami to see the contact status." }
         : {}),

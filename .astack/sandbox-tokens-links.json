@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/sandbox-tokens.md"],
+  "tests": [
+    "apps/api/tests/sandbox-tokens.test.ts",
+    "packages/db/tests/sandbox-tokens.test.ts",
+    "apps/app/e2e/sandbox-tokens.spec.ts",
+    "packages/sdk/cli/tests/sandbox-tokens.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SANDBOX-01",
+      "controls": [
+        "sandbox-cap",
+        "sandbox-cli",
+        "sandbox-workspace",
+        "sandbox-service"
+      ]
+    },
+    {
+      "criterion": "SANDBOX-02",
+      "controls": [
+        "sandbox-isolation",
+        "sandbox-data",
+        "sandbox-held",
+        "sandbox-dialog"
+      ]
+    },
+    {
+      "criterion": "SANDBOX-03",
+      "controls": ["sandbox-doors"]
+    }
+  ],
+  "exemptions": []
+}

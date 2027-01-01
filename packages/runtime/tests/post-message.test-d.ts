@@ -6,6 +6,7 @@ import {
 import type {
   InvalidInput,
   OutputEncodingFailure,
+  HeldMessage,
   PostedMessage,
   PostMessageFailure,
   SendFailure,
@@ -26,7 +27,7 @@ export type SendMessageWitness = AssertAssignable<
   (
     command: SendMessage,
   ) => Effect.Effect<
-    PostedMessage,
+    PostedMessage | HeldMessage,
     SendFailure,
     ParticipantInvocation | UnitOfWork
   >,
@@ -35,7 +36,7 @@ export type SendMessageWitness = AssertAssignable<
 
 export type EncodePostedWitness = AssertAssignable<
   (
-    posted: PostedMessage,
+    posted: PostedMessage | HeldMessage,
   ) => Effect.Effect<SendMessageResponse, OutputEncodingFailure>,
   typeof encodePosted
 >;

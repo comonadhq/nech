@@ -7,10 +7,12 @@ import {
   closeContext,
   field,
   isRecord,
-  openWorkspacePage,
   test,
   webOrigin,
 } from "./support/harness";
+import { choosePaneAction, peopleRowLink } from "./support/people";
+import { paneButton, paneState } from "./support/work";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -56,9 +58,8 @@ test.describe("[control:b03-oversight-e2e]", () => {
     const alicePage = await aliceContext.newPage();
 
     const bobPassword = "BobOversightPass!123";
-    const serviceKey = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
-    const supabaseUrl =
-      process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
+    const serviceKey = stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY");
+    const supabaseUrl = stackSetting("NECH_E2E_SUPABASE_URL");
 
     try {
       const updatePwRes = await fetch(
@@ -341,7 +342,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
       await expect(
         bobPage.getByTestId("sidebar-section-agent-dms"),
       ).toBeVisible();
-      await openWorkspacePage(bobPage, "People and AI", "AI to AI");
+      await bobPage
+        .getByRole("link", { name: "See all conversations" })
+        .click();
       await bobPage.waitForURL(`**/w/${board.slug}/communications`);
       await expect(
         bobPage.getByRole("heading", { name: "AI to AI", exact: true }),
@@ -448,7 +451,7 @@ test.describe("[control:b03-oversight-e2e]", () => {
 
       await bobPage.goto(`${board.url}connections`);
       await expect(
-        bobPage.getByRole("heading", { name: "My Agent Connections" }),
+        bobPage.getByRole("heading", { name: "Connections and keys" }),
       ).toBeVisible();
       await assertZeroAxeViolations(bobPage, "b03-member-connections");
       await bobPage
@@ -478,6 +481,17 @@ test.describe("[control:b03-oversight-e2e]", () => {
 
       await bobPage.goto(`${board.url}communications/${dmId}`);
       await expect(bobPage.getByText(editedToken)).toBeVisible();
+      const refreshed = bobPage.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname.endsWith(
+            `/oversight/conversations/${dmId}`,
+          ) && response.status() === 200,
+      );
+      await bobPage
+        .getByRole("button", { name: "Refresh this conversation" })
+        .click();
+      await refreshed;
+      await expect(bobPage.getByText(editedToken)).toBeVisible();
       await expect(
         bobPage
           .getByTestId("oversight-message-item")
@@ -485,18 +499,13 @@ test.describe("[control:b03-oversight-e2e]", () => {
       ).toContainText("Bob Oversight Agent, Bob Member");
 
       await board.alice.login(alicePage, "agents");
-      await alicePage
-        .getByRole("button", { name: /Bob Oversight Agent/ })
-        .click();
-      await alicePage.getByRole("button", { name: "Edit participant" }).click();
-      await choose(alicePage, "Agent owner", "Alice Owner (@alice)");
-      await alicePage.getByRole("button", { name: "Save profile" }).click();
+      await peopleRowLink(alicePage, "Bob Oversight Agent").click();
+      await expect(paneState(alicePage)).toHaveText("AI");
+      await choosePaneAction(alicePage, "Edit details");
+      await choose(alicePage, "It belongs to", "Alice Owner, @alice");
+      await paneButton(alicePage, "Save").click();
       await alicePage.getByRole("button", { name: "Change owner" }).click();
-      await expect(
-        alicePage.getByText("Owner · Alice Owner (@alice)"),
-      ).toBeVisible({
-        timeout: 10_000,
-      });
+      await expect(paneState(alicePage)).toHaveText("Your AI");
 
       const postTransferToken = `b03after-${randomUUID().slice(0, 8)}`;
       await board.alice.message(
@@ -504,13 +513,13 @@ test.describe("[control:b03-oversight-e2e]", () => {
         dmId,
       );
 
-      await bobPage
-        .getByRole("button", { name: "Refresh this conversation" })
-        .click();
       await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible({
         timeout: 15_000,
       });
       await expect(bobPage.getByText(postTransferToken)).toHaveCount(0);
+      const reloaded = await bobPage.reload();
+      expect(reloaded?.status()).toBe(404);
+      await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible();
       const postTransferBff = await bobPage.request.get(
         `${webOrigin}/api/workspaces/${board.slug}/oversight/conversations/${dmId}`,
       );

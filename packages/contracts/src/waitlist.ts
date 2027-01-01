@@ -19,6 +19,8 @@ export const WAITLIST_LIMITS = {
   joinsPerDay: 1_000,
 } as const;
 
+export const WAITLIST_CONFIRM_ACTION = "Confirm my address";
+
 export const WAITLIST_LINK_HOURS = WAITLIST_LIMITS.linkLifetimeMs / 3_600_000;
 
 export type WaitlistFormVersion = (typeof WAITLIST_FORM_VERSIONS)[number];

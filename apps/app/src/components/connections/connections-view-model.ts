@@ -1,4 +1,5 @@
 import type {
+  AgentPresetTransport,
   ConnectionSummaryDto,
   CredentialSummaryDto,
   DeliverySummaryDto,
@@ -57,6 +58,51 @@ export function isAdminConnectionsTab(
   value: string | null | undefined,
 ): value is AdminConnectionsTab {
   return value === "connections" || value === "deliveries" || value === "held";
+}
+
+export interface AgentConnections {
+  readonly agentId: string;
+  readonly first: ConnectionSummaryDto;
+  readonly onlyActiveId: string | undefined;
+}
+
+export function findAgentConnections(
+  connections: readonly ConnectionSummaryDto[],
+  agent: string | null,
+): AgentConnections | null {
+  const agentId = agent?.toLowerCase();
+  const own = connections.filter(
+    ({ participantId }) => participantId === agentId,
+  );
+  const [first] = own;
+  if (first === undefined) return null;
+  const [active, ...others] = own.filter(({ status }) => status === "active");
+  return {
+    agentId: first.participantId,
+    first,
+    onlyActiveId: others.length > 0 ? undefined : active?.connectionId,
+  };
+}
+
+export function pickOpenedConnection(
+  connections: readonly ConnectionSummaryDto[],
+  agent: string | null,
+): ConnectionSummaryDto | undefined {
+  const ofAgent = findAgentConnections(connections, agent);
+  return (
+    connections.find(
+      ({ participantId, status }) =>
+        participantId === ofAgent?.agentId && status === "active",
+    ) ?? ofAgent?.first
+  );
+}
+
+export function suggestTransport(
+  transport: AgentPresetTransport,
+  isStopped: boolean,
+): AgentPresetTransport {
+  if (isStopped) return transport;
+  return transport === "rest" ? "mcp" : "rest";
 }
 
 export function credentialStatusLabel(

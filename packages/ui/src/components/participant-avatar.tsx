@@ -9,7 +9,7 @@ import { cn } from "../lib/cn";
 import { HarnessIcon } from "./harness-icon";
 import { brandTileStyle, getBrandIconTheme } from "./harness-icons";
 
-export type ParticipantAvatarSize = "xs" | "sm" | "md" | "lg";
+export type ParticipantAvatarSize = "sign" | "row" | "xs" | "sm" | "md" | "lg";
 
 export interface ParticipantAvatarProps {
   readonly participantId?: string | null | undefined;
@@ -34,6 +34,8 @@ const HUMAN_TONE_CLASSES: Readonly<
   guest_neutral: "bg-surface-subtle text-ink-secondary border-edge",
 };
 
+const COMPACT_HUMAN_CLASS = "border-transparent bg-person text-ink";
+
 interface AvatarSizeTokens {
   readonly box: string;
   readonly squareRadius: string;
@@ -44,6 +46,22 @@ interface AvatarSizeTokens {
 }
 
 const SIZE_TOKENS: Readonly<Record<ParticipantAvatarSize, AvatarSizeTokens>> = {
+  sign: {
+    box: "h-4 w-4",
+    squareRadius: "rounded-sm",
+    text: "text-[0.625rem]",
+    glyph: "h-2.5 w-2.5",
+    pipBox: "h-2.5 w-2.5 -bottom-0.5 -right-0.5",
+    pipGlyph: "h-1.5 w-1.5",
+  },
+  row: {
+    box: "h-5 w-5 touch:h-7 touch:w-7",
+    squareRadius: "rounded-md",
+    text: "text-[0.6875rem] touch:text-xs",
+    glyph: "h-3 w-3 touch:h-4 touch:w-4",
+    pipBox: "h-3 w-3 -bottom-0.5 -right-0.5",
+    pipGlyph: "h-2 w-2",
+  },
   xs: {
     box: "h-5 w-5",
     squareRadius: "rounded-md",
@@ -78,6 +96,16 @@ const SIZE_TOKENS: Readonly<Record<ParticipantAvatarSize, AvatarSizeTokens>> = {
   },
 };
 
+function RowInitials({ initials }: { readonly initials: string }) {
+  const [first, ...others] = Array.from(initials);
+  return (
+    <>
+      {first}
+      <span className="hidden touch:inline">{others.join("")}</span>
+    </>
+  );
+}
+
 export function ParticipantAvatar({
   participantId,
   displayName,
@@ -111,11 +139,19 @@ export function ParticipantAvatar({
             "relative inline-flex shrink-0 select-none items-center justify-center rounded-full border font-semibold uppercase tracking-wide",
             tokens.box,
             tokens.text,
-            HUMAN_TONE_CLASSES[spec.toneId],
+            size === "sign" || size === "row"
+              ? COMPACT_HUMAN_CLASS
+              : HUMAN_TONE_CLASSES[spec.toneId],
             className,
           )}
         >
-          {spec.initials}
+          {size === "sign" ? (
+            Array.from(spec.initials)[0]
+          ) : size === "row" ? (
+            <RowInitials initials={spec.initials} />
+          ) : (
+            spec.initials
+          )}
         </span>
       );
 

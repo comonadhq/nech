@@ -68,6 +68,7 @@ export {
   MessagingServiceLive,
   ParticipantInvocation,
   pollInbox,
+  previewMessageDeletion,
   searchMessages,
   sendMessage,
   UnitOfWork,
@@ -76,6 +77,7 @@ export {
   type IssuedStreamTicketTxResult,
   type IssueStreamTicketTxInput,
   type MessageReadScope,
+  type WorkReadFailure,
   type MessageTransactionScope,
   type MessagingServiceShape,
   type ParticipantInvocationService,
@@ -175,6 +177,7 @@ export {
   type PreflightPublishOutcome,
   type PublishArtefactVersionTxInput,
   type RunArtefactSweepOptions,
+  measurePart,
 } from "./artefacts";
 export {
   claimAndBuildHandoffExport,
@@ -240,6 +243,8 @@ export {
   mapCancelKnowledgeOutcome,
   sweepExpiredKnowledgeRequests,
   type AnswerKnowledgeOutcome,
+  type AnswerKnowledgeReceipt,
+  type DecidedAnswerReceipt,
   type CancelKnowledgeOutcome,
   type ExpireKnowledgeRequestOutcome,
   type KnowledgeMutationTxFailure,
@@ -347,3 +352,15 @@ export {
   type OversightTxFailure,
   type OversightUnitOfWorkService,
 } from "./oversight";
+export {
+  PictureMaker,
+  type PictureFailure,
+  type PictureMakerService,
+  type ShownPicture,
+} from "./pictures";
+export {
+  listSharedChats,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
+} from "./work";

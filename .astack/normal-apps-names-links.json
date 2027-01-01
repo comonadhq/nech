@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/normal-apps.md"],
+  "tests": [
+    "apps/app/tests/oauth-same-app.test.ts",
+    "apps/app/e2e/b18-allow-page.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "NAMES-ASK-01",
+      "controls": [
+        "names-same-app",
+        "names-who-asks",
+        "b18-allow-page-reuse",
+        "b18-allow-page-axe"
+      ]
+    },
+    {
+      "criterion": "NAMES-FACTS-01",
+      "controls": ["names-facts", "names-facts-failed"]
+    },
+    {
+      "criterion": "NAMES-DIFFER-01",
+      "controls": ["names-purpose", "names-taken", "b18-allow-page-reuse"]
+    },
+    {
+      "criterion": "NAMES-RIGHT-01",
+      "controls": [
+        "names-each-workspace",
+        "names-channels",
+        "allow-page-permitted-journey"
+      ]
+    }
+  ],
+  "exemptions": []
+}

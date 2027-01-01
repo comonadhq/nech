@@ -1,7 +1,7 @@
 import { dropTempDatabase } from "./support/temp-db";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   authenticateBearerToken,
@@ -1084,15 +1084,8 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
         values (${uWsId}::uuid, ${uConvId}::uuid, ${uOwnerId}::uuid, 'owner', 3)
       `;
 
-      await upgAdmin.unsafe(
-        readFileSync(
-          join(
-            migrationsDir,
-            "20261208000100_b08_connections_credentials_egress.sql",
-          ),
-          "utf8",
-        ),
-      );
+      const cutover = "20261208000100_b08_connections_credentials_egress.sql";
+      await upgAdmin.unsafe(readFileSync(join(migrationsDir, cutover), "utf8"));
 
       const rlsCountRows = await upgAdmin<{ count: number }[]>`
         select count(*)::integer as count
@@ -1108,12 +1101,24 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       upgRlsDb = createRlsDb({ connectionString: upgRuntimeUrl, max: 4 });
       const upgStore = createPgCredentialLookupStore(upgRlsDb);
 
-      const legacyAuth = await authenticateBearerToken(
-        upgStore,
-        uRawLegacy,
-        uWsId,
-      );
-      expect(legacyAuth.ok).toBe(true);
+      const legacyRuntime = postgres(upgRuntimeUrl, { max: 1 });
+      try {
+        const legacyAuth = await legacyRuntime`
+          select credential_id, workspace_id, participant_id, connection_id, scopes
+            from private.lookup_credential(${hashBearerToken(uRawLegacy)})
+        `;
+        expect([...legacyAuth]).toEqual([
+          {
+            credential_id: uCredId,
+            workspace_id: uWsId,
+            participant_id: uAgentId,
+            connection_id: uConnId,
+            scopes: ["messages:read"],
+          },
+        ]);
+      } finally {
+        await legacyRuntime.end();
+      }
 
       const upgOwner = await authenticateHumanJwt(
         jwtVerifier,
@@ -1134,23 +1139,9 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           );
         }
 
-        const postB08Migrations = [
-          "20261209000100_b09_outbox_delivery_and_inbox_cursor.sql",
-          "20261210000100_b10_oauth_pkce_and_signing_secrets.sql",
-          "20261211000100_b11_requests.sql",
-          "20261212000100_b12_artefacts.sql",
-          "20261213000100_b13_handoffs.sql",
-          "20261214000100_b14_knowledge.sql",
-          "20261215000100_b15_memory.sql",
-          "20261216000100_b17_external_agent_connect.sql",
-          "20261217000100_b19_governance_and_approvals.sql",
-          "20261218000100_b20_adapters.sql",
-          "20261219000100_b22_billing.sql",
-          "20261220000100_b23_compliance.sql",
-          "20261221000100_mcp_events.sql",
-          "20261222000100_agent_oversight.sql",
-          "20261223000100_member_multi_transport_and_agent_onboarding.sql",
-        ];
+        const postB08Migrations = readdirSync(migrationsDir)
+          .filter((file) => file.endsWith(".sql") && file > cutover)
+          .sort();
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(
             readFileSync(join(migrationsDir, file), "utf8"),

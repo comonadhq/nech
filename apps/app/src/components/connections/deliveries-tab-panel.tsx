@@ -69,10 +69,10 @@ export function DeliveriesTabPanel(
   return (
     <Card>
       <CardHeader>
-        <CardTitle as="h2">Outbound webhook deliveries</CardTitle>
+        <CardTitle as="h2">Wake-ups that Nech sent to a webhook</CardTitle>
         <CardDescription>
-          Filter delivery attempts by status or connection, inspect dead-letter
-          reasons, and redrive eligible deliveries.
+          Nech wakes an AI with a webhook for a new message. This list says
+          which wake-ups failed and why, and you can send them again.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

@@ -2,6 +2,7 @@ import type {
   CreateInvitationInputDto,
   GetContactSelfResponseDto,
 } from "@nech/contracts";
+import type { RealtimeEvent } from "./realtime-client";
 import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
 
@@ -86,7 +87,12 @@ export type GuestSessionTransitionState =
   | {
       readonly phase: "terminal";
       readonly reason:
-        "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
+        | "missing"
+        | "revoked"
+        | "blocked"
+        | "expired"
+        | "replaced"
+        | "logged_out";
     };
 
 export type GuestSessionEvent =
@@ -107,7 +113,7 @@ export type GuestSessionEvent =
   | {
       readonly kind: "sse_frame";
       readonly tabContactId: string;
-      readonly frameKind: "revoked" | "resync" | "message";
+      readonly frameKind: "expired" | "revoked" | "resync" | "message";
       readonly nowMs: number;
     }
   | { readonly kind: "logout" };
@@ -128,6 +134,7 @@ export interface GuestSessionTransitionInput {
 export interface GuestSessionTransitionResult {
   readonly next: GuestSessionTransitionState;
   readonly purgeCookie: boolean;
+  readonly recheck?: "expired" | "revoked";
   readonly reloadFeed: boolean;
 }
 
@@ -160,6 +167,15 @@ export function parseGuestGrantScopes(
     if (!scopes.includes(item)) scopes.push(item);
   }
   return scopes;
+}
+
+export function guestDeadline(
+  limit: string,
+  credential: string | null,
+): string {
+  return credential !== null && Date.parse(credential) < Date.parse(limit)
+    ? credential
+    : limit;
 }
 
 export function isGuestSessionExpired(
@@ -294,6 +310,16 @@ export function resolveGuestThreadTarget(
   return input.selectedThreadRootId;
 }
 
+export function changesFilesOfGuest(type: RealtimeEvent["type"]): boolean {
+  return (
+    type === "resync" ||
+    type === "artefact.updated" ||
+    type === "message.created" ||
+    type === "message.updated" ||
+    type === "message.deleted"
+  );
+}
+
 export function evaluateGuestSessionTransition(
   input: GuestSessionTransitionInput,
 ): GuestSessionTransitionResult {
@@ -319,23 +345,9 @@ export function evaluateGuestSessionTransition(
       if (current.phase !== "pending_approval" && current.phase !== "active") {
         return { next: current, purgeCookie: false, reloadFeed: false };
       }
-      if (event.tabContactId !== current.contactId) {
-        return {
-          next: { phase: "terminal", reason: "replaced" },
-          purgeCookie: false,
-          reloadFeed: false,
-        };
-      }
-      if (event.nowMs >= current.hardExpiresAtMs) {
-        return {
-          next: { phase: "terminal", reason: "expired" },
-          purgeCookie: true,
-          reloadFeed: false,
-        };
-      }
       if (
-        event.status === 409 &&
-        event.errorCode === "GUEST_SESSION_REPLACED"
+        event.tabContactId !== current.contactId ||
+        (event.status === 409 && event.errorCode === "GUEST_SESSION_REPLACED")
       ) {
         return {
           next: { phase: "terminal", reason: "replaced" },
@@ -343,7 +355,27 @@ export function evaluateGuestSessionTransition(
           reloadFeed: false,
         };
       }
-      if (event.errorCode === "GUEST_SESSION_EXPIRED") {
+      if (
+        event.errorCode === "GUEST_SESSION_MALFORMED" ||
+        event.errorCode === "GUEST_SESSION_MISSING"
+      ) {
+        return {
+          next: { phase: "terminal", reason: "missing" },
+          purgeCookie: event.errorCode === "GUEST_SESSION_MALFORMED",
+          reloadFeed: false,
+        };
+      }
+      if (event.status === 403 && event.errorCode === "CONTACT_BLOCKED") {
+        return {
+          next: { phase: "terminal", reason: "blocked" },
+          purgeCookie: true,
+          reloadFeed: false,
+        };
+      }
+      if (
+        event.errorCode === "GUEST_SESSION_EXPIRED" ||
+        event.nowMs >= current.hardExpiresAtMs
+      ) {
         return {
           next: { phase: "terminal", reason: "expired" },
           purgeCookie: true,
@@ -352,11 +384,7 @@ export function evaluateGuestSessionTransition(
       }
       if (shouldPurgeGuestCookieForApiError(event.status, event.errorCode)) {
         return {
-          next: {
-            phase: "terminal",
-            reason:
-              event.errorCode === "CONTACT_BLOCKED" ? "blocked" : "revoked",
-          },
+          next: { phase: "terminal", reason: "revoked" },
           purgeCookie: true,
           reloadFeed: false,
         };
@@ -385,6 +413,14 @@ export function evaluateGuestSessionTransition(
           reloadFeed: false,
         };
       }
+      if (event.frameKind === "revoked" || event.frameKind === "expired") {
+        return {
+          next: current,
+          recheck: event.frameKind,
+          purgeCookie: false,
+          reloadFeed: false,
+        };
+      }
       if (event.nowMs >= current.hardExpiresAtMs) {
         return {
           next: { phase: "terminal", reason: "expired" },
@@ -392,18 +428,10 @@ export function evaluateGuestSessionTransition(
           reloadFeed: false,
         };
       }
-      if (event.frameKind === "revoked") {
-        return {
-          next: { phase: "terminal", reason: "revoked" },
-          purgeCookie: true,
-          reloadFeed: false,
-        };
-      }
       return {
         next: current,
         purgeCookie: false,
-        reloadFeed:
-          event.frameKind === "resync" || event.frameKind === "message",
+        reloadFeed: true,
       };
     }
     default: {

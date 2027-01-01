@@ -12,6 +12,7 @@ import {
   requireSameOrigin,
   readJsonBody,
 } from "../../../../../../lib/route-helpers";
+import { readWithFact } from "../../../../../../lib/read-with-fact";
 import { UUID_PATTERN } from "../../../../../../lib/return-url";
 interface RouteParams {
   readonly params: Promise<{
@@ -27,18 +28,20 @@ export async function GET(request: NextRequest, context: RouteParams) {
   const query = new URLSearchParams(request.nextUrl.searchParams);
   if (!UUID_PATTERN.test(memoryId) || query.has("memoryId"))
     return jsonError(400, "INVALID_INPUT", "Invalid path id");
-  if (query.size !== 0)
+  if (query.size !== (query.get("includeFact") === "true" ? 1 : 0))
     return jsonError(400, "INVALID_INPUT", "Unexpected detail query");
   query.set("memoryId", memoryId);
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
   return relayApiResult(
-    await readWorkspaceData(
-      ctx,
-      request.signal,
-      "/v1/memories/detail",
-      query,
-      model.parseGetMemoryResponse,
+    await readWithFact(query, (form) =>
+      readWorkspaceData(
+        ctx,
+        request.signal,
+        "/v1/memories/detail",
+        form,
+        model.parseGetMemoryResponse,
+      ),
     ),
   );
 }

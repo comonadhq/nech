@@ -88,12 +88,12 @@ export function ConnectionDestinationCard({
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <CardTitle as="h2">{connection.participantDisplayName}</CardTitle>
+            <CardTitle as="h2" className="[overflow-wrap:anywhere]">
+              {connection.participantDisplayName}
+            </CardTitle>
             <CardDescription className="inline-flex flex-wrap items-center gap-1.5">
               <span>{connection.participantKind}</span>
-              <span>·</span>
               <span>{connection.transport}</span>
-              <span>·</span>
               <span className="inline-flex items-center gap-1">
                 <HarnessIcon
                   harness={connection.provider}
@@ -257,6 +257,7 @@ export function ConnectionDestinationCard({
                 />
                 <Button
                   type="submit"
+                  className="shrink-0"
                   variant="secondary"
                   disabled={
                     connection.status !== "active" || updatingDestination

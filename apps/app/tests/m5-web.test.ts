@@ -1206,6 +1206,9 @@ describe("M5 write intent and recovery", () => {
       requiresReview: false,
       title: "Review",
       transitionCount: 2,
+      dependsOnRequestIds: [],
+      waitingOnRequestIds: [],
+      ready: false,
     } as const;
     const transition = {
       request,
@@ -1543,11 +1546,22 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     [{ ...base, type: "conversation.updated" }, [...all, "router"]],
     [
       { ...ctx, type: "message.created", sequence: "1" },
-      ["shell", "thread", "revisions"],
+      ["shell", "knowledge", "knowledge-detail", "thread", "revisions"],
     ],
-    [{ ...ctx, type: "message.updated", messageId: "r" }, ["shell", "thread"]],
-    [{ ...ctx, type: "message.deleted", conversationId: "else" }, ["shell"]],
+    [
+      { ...base, type: "message.created", messageId: "n", sequence: "1" },
+      ["shell"],
+    ],
+    [
+      { ...ctx, type: "message.updated", messageId: "r" },
+      ["shell", "knowledge", "knowledge-detail", "thread"],
+    ],
+    [
+      { ...ctx, type: "message.deleted", conversationId: "else" },
+      ["shell", "knowledge", "knowledge-detail"],
+    ],
     [{ ...ctx, type: "read_cursor.updated" }, ["shell"]],
+    [{ ...ctx, type: "pending_message.updated" }, ["knowledge"]],
     [{ ...base, type: "channel.updated" }, ["shell"]],
     [
       { ...ctx, type: "request.updated" },
@@ -1555,7 +1569,7 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     ],
     [
       { ...base, type: "artefact.updated", artefactId: "a" },
-      ["shell", "artefacts", "handoffs"],
+      ["shell", "artefacts", "handoffs", "thread"],
     ],
     [
       { ...base, type: "handoff.updated", handoffId: "h" },
@@ -1700,6 +1714,7 @@ const team = {
   role: "member",
 } as const;
 const general = {
+  groupPath: null,
   conversationId: aliceId,
   slug: "general",
   name: "General",

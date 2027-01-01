@@ -72,7 +72,11 @@ test.describe("[control:b23-e2e-compliance]", () => {
       .first()
       .click();
     await page
-      .getByRole("button", { name: "personal_data", exact: true })
+      .getByRole("button", { name: "Personal data", exact: true })
+      .click();
+    await page
+      .getByTestId("danger-question")
+      .getByRole("button", { name: "Remove the text" })
       .click();
     await expect(
       page.getByText("Content redacted", { exact: true }).first(),
@@ -166,7 +170,7 @@ test.describe("[control:b23-e2e-compliance]", () => {
   }) => {
     await board.alice.login(page, "activity?tab=deletion");
     await page.getByRole("button", { name: "Schedule deletion" }).click();
-    await page.getByRole("button", { name: "Confirm deletion" }).click();
+    await page.getByRole("button", { name: "Delete in 7 days" }).click();
     await expect(page.getByText(/days remaining/)).toBeVisible();
     await expect(
       board.alice.message("Blocked during deletion"),

@@ -81,7 +81,6 @@ export {
   type HumanProcedureMeta,
   type ParticipantProcedureMeta,
   type ProcedureContractMeta,
-  type ProcedureMcpMeta,
   type ProcedureMeta,
   type ProcedureRestMeta,
   type ProjectedDoor,

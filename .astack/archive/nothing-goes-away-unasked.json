@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "change": "nothing-goes-away-unasked",
+  "base": "777c7f388576e1173facdf27b05e2f3aceb4a2dd",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": ".astack/archive/app-upload.json",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": ".astack/nothing-goes-away-unasked-links.json",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": ".astack/proof/app-upload.json",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": ".astack/proof/nothing-goes-away-unasked.json",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/e2e/b23-compliance.spec.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/e2e/chats-back.spec.ts",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/e2e/deleted-for-good.spec.ts",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/e2e/form-body.spec.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/e2e/no-copy-of-a-text.spec.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/e2e/redact-question.spec.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/e2e/sign-out-lost.spec.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-api.ts",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-view.tsx",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/src/components/activity/danger-question.tsx",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/deletion-tab-panel.tsx",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/src/components/activity/exports-tab-panel.tsx",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/onboarding-view.tsx",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-session.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/connections/create-connection-card.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-panels-api.ts",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-actions.tsx",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-message-redaction.tsx",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/texts-to-lose.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/components/use-written-before.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-fields.tsx",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/lib/compliance-model.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/lib/compliance-route.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/lib/draft-save.ts",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/src/lib/early-press.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/src/lib/export-words.ts",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/lib/message-redaction.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "ASK-FIRST-04"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/tests/message-edit-draft.test.ts",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/tests/message-redaction.test.ts",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/tests/no-copy-of-a-text.test.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/tests/publish-instructions.test.tsx",
+      "obligation": "ASK-FIRST-02"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "docs/plans/nothing-goes-away-unasked.md",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "formal/FilesAfterSignOut.cfg",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "formal/FilesAfterSignOut.tla",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ASK-FIRST-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/nothing-goes-away-unasked.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "symbol": "FileProgress"
+    },
+    "terms": ["Workspace", "Conversation", "Message", "Artefact"],
+    "invariants": [
+      {
+        "name": "A file of an unsent Message stands in the Conversation one time at most",
+        "modelRef": "OneCopyInTheChat"
+      },
+      {
+        "name": "No Message goes out with a file that went back",
+        "modelRef": "NoMessageWithAGoneFile"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/nothing-goes-away-unasked-links.json",
+      "criteria": [
+        "ASK-FIRST-01",
+        "ASK-FIRST-02",
+        "ASK-FIRST-03",
+        "ASK-FIRST-04",
+        "ASK-FIRST-05",
+        "ASK-FIRST-06",
+        "ASK-FIRST-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "What the server answered to each upload and to each file that goes back.",
+    "callersKnow": [
+      "The state of a file is what the server said last.",
+      "After a take-back, name tells the person which files can still be there."
+    ],
+    "deletionTest": "Without the module, the memory of the chat, the sign-out and the tiles each keep their own guess about a file.",
+    "alternatives": [
+      {
+        "name": "After a sign-out, each file counts as gone",
+        "rejectedBecause": "A file that did not go back is then stored two times."
+      },
+      {
+        "name": "After a sign-out, each file counts as there",
+        "rejectedBecause": "A Message can then go out with a file that nobody can open."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-sending.ts",
+          "symbol": "createFileSending"
+        },
+        "modelAction": "AnswerLost"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "TakeBack"
+      }
+    ],
+    "omitted": [
+      "Two files of one Message. The unit tests have them.",
+      "The virus check. The unit tests have a file with a virus.",
+      "The words of the questions. The tests read them."
+    ]
+  },
+  "model": {
+    "module": "formal/FilesAfterSignOut.tla",
+    "config": "formal/FilesAfterSignOut.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One file, three sign-outs with two calls at the same time, and each order of an upload, an answer, a lost answer, a look and a send."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "OneCopyInTheChat", "NoMessageWithAGoneFile"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/FilesAfterSignOut.tla",
+      "action": "AnswerLost",
+      "original": "  /\\ known' = IF known = \"waiting\" THEN known ELSE \"unsure\"\n",
+      "replacement": "  /\\ known' = IF known = \"waiting\" THEN known ELSE \"waiting\"\n",
+      "defect": "N01: A lost answer counts as a yes, and Retry stores the file again",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneCopyInTheChat"
+      }
+    },
+    {
+      "file": "formal/FilesAfterSignOut.tla",
+      "action": "AnswerLost",
+      "original": "  /\\ known' = IF known = \"waiting\" THEN known ELSE \"unsure\"\n",
+      "replacement": "  /\\ known' = IF known = \"waiting\" THEN known ELSE known\n",
+      "defect": "N02: After a lost answer, Retry does not look at the file",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoMessageWithAGoneFile"
+      }
+    },
+    {
+      "file": "formal/FilesAfterSignOut.tla",
+      "action": "Send",
+      "original": "  /\\ known = \"ready\"\n  /\\ EachCallHasItsAnswer\n",
+      "replacement": "  /\\ known = \"ready\"\n  /\\ calls[2] = \"none\"\n",
+      "defect": "N03: Retry waits only for the last of two calls",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoMessageWithAGoneFile"
+      }
+    }
+  ],
+  "limits": ["The browser tests ran in Chromium only."]
+}

@@ -4,9 +4,9 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   isRecord,
-  openWorkspacePage,
   test,
 } from "./support/harness";
+import { openConnections } from "./support/people";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 
@@ -14,12 +14,11 @@ import { AI_SETUP_FAILURES } from "@nech/contracts";
 import { expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 
 function makePkce(): { readonly verifier: string; readonly challenge: string } {
   const verifier = randomBytes(32).toString("base64url");
@@ -42,6 +41,7 @@ async function signInForm(
 test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Deliveries UI", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
   const createdUserIds: string[] = [];
+  const createdClientIds: string[] = [];
   let callbackServer: http.Server;
   let callbackPort = 0;
 
@@ -105,6 +105,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
   test.afterAll(async () => {
     await new Promise<void>((resolve) => callbackServer.close(() => resolve()));
     await Promise.all(createdUserIds.map((id) => deleteSupabaseUser(id)));
+    for (const id of createdClientIds) {
+      await admin`delete from private.oauth_authorization_codes where client_id = ${id}::uuid`;
+      await admin`delete from private.oauth_refresh_tokens where client_id = ${id}::uuid`;
+      await admin`delete from private.oauth_clients where id = ${id}::uuid`;
+    }
     await admin.end({ timeout: 5 });
   });
 
@@ -529,7 +534,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await memberPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(memberPage, memberEmail, memberPassword);
       await memberPage.waitForURL(`**/w/${wsSlug}`);
-      await openWorkspacePage(memberPage, "People and AI", "Connections");
+      await openConnections(memberPage);
       await memberPage.waitForURL(`**/w/${wsSlug}/connections`);
 
       const memberConnResp = await memberPage.goto(
@@ -538,14 +543,14 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       expect(memberConnResp?.status()).toBe(200);
       await expect(
         memberPage.getByRole("heading", {
-          name: "My Agent Connections",
+          name: "Connections and keys",
         }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Dead-Letter & Deliveries" }),
+        memberPage.getByRole("tab", { name: "Failed deliveries" }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Held wakes" }),
+        memberPage.getByRole("tab", { name: "Waiting to send" }),
       ).toBeVisible();
       await assertZeroAxeViolations(memberPage, "connections-member");
 
@@ -641,12 +646,17 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await signInForm(ownerPage, ownerEmail, ownerPassword);
       await ownerPage.waitForURL(`**/w/${wsSlug}`);
 
-      await openWorkspacePage(ownerPage, "People and AI", "Connections");
+      await openConnections(ownerPage);
       await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);
       await expect(
-        ownerPage.getByRole("heading", { name: "Connections and Deliveries" }),
+        ownerPage.getByRole("heading", { name: "Connections and keys" }),
       ).toBeVisible();
       await assertZeroAxeViolations(ownerPage, "connections-admin-initial");
+      const add = ownerPage.getByRole("button", {
+        name: "Add connection",
+        exact: true,
+      });
+      if (await add.isVisible()) await add.click();
 
       await ownerPage.getByLabel("Display name").fill("SSRF Preserve Agent");
       await ownerPage
@@ -767,6 +777,14 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         )`;
 
       await ownerPage.goto(`${WEB_ORIGIN}/w/${wsSlug}/connections`);
+      await expect(
+        ownerPage.getByLabel("Display name", { exact: true }),
+      ).toHaveCount(0);
+      await add.click();
+      await expect(
+        ownerPage.getByLabel("Display name", { exact: true }),
+      ).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Close form" }).click();
       const oauthConnButton = ownerPage.getByRole("button", {
         name: /E2E MCP OAuth Bot/,
       });
@@ -863,7 +881,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         await admin`insert into public.deliveries (id, workspace_id, outbox_id, message_id, connection_id, recipient_participant_id, status, attempt, last_failure_code, dead_letter_reason, next_attempt_at, expires_at)
           values (${dlqId}::uuid, ${wsId}::uuid, ${outboxId}::uuid, ${msgId}::uuid, ${seededConn.id}::uuid, ${seededConn.participant_id}::uuid, 'dead_letter', 1, 'HTTP_4XX', 'HTTP_4XX', now(), now() + interval '1 day')`;
 
-        await ownerPage.getByRole("tab", { name: /Dead-Letter/ }).click();
+        await ownerPage.getByRole("tab", { name: "Failed deliveries" }).click();
         await expect(
           ownerPage.getByTestId(`delivery-row-${dlqId}`),
         ).toBeVisible();
@@ -948,6 +966,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
     if (cimdRowId === undefined) {
       throw new Error("failed to seed cached CIMD row for Playwright E2E");
     }
+    createdClientIds.push(cimdRowId);
 
     const mismatchCtx = await browser.newContext();
     const mismatchPage = await mismatchCtx.newPage();
@@ -973,7 +992,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       );
       await assertZeroAxeViolations(mismatchPage, "oauth-cimd-mismatch");
     } finally {
-      await mismatchCtx.close();
+      await closeContext(mismatchCtx);
     }
 
     const cimdCtx = await browser.newContext();
@@ -1113,10 +1132,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       });
       expect(postRevokeMcp.status).toBe(401);
     } finally {
-      await cimdCtx.close();
-      await admin`delete from private.oauth_authorization_codes where client_id = ${cimdRowId}::uuid`;
-      await admin`delete from private.oauth_refresh_tokens where client_id = ${cimdRowId}::uuid`;
-      await admin`delete from private.oauth_clients where id = ${cimdRowId}::uuid`;
+      await closeContext(cimdCtx);
     }
   });
 });

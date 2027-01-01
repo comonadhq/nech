@@ -4,6 +4,7 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   isRecord,
+  leaveBeforeSessionEnds,
   signOut,
   test,
 } from "./support/harness";
@@ -14,13 +15,12 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { stackSetting } from "../../../tooling/stack-settings";
+import { moreTab, morePage, tab } from "./support/phone";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 const SCREENSHOT_DIR = process.env.NECH_E2E_SCREENSHOT_DIR;
 
 interface SeededFixture {
@@ -117,9 +117,6 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
   let fixture: SeededFixture;
 
   test.beforeAll(async () => {
-    if (SERVICE_ROLE_KEY.trim() === "") {
-      throw new Error("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY is required");
-    }
     const suffix = randomUUID().slice(0, 8);
     const aliceEmail = `alice-${suffix}@nech.test`;
     const alicePassword = `AlicePass!${suffix}`;
@@ -505,6 +502,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(
       page.getByRole("heading", { name: "No accessible channels" }),
     ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Chats" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Send message" }),
     ).toBeDisabled();
@@ -554,6 +552,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
 
     const capturedBodies: {
       readonly conversationId?: string;
@@ -1080,7 +1079,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(memberPage.getByText(dmMsg)).toBeVisible();
 
       await ownerPage.goto(`/w/${newWsSlug}/channels/ops-readiness`);
-      await ownerPage.getByRole("button", { name: "Channel settings" }).click();
+      await ownerPage
+        .locator("main")
+        .getByRole("button", { name: "More", exact: true })
+        .click();
+      await ownerPage
+        .getByRole("menuitem", { name: "Channel settings" })
+        .click();
       await ownerPage.getByRole("button", { name: "Archive channel" }).click();
       await expect(
         ownerPage.getByText("This channel is archived"),
@@ -1176,6 +1181,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     });
     expect(foreignLogout.status).toBe(403);
 
+    await leaveBeforeSessionEnds(page);
     await admin`delete from auth.sessions where user_id = ${fixture.aliceUserId}::uuid`;
 
     const revokedPageRes = await fetch(
@@ -1632,15 +1638,17 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .click();
       await expect(threadDrawer.getByText(secondRootToken)).toBeVisible();
       releaseStaleReply?.();
-      await bobPage.waitForTimeout(200);
+      const unsentReply = threadDrawer.getByTestId("unsent-message");
       await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toHaveCount(0);
+        bobPage.getByText(/^A message to a thread in .+ waits for you$/),
+      ).toBeVisible();
+      await expect(unsentReply).toHaveCount(0);
 
       await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer.getByText(rootToken)).toBeVisible();
+      await expect(unsentReply).toContainText("Stale thread A reply");
+      await unsentReply.getByRole("button", { name: "Delete" }).click();
+      await expect(unsentReply).toHaveCount(0);
 
       const reopenRetryKeys: string[] = [];
       let dropReopenOnce = true;
@@ -1677,20 +1685,15 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         .getByLabel("Reply in thread")
         .fill(`Thread only note ${threadOnlyToken}`);
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toBeVisible();
+      await expect(unsentReply).toHaveAttribute("data-status", "failed");
+      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue("");
 
       await threadDrawer.getByRole("button", { name: "Close thread" }).click();
       await expect(threadDrawer).toHaveCount(0);
       await rootCardBob.getByRole("button", { name: /1 reply/i }).click();
       await expect(threadDrawer).toBeVisible();
-      await expect(threadDrawer.getByLabel("Reply in thread")).toHaveValue(
-        `Thread only note ${threadOnlyToken}`,
-      );
-      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await expect(unsentReply).toContainText(threadOnlyToken);
+      await unsentReply.getByRole("button", { name: "Retry" }).click();
       await expect(
         threadDrawer
           .getByTestId("thread-message-body")
@@ -1734,20 +1737,16 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await threadDrawer
         .getByLabel("Reply in thread")
         .fill(`Channel broadcast update ${broadcastToken}`);
+      await threadDrawer.getByLabel("Also send to channel").click();
       await threadDrawer.getByRole("button", { name: "Send reply" }).click();
-      await expect(
-        threadDrawer.getByText(
-          "Received an invalid thread reply confirmation.",
-        ),
-      ).toBeVisible();
+      await expect(unsentReply).toHaveAttribute("data-status", "failed");
       const broadcastResponse = bobPage.waitForResponse(
         (response) =>
           response.url().endsWith("/messages") &&
           response.request().method() === "POST" &&
           response.ok(),
       );
-      await threadDrawer.getByLabel("Also send to channel").click();
-      await threadDrawer.getByRole("button", { name: "Send reply" }).click();
+      await unsentReply.getByRole("button", { name: "Retry" }).click();
       await expect(
         threadDrawer
           .getByTestId("thread-message-body")
@@ -1756,7 +1755,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       ).toBeVisible();
       await bobPage.unroute(`**/api/workspaces/${fixture.wsASlug}/messages`);
       expect(capturedReplyKeys.length).toBe(2);
-      expect(capturedReplyKeys[0]).not.toBe(capturedReplyKeys[1]);
+      expect(capturedReplyKeys[0]).toBe(capturedReplyKeys[1]);
 
       const sent: unknown = await (await broadcastResponse).json();
       if (!isRecord(sent) || typeof sent.id !== "string")
@@ -2022,6 +2021,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { times: 1 },
       );
 
+      await expect(alicePage.getByLabel("Edit message")).toHaveValue(
+        `Launch plan concurrent ${rootToken} v1`,
+      );
       await alicePage
         .getByLabel("Edit message")
         .fill(`Stale draft overwrite ${editedToken}`);
@@ -2029,7 +2031,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         alicePage.getByText("Received an invalid edit response."),
       ).toBeVisible();
-      expect(capturedStaleExpectedRev).toBe(0);
+      expect(capturedStaleExpectedRev).toBe(1);
 
       await alicePage.getByRole("button", { name: "Cancel" }).click();
       const refreshedRootCardAlice = alicePage
@@ -2849,6 +2851,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       "shell",
       "participants",
       "oversight/conversations",
+      "reports",
     ];
     const eveWorkspaceRequests: string[] = [];
     let isEveRemoved = false;
@@ -3534,7 +3537,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         });
       });
       try {
-        await alicePage.getByRole("button", { name: "Refresh" }).click();
+        await alicePage
+          .locator("main")
+          .getByRole("button", { name: "More", exact: true })
+          .click();
+        await alicePage.getByRole("menuitem", { name: "Refresh" }).click();
         await expect(
           drawer.getByText("Simulated 503 for thread refresh preservation."),
         ).toBeVisible({ timeout: 10_000 });
@@ -3935,7 +3942,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     }
   });
 
-  test("[control:workspace-e2e-switching-and-rename] Slack-like root entry, last-conversation restore, WorkspaceMenu, SidebarRail, QuickSwitcher, 390x844 drawer, blocked names, and owner rename", async ({
+  test("[control:workspace-e2e-switching-and-rename] Slack-like root entry, last-conversation restore, WorkspaceMenu, SidebarRail, QuickSwitcher, 390x844 More page, blocked names, and owner rename", async ({
     browser,
   }) => {
     const ownerContext = await browser.newContext({ baseURL: WEB_ORIGIN });
@@ -3992,6 +3999,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         select id::text as id from public.workspaces where slug = ${makeTestSlug} limit 1`;
       if (ws1Row !== undefined) createdWorkspaceIds.push(ws1Row.id);
 
+      await expect(ownerPage.getByTestId("realtime-status")).toHaveText("Live");
       await ownerPage.getByRole("button", { name: "Create channel" }).click();
       await ownerPage.getByLabel("Channel name").fill("Operations");
       await ownerPage.getByLabel("Channel slug").fill("ops");
@@ -4042,20 +4050,24 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.setViewportSize({ width: 390, height: 844 });
-      await ownerPage.getByTestId("mobile-nav-trigger").click();
-      const drawer = ownerPage.getByTestId("mobile-nav-drawer");
-      await expect(drawer.getByTestId("workspace-menu-trigger")).toBeVisible();
-      await assertZeroSevereAxeViolations(
-        ownerPage,
-        "workspace menu mobile drawer 390x844",
-      );
+      const more = moreTab(ownerPage);
+      await expect(more).toHaveAccessibleName(/^More pages, \S/u);
+      await expect(more).toHaveText(/^\S{1,2}More pages, /u);
+      await more.click();
+      await expect(
+        morePage(ownerPage).getByRole("button", {
+          name: /^Workspace Make Test/u,
+        }),
+      ).toBeVisible();
+      await assertZeroSevereAxeViolations(ownerPage, "More 390x844");
       const overflowPx = await ownerPage.evaluate(
         () =>
           document.documentElement.scrollWidth -
           document.documentElement.clientWidth,
       );
       expect(overflowPx).toBeLessThanOrEqual(0);
-      await ownerPage.getByTestId("mobile-nav-close").click();
+      await tab(ownerPage, "Home").click();
+      await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
       await ownerPage.setViewportSize({ width: 1280, height: 800 });
 
       await ownerPage.getByTestId("workspace-menu-trigger").click();
@@ -4074,6 +4086,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         renameDialog.getByText(`app.nech.ai/w/${alexSlug}`),
       ).toBeVisible();
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await ownerPage
+        .getByRole("button", { name: "Open the new address" })
+        .click();
       await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
       await expect(
         ownerPage.getByTestId("workspace-menu-trigger"),
@@ -4157,7 +4172,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const renameDialog = tab2.getByTestId("rename-workspace-dialog");
       await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(tab2).toHaveURL(`${WEB_ORIGIN}/w/${movedSlug}`);
+      await tab2.getByRole("button", { name: "Open the new address" }).click();
+      await expect(tab2).toHaveURL(
+        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
+      );
 
       await tab2.goto("/onboarding");
       await tab2.getByLabel("Workspace name").fill("Second Tenant");
@@ -4184,6 +4202,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await tab1.getByRole("button", { name: "Send message" }).click();
       const staleResponse = await staleResponsePromise;
       expect(staleResponse.status()).toBe(409);
+      await tab1.getByRole("button", { name: "Open the new address" }).click();
+      await expect(tab1).toHaveURL(
+        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
+      );
+      await expect(tab1.getByTestId("unsent-message")).toContainText(staleBody);
 
       if (ws2 !== undefined) {
         const ws2Messages = await admin<{ id: string }[]>`

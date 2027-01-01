@@ -205,6 +205,28 @@ describe("Outbox", () => {
     expect(nextFailedKey(write(EMPTY_OUTBOX, "a"), "a")).toBeNull();
   });
 
+  test("[control:b04-outbox-used-key] a text whose key was used keeps this key until its own Retry, and only this Retry sends it", () => {
+    const retry = (key: string) => reduceOutbox(outbox, { kind: "retry", key });
+    let outbox = write(write(EMPTY_OUTBOX, "a"), "b");
+    outbox = reduceOutbox(outbox, { kind: "send", key: "a" });
+    outbox = reduceOutbox(outbox, {
+      kind: "fail",
+      key: "a",
+      reason: "Used",
+      mayHaveArrived: false,
+      nextKey: "a2",
+    });
+    expect(countRetried(outbox, "b")).toBe(1);
+    expect(statuses(retry("b"))).toEqual([
+      ["a", "failed"],
+      ["b", "waiting"],
+    ]);
+    expect(statuses(retry("a"))).toEqual([
+      ["a2", "waiting"],
+      ["b", "failed"],
+    ]);
+  });
+
   test("[control:b04-outbox-after-sent] a text written after a confirmed send stays below it, also before the feed shows that send", () => {
     let outbox = write(EMPTY_OUTBOX, "a");
     outbox = reduceOutbox(outbox, { kind: "send", key: "a" });

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/portable-agent-skill.md"],
+  "tests": [
+    "tests/public-agent-skill.test.ts",
+    "apps/web/tests/ai-setup-guide.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PORTABLE-01",
+      "controls": [
+        "portable-skill",
+        "portable-skill-tools",
+        "portable-skill-cli"
+      ]
+    },
+    {
+      "criterion": "PORTABLE-02",
+      "controls": [
+        "portable-skill-web",
+        "portable-skill-guides",
+        "portable-skill-redirect",
+        "setup-guide-tools",
+        "b18-start-route",
+        "b18-docs-host-start",
+        "b18-llms-start",
+        "b18-docs-one-prompt"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b18-guides-no-form",
+      "kind": "regression",
+      "reason": "The existing client setup steps stay the same."
+    },
+    {
+      "control": "b18-grok-sign-in",
+      "kind": "regression",
+      "reason": "The existing client setup steps stay the same."
+    },
+    {
+      "control": "b18-vendor-menus",
+      "kind": "regression",
+      "reason": "The existing client setup steps stay the same."
+    }
+  ]
+}

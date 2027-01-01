@@ -1,6 +1,9 @@
 "use client";
 
-import type { GetArtefactResponseDto } from "@nech/contracts";
+import {
+  WORDS_BEFORE_A_SENDER,
+  type GetArtefactResponseDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -18,15 +21,34 @@ import {
 } from "@nech/ui";
 import { Download, ShieldOff } from "lucide-react";
 import * as React from "react";
+import { fileStateWords } from "../../lib/file-words";
+import { nameWords } from "../../lib/upload-address";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { canDownloadArtefactVersion } from "./artefacts-model";
 
+function previewProblem(
+  reason: GetArtefactResponseDto["previewUnavailableReason"],
+): string | null {
+  switch (reason) {
+    case "invalid_utf8":
+      return "Download the file to read this text.";
+    case "integrity_mismatch":
+      return "The file differs from the one that arrived. Ask the sender to upload it again.";
+    case "storage_unavailable":
+      return "The preview could not load. Press Refresh to try again.";
+    default:
+      return null;
+  }
+}
+
 interface ArtefactDetailCardProps {
+  readonly ref?: React.Ref<HTMLElement>;
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly activeDetail: GetArtefactResponseDto | null;
+  readonly picture?: React.ReactNode;
   readonly loadingDetail: boolean;
   readonly actionError: string | null;
   readonly actionNotice: string | null;
@@ -41,10 +63,12 @@ interface ArtefactDetailCardProps {
 }
 
 export function ArtefactDetailCard({
+  ref,
   workspaceSlug,
   viewerParticipantId,
   canManageWorkspace,
   activeDetail,
+  picture,
   loadingDetail,
   actionError,
   actionNotice,
@@ -54,13 +78,18 @@ export function ArtefactDetailCard({
   onRevoke,
 }: ArtefactDetailCardProps): React.JSX.Element {
   const art = activeDetail?.artefact ?? null;
+  const problem = previewProblem(
+    activeDetail?.previewUnavailableReason ?? null,
+  );
   const isAuthor =
     art !== null && art.createdByParticipantId === viewerParticipantId;
 
   return (
     <section
+      ref={ref}
+      tabIndex={-1}
       aria-label="Selected artefact details"
-      className="space-y-4 lg:col-span-7"
+      className="min-w-0 scroll-mt-[calc(var(--shell-top)+1rem)] space-y-4 [overflow-wrap:anywhere] outline-none lg:col-span-7"
     >
       <Card>
         <CardHeader>
@@ -103,31 +132,47 @@ export function ArtefactDetailCard({
                   Created {formatUtcDateTime(art.createdAt)} UTC
                 </span>
               </div>
-
-              {activeDetail.content !== null ? (
-                <div
-                  className="space-y-1.5"
-                  data-testid="artefact-inline-preview"
-                >
-                  <h2 className="text-sm font-semibold text-ink">
-                    Inline UTF-8 preview (v{activeDetail.contentVersionNumber})
-                    {activeDetail.contentTruncated ? " · truncated" : ""}
-                  </h2>
-                  <ScrollArea className="max-h-64 rounded-lg border border-edge bg-surface-subtle">
-                    <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink">
-                      {activeDetail.content}
-                    </pre>
-                  </ScrollArea>
-                </div>
-              ) : activeDetail.previewUnavailableReason !== null ? (
-                <p
-                  className="text-xs text-ink-muted"
-                  data-testid="artefact-preview-unavailable"
-                >
-                  Inline preview unavailable:{" "}
-                  {activeDetail.previewUnavailableReason}
+              {art.uploadAddressOwner !== undefined ? (
+                <p className="text-xs text-ink-muted">
+                  This file came through an upload link of{" "}
+                  {
+                    WORDS_BEFORE_A_SENDER[
+                      art.uploadAddressOwner.kind ?? "person"
+                    ]
+                  }
+                  <bdi className="[overflow-wrap:anywhere]">
+                    {nameWords(art.uploadAddressOwner.name)}
+                  </bdi>
+                  .
                 </p>
               ) : null}
+
+              {picture ??
+                (activeDetail.content !== null ? (
+                  <div
+                    className="space-y-1.5"
+                    data-testid="artefact-inline-preview"
+                  >
+                    <h2 className="text-sm font-semibold text-ink">
+                      Text preview (v{activeDetail.contentVersionNumber})
+                      {activeDetail.contentTruncated
+                        ? " · first part only"
+                        : ""}
+                    </h2>
+                    <ScrollArea className="max-h-64 rounded-lg border border-edge bg-surface-subtle">
+                      <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink">
+                        {activeDetail.content}
+                      </pre>
+                    </ScrollArea>
+                  </div>
+                ) : problem !== null ? (
+                  <p
+                    className="text-xs text-ink-muted"
+                    data-testid="artefact-preview-unavailable"
+                  >
+                    {problem}
+                  </p>
+                ) : null)}
 
               <div className="space-y-2">
                 <h2 className="text-sm font-semibold text-ink">
@@ -137,6 +182,11 @@ export function ArtefactDetailCard({
                   {activeDetail.versions.map((ver) => {
                     const verRevoked =
                       art.revokedAt !== null || ver.revokedAt !== null;
+                    const state = fileStateWords({
+                      scanStatus: ver.scanStatus,
+                      scanVerdict: ver.scanVerdict,
+                      revoked: verRevoked,
+                    });
                     const canDownload = canDownloadArtefactVersion({
                       artefactRevoked: art.revokedAt !== null,
                       versionRevoked: ver.revokedAt !== null,
@@ -158,9 +208,12 @@ export function ArtefactDetailCard({
                             tone={artefactScanTone(ver.scanStatus, verRevoked)}
                             data-testid="artefact-version-status"
                           >
-                            {verRevoked ? "revoked" : ver.scanStatus}
+                            {state.label}
                           </Badge>
                         </div>
+                        {state.reason !== null ? (
+                          <p className="text-sm text-ink">{state.reason}</p>
+                        ) : null}
                         <p className="text-ink-muted">
                           {ver.detectedMimeType} ·{" "}
                           {formatByteSize(ver.sizeBytes)} · SHA-256:{" "}

@@ -10,6 +10,7 @@ import {
   FileInputTrigger as UiFileInputTrigger,
   formatFileSize,
 } from "@ui-sdk/react/file-input";
+import { Upload } from "lucide-react";
 import type * as React from "react";
 import { cn } from "../lib/cn";
 
@@ -60,16 +61,25 @@ export interface FileInputTriggerProps extends Omit<
   "className"
 > {
   readonly className?: string | undefined;
+  readonly look?: keyof typeof TRIGGER_LOOKS | undefined;
 }
+
+const TRIGGER_LOOKS = {
+  button:
+    "h-9 gap-2 border border-edge bg-surface px-3 text-sm font-medium text-ink shadow-xs",
+  icon: "size-(--nech-size-control) shrink-0 text-ink-secondary hover:text-ink",
+} as const;
 
 export function FileInputTrigger({
   className,
+  look = "button",
   ...props
 }: FileInputTriggerProps): React.JSX.Element {
   return (
     <UiFileInputTrigger
       className={cn(
-        "inline-flex h-9 items-center justify-center gap-2 rounded-md border border-edge bg-surface px-3 text-sm font-medium text-ink shadow-xs transition-colors hover:bg-surface-hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+        "inline-flex items-center justify-center rounded-md transition-colors hover:bg-surface-hover cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring",
+        TRIGGER_LOOKS[look],
         className,
       )}
       {...props}
@@ -142,5 +152,44 @@ export function FileInputItemRemove({
       )}
       {...props}
     />
+  );
+}
+
+export interface FileDropAreaProps extends Omit<
+  UiFileInputDropzoneProps,
+  "className" | "children"
+> {
+  readonly className?: string | undefined;
+  readonly children: React.ReactNode;
+  readonly label: string;
+  readonly note?: string | undefined;
+}
+
+export function FileDropArea({
+  className,
+  label,
+  note,
+  children,
+  ...props
+}: FileDropAreaProps): React.JSX.Element | null {
+  return (
+    <UiFileInputDropzone
+      className={cn("group/drop relative", className)}
+      {...props}
+    >
+      {children}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-20 hidden place-items-center bg-accent-subtle/90 p-3 group-data-[dragging]/drop:grid"
+      >
+        <div className="grid size-full place-content-center justify-items-center gap-1 rounded-xl border-2 border-dashed border-accent text-center text-ink">
+          <Upload className="mb-1 size-6 text-accent" />
+          <p className="text-lg/6 font-semibold">{label}</p>
+          {note === undefined ? null : (
+            <p className="text-[13px]/[18px] text-ink-secondary">{note}</p>
+          )}
+        </div>
+      </div>
+    </UiFileInputDropzone>
   );
 }

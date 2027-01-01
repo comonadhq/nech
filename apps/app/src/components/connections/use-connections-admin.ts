@@ -35,6 +35,7 @@ export function useConnectionsAdmin(
   workspaceSlug: string,
   initialConnections: readonly ConnectionSummaryDto[],
   initialTab: AdminConnectionsTab,
+  initialConnection: ConnectionSummaryDto | undefined = initialConnections[0],
 ) {
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -53,7 +54,7 @@ export function useConnectionsAdmin(
 
   const [selectedConnectionId, setSelectedConnectionId] = React.useState<
     string | null
-  >(initialConnections[0]?.connectionId ?? null);
+  >(initialConnection?.connectionId ?? null);
   const selectedConnectionIdRef = React.useRef<string | null>(
     selectedConnectionId,
   );
@@ -182,7 +183,7 @@ export function useConnectionsAdmin(
   const settingsState = useConnectionSettings({
     queryClient,
     workspaceSlug,
-    initialConnection: initialConnections[0],
+    initialConnection,
     selectedConnection,
     selectedConnectionIdRef,
     refreshConnections,

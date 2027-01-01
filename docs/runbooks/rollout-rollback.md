@@ -6,23 +6,24 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 ## Steps
 
-1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has four parts that run at the same time: `app-1`, `app-2`, `website-1` and `website-2`. `check` needs all four. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has five parts that run at the same time: `app-1`, `app-2`, `app-3`, `website-1` and `website-2`. `check` needs all five. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
    - The owner gave agents a standing permission to merge on 2026-12-24. The key is `merge.authority` in `.astack/profile.json`. The merge guard still refuses a PR with a check that is not green or an open review thread.
    - A merge with `--admin` always needs the words of the owner.
    - To stop this permission, set `merge.authority` to `turn` in a new PR. Until that PR is on `main`, the permission stays active.
 2. GitHub Actions automatically triggers `.github/workflows/deploy.yml` through `workflow_run` when `check` succeeds on a `main` push. All deploy credentials live inside the GitHub `production` environment locked to branch `main`.
 3. `deploy.yml` serializes runs with `concurrency: deploy-production` (`cancel-in-progress: false`) and rolls out one verified SHA in order:
    - `prepare` resolves the last successful `deploy.yml` run SHA on `main` and runs `bun tooling/deploy.ts plan` to check trigger authorization, `infrastructure/scanner/**` diffs, and unpublished `@nech/cli` semver versions.
-   - `db-migrate` runs `supabase db push --workdir packages/supabase --remote "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD" --yes`.
+   - `db-migrate` runs `supabase db push` against the session pooler of the project. The address has three parts: the variables `SUPABASE_POOLER_HOST` and `SUPABASE_PROJECT_REF`, and the secret `SUPABASE_DB_PASSWORD`. It needs no access token of a person. Supabase shows the host below `Connect` in the project, as `Session pooler`. Change the variable when the project moves to a different pooler.
    - `deploy-scanner` deploys `nech-scanner` (`infrastructure/scanner/fly.toml`) when `infrastructure/scanner/**` changed since the last successful deploy, when no prior deploy SHA exists, or when `force_scanner` is true.
    - `deploy-api` deploys `nech-api` (`infrastructure/fly/fly.toml`, two `lhr` machines with 30-second `kill_timeout` and 10-second `NECH_DRAIN_SECONDS`) and runs `bun tooling/deploy.ts verify-api`.
+     First, a temporary machine draws one picture with the new image. When this fails, the job is red with the reason in its log, and no machine changed.
    - `deploy-worker` deploys `apps/worker` (`node-22`) to Trigger.dev prod.
    - `deploy-app` and `deploy-web` deploy `comonad/nech-app` and `comonad/nech-web` to Vercel `lhr1` in parallel.
    - `publish-cli` builds, runs `bun run test:pack`, and runs `npm publish --provenance --access public` in `packages/sdk/cli` only when the package version is not yet on npm.
-   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`. The first command also reads `/terms.md`, and `/terms` as Markdown and as HTML.
+   - `smoke` runs `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify`. The second command also asks the scanner for 4 minutes at most, and `smoke` is red when it stays down. The first command also reads `/terms.md`, and `/terms` as Markdown and as HTML.
    - `announce-pages` runs `bun tooling/index-now.ts` after a green `smoke`. It tells IndexNow which public pages have new words. A red `announce-pages` does not fail the release.
 4. To trigger a manual release on `main`, run `workflow_dispatch` on `deploy.yml` with `force_scanner`, `skip_migrations`, or `publish_cli` inputs as needed. Set `publish_cli` to `false` if an npm outage blocks the registry lookup. Set `force_scanner` to `true` to redeploy `nech-scanner`.
-5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --image <previous-image>` and revert `nech-scanner` if it changed.
+5. If a release fails, restore the previous Fly image with `fly deploy -a nech-api -c infrastructure/fly/fly.toml --skip-release-command --image <previous-image>` and revert `nech-scanner` if it changed.
 6. Restore each affected Vercel deployment with `vercel rollback <previous-deployment-url>` in `comonad/nech-app` or `comonad/nech-web`. In `apps/worker`, promote the previous Trigger.dev version with `npx trigger.dev@4.9.1 promote <previous-version> --env prod`.
 7. End each Vercel rollback when the release with the fix is deployed. A rollback turns off the [automatic assignment of the production domains](https://vercel.com/docs/instant-rollback), so a new deployment does not go live until you do this:
    - Take the address of the new deployment from the job `deploy-app` or `deploy-web` of the newest `deploy` run.
@@ -31,6 +32,43 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 8. Keep additive database migrations in place unless a separate forward-fix migration is approved.
 
 A website from before the Markdown copies has no `/terms.md`. While a rollback keeps such a website live, `smoke` is red for each release. This includes a release that changes only the API or the app.
+
+### Known types of parameters
+
+The API remembers the types of the parameters of each database statement. [ADR 0057](../adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md) gives the rules.
+Use this switch when one of these things happens after a release:
+
+- Statements fail with `42883`, `42804` or `22P02`.
+- A value in the database is not the value that a person sent.
+
+1. Start the workflow `known-parameter-types` on `main` with the choice `off`. Use the page Actions on GitHub, or this command:
+   - `gh workflow run known-parameter-types.yml --ref main -f list=off`
+   - It needs no sign-in to Fly. It sets the word, restarts the two machines one after the other with the present image, and builds nothing.
+   - A green run means that both machines are healthy and that `/health` and `/ready` answer.
+2. Do a check of the failed action. Each read now takes longer, as before ADR 0057. A person sees no other difference.
+3. When the fault stays, the list is not its cause. Go on with the rollback steps above.
+4. When the repair is live, start the same workflow with the choice `on`.
+
+The workflow and the deploy never run at the same time, so the switch waits for a running deploy. A deploy can take 20 minutes or more.
+Merge nothing while the switch waits. GitHub can cancel a waiting run when a new deploy arrives. If that happens, start the workflow again.
+
+The second way needs a sign-in to Fly, and it does not wait for a deploy:
+
+- Run `fly secrets set NECH_KNOWN_PARAMETER_TYPES=off -a nech-api`. Use `on` to go back.
+- Read the log of each machine with `fly logs -a nech-api`. After the restart, the line `Parameter types of database statements` has `"enabled":false`.
+
+The same line comes each hour, and `known`, `new` and `forgotten` count from the start of the process:
+
+- `known` is much larger than `new` after some minutes of normal use. If it is not, the list does not work.
+- `forgotten` grows with each failed statement. If it grows fast after a release, look for the errors above.
+
+A migration that changes the type of a present column, parameter or result fails in the job `rls`. The message names the column or the function. ADR 0057 D2 gives the three ways out.
+
+A migration that removes a name goes live before a PR adds this name again. Before you merge such a PR:
+
+1. Find the migration that removes the name.
+2. Make sure that the `deploy` run of its commit is green, with the jobs `db-migrate` and `deploy-api`.
+3. Merge the PR only then. Two merges can go out in one deploy, and the gate does not see that.
 
 ### Public pages in two formats
 
@@ -65,6 +103,6 @@ To announce the changed pages to search engines again:
 ## Verify
 
 Examine the GitHub Actions `deploy` run summary and confirm `smoke` passed on the target commit SHA.
-Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai` return exit code `0`.
+Confirm `bun tooling/release-smoke.ts --target https://api.nech.ai --docs https://nech.ai` and `bun tooling/deploy.ts verify --api https://api.nech.ai --app https://app.nech.ai --web https://nech.ai --scanner https://nech-scanner.fly.dev` return exit code `0`.
 
 For a local round trip, set `NECH_TOKEN` to a local human access token and run `bun tooling/release-smoke.ts` after starting the local API and export workers.

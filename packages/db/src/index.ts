@@ -1,4 +1,9 @@
 export * from "./schema/workspaces";
+export { listHeldFilesInTx, type HeldFileRecord } from "./held-files";
+export {
+  parseKnownParameterTypesSwitch,
+  type StatementTimer,
+} from "./known-parameter-types";
 export {
   bindWorkspace,
   createPgArtefactScanLookupStore,
@@ -27,6 +32,7 @@ export {
 export {
   appendMessage,
   appendMessageInTx,
+  appendOrHoldMessageInTx,
   assembleConversationMessages,
   assertConversationReadableInTx,
   attachThreadPreviews,
@@ -35,7 +41,14 @@ export {
   DEFAULT_THREAD_REPLY_LIMIT,
   deleteMessage,
   deleteMessageInTx,
+  previewMessageDeletionInTx,
   editMessage,
+  scheduleMessageInTx,
+  listScheduledMessagesInTx,
+  cancelScheduledMessageInTx,
+  changeThreadPreferenceInTx,
+  changeThreadLabelInTx,
+  changeMessageReactionInTx,
   editMessageInTx,
   hashMessagePayload,
   hydrateConversationMessagesInTx,
@@ -72,7 +85,10 @@ export {
   type ConversationMessageRecord,
   type DeletedConversationMessageRecord,
   type DeletedDeliveryMessageRecord,
+  type DeletedFileRecord,
   type DeletedMessageRecord,
+  type MessageDeletionFileRecord,
+  type MessageDeletionPreviewRecord,
   type DeleteMessageInput,
   type DeliveryLoadFailure,
   type DeliveryMessageRecord,
@@ -96,6 +112,7 @@ export {
   type MessageRevisionsListRecord,
   type MessageToAppend,
   type PendingDeliveryRecord,
+  type HeldMessage,
   type PostedMessage,
   type RawHydrationRow,
   type RawMessageMentionInput,
@@ -377,6 +394,7 @@ export {
   adminCancelRequestInTx,
   createRequest,
   createRequestInTx,
+  createRequestBatchInTx,
   DEFAULT_DUE_REQUESTS_LIMIT,
   DEFAULT_REQUEST_LIST_LIMIT,
   expireRequest,
@@ -458,13 +476,16 @@ export {
   preflightPublishArtefactInTx,
   publishArtefactVersion,
   publishArtefactVersionInTx,
+  recordArtefactPictureShapeInTx,
   resolveArtefactDownload,
   resolveArtefactDownloadInTx,
+  resolveHeldFileInTx,
   revokeArtefact,
   revokeArtefactInTx,
   type ArtefactDbFailure,
   type ArtefactListCursorRecord,
   type ArtefactListItemRecord,
+  type ArtefactPictureShapeInputRecord,
   type ArtefactScanResultStatus,
   type ArtefactScanStatus,
   type ArtefactSummaryRecord,
@@ -488,6 +509,33 @@ export {
   type RevokeArtefactInputRecord,
   type RevokedArtefactRecord,
 } from "./artefacts";
+export {
+  closeAppUploadInTx,
+  startAppUploadInTx,
+  type StartAppUploadRecord,
+  type StartedAppUpload,
+} from "./app-uploads";
+export {
+  beginUploadTryInTx,
+  checkStorageLimitInTx,
+  closeUploadAddressInTx,
+  createUploadAddressInTx,
+  takeUploadTryInTx,
+  finishUploadInTx,
+  hasStorageForInTx,
+  listEndedUploadAddressesInTx,
+  lookupUploadAddress,
+  prepareUploadInTx,
+  readExportSpaceInTx,
+  storeUploadInTx,
+  type ClosedUploadAddress,
+  type CreatedUploadAddress,
+  type CreateUploadAddressRecord,
+  type EndedUploadAddress,
+  type ExportSpace,
+  type StoredUpload,
+  type UploadTryRecord,
+} from "./upload-addresses";
 export {
   adminCancelHandoff,
   adminCancelHandoffInTx,
@@ -557,6 +605,7 @@ export {
 } from "./handoffs";
 export {
   adminUpdateParticipantProfile,
+  describeAgentInTx,
   renameAgentInTx,
   DEFAULT_PARTICIPANT_DISCOVERY_LIMIT,
   findAgents,
@@ -616,6 +665,7 @@ export {
   type AnswerKnowledgeTxOutcome,
   type AskedKnowledgeRecord,
   type AskKnowledgeInputRecord,
+  type WaitingAnswerRecord,
   type CancelledKnowledgeRecord,
   type CancelKnowledgeTxOutcome,
   type DueKnowledgeRequestTarget,
@@ -647,6 +697,9 @@ export {
   getMemory,
   getMemoryInTx,
   listMemories,
+  findCitedFactsInTx,
+  findFactsForQuestionsInTx,
+  findKeptFactInTx,
   listMemoriesInTx,
   listMemoryConflicts,
   listMemoryConflictsInTx,
@@ -680,7 +733,9 @@ export {
   type MemoryConflictStatusDb,
   type MemoryContentDb,
   type MemoryDbFailure,
+  type FactStateRecord,
   type MemoryDbRecord,
+  type SimilarFactRecord,
   type MemoryDetailDbRecord,
   type MemoryExtractionReceiptDbRecord,
   type MemoryExtractScopeDb,
@@ -706,6 +761,32 @@ export {
   type TransitionMemoryDbInput,
 } from "./memory";
 export * from "./agent-connect";
+export {
+  type AnswerAlwaysRecord,
+  type AnswerChatRecord,
+  type AnswerPartyRecord,
+  type AnswerPermissionRecord,
+  type DecidedAnswerStatusRecord,
+  type DecidedPendingAnswerRecord,
+  type DecidePendingAnswerRecord,
+  decidePendingAnswerInTx,
+  endDuePendingMessagesForWorker,
+  endAnswerPermissionInTx,
+  listAnswerPermissionsInTx,
+  listPendingAnswersInTx,
+  listPendingMessagesInTx,
+  readHeldMessageExtrasInTx,
+  findTextsAfterQuestionInTx,
+  loadAnswerPartiesInTx,
+  type ParticipantSideRecord,
+  type PendingAnswerDbFailure,
+  type PendingAnswerDecisionRecord,
+  type PendingAnswerRecord,
+  type HeldMessageExtrasRecord,
+  type TextAfterQuestionRecord,
+  type PendingMessageRecord,
+  type PendingAnswerSourceRecord,
+} from "./pending-answers";
 export {
   POLICY_BUDGET_SQLSTATE,
   type PolicyBudgetDbFailure,
@@ -791,8 +872,45 @@ export {
 export { readRestoreSnapshot } from "./restore";
 export {
   listAgentReportFacts,
-  listAgentReportFactsInTx,
   MAX_CHECKED_ROOTS,
   type AgentReportFactsPage,
   type AgentReportFactsRecord,
 } from "./agent-reports";
+export {
+  listReportReplies,
+  listReportRepliesInTx,
+  MAX_STEP_REPLIES,
+  type TaskRepliesRecord,
+  type ReportPlace,
+} from "./report-histories";
+export {
+  listWaitingItemFacts,
+  listHomeFactsInTx,
+  MAX_WAITING_ITEMS_PER_KIND,
+  type HeldTextPage,
+  type HeldTextRecord,
+  type HomeFactsPage,
+  type WaitingItemFactsPage,
+  type WaitingItemFactsRecord,
+} from "./waiting-items";
+export {
+  listSharedChatsInTx,
+  MAX_OPEN_WORK_ITEMS,
+  readWorkInTx,
+  readWorkItemInTx,
+  readWorkLinesInTx,
+  type ReadWorkQueryRecord,
+  type WorkItemDetailRecord,
+  type WorkLineQueryRecord,
+  type WorkItemFactsRecord,
+  type WorkQueryFailure,
+  type WorkSnapshotRecord,
+} from "./work-items";
+export { sweepScheduledMessages } from "./scheduled-sweep";
+
+export {
+  createSandboxTokenInTx,
+  listSandboxTokensInTx,
+  revokeSandboxTokenInTx,
+} from "./sandbox-tokens";
+export * from "./channel-sync";

@@ -1,5 +1,6 @@
 import type { PolicyBudgetExceeded } from "@nech/domain";
 import { chargeContactMessage, type RateLimited } from "./agent-connect";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import {
   computeSha256Hex,
   generateArtefactId,
@@ -512,6 +513,10 @@ export interface HandoffExportUnitOfWorkService {
     principal: HandoffExportWorkerPrincipal,
     leaseToken: string,
   ) => Effect.Effect<LoadHandoffExportContextOutcome, StorageUnavailable>;
+  readonly hasStorageFor: (
+    principal: HandoffExportWorkerPrincipal,
+    bytes: number,
+  ) => Effect.Effect<boolean, StorageUnavailable>;
   readonly completeHandoffExport: (
     principal: HandoffExportWorkerPrincipal,
     command: CompleteHandoffExportCommand,
@@ -1123,6 +1128,15 @@ export function commitHandoffExport(
       );
     }
 
+    if (!(yield* uow.hasStorageFor(principal, decision.archiveSizeBytes))) {
+      return yield* commitFailureStatus(
+        "failed",
+        "NECH_HAS_NO_SPACE_FOR_NEW_FILES",
+        decision.redactedItemCount,
+        decision.retryDelaySeconds,
+      );
+    }
+
     const artefactId = generateArtefactId();
     const versionId = generateArtefactVersionId();
     const objectKey = buildArtefactStorageObjectKey(
@@ -1201,7 +1215,13 @@ export function commitHandoffExport(
             usedSourceConversationIds: decision.usedSourceConversationIds,
             visibleMemoryItemIds: decision.visibleMemoryItemIds,
           })
-          .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+          .pipe(
+            Effect.onError((cause) =>
+              provesThatNothingWasSaved(cause)
+                ? cleanupOrphanBestEffort(objectKey)
+                : Effect.void,
+            ),
+          );
 
         if (completed.kind !== "committed" || completed.status !== "ready") {
           yield* cleanupOrphanBestEffort(objectKey);

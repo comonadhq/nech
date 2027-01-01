@@ -1,63 +1,54 @@
 "use client";
 
-import { WORKFLOW_STATUS_TAGS, type AgentReportDto } from "@nech/contracts";
-import {
-  Alert,
-  Button,
-  SegmentedControl,
-  SegmentedControlItem,
-  useShortcut,
-} from "@nech/ui";
-import {
-  createSerializer,
-  parseAsString,
-  parseAsStringLiteral,
-  useQueryStates,
-} from "nuqs";
+import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
 import * as React from "react";
 import {
-  groupReports,
-  holdReportOrder,
-  parseReportId,
-  STAGE_LABELS,
-  type ReportFilters,
-  type ReportSection,
+  findClockOffsetMs,
+  findNextNeed,
+  type HomeRow,
 } from "../../lib/agent-reports-model";
 import type { AiSetupLinks } from "../../lib/env";
-import { formatSenderName } from "../../lib/sender-person";
+import { layoutHome } from "../../lib/home-layout";
+import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
-import { Choice } from "../workspace-chrome";
-import { formatReportConversation } from "./report-conversation";
-import { ReportDetail } from "./report-detail";
-import { ReportList } from "./report-list";
+import { AskQuestion } from "../knowledge/ask-question-dialog";
+import {
+  nameQuestion,
+  useQuestionDialog,
+} from "../knowledge/use-question-dialog";
+import { useIsOnPage } from "../use-is-on-page";
+import { useNow } from "../use-now";
+import { useDecisionStores, useUnknownResults } from "./decision-store";
+import { HomeBar, HomeFilterLine } from "./home-header";
+import { HomeNotice } from "./home-news";
+import { HomePane, MissingRow } from "./home-pane";
+import { HomeRows, HomeRowsEnd } from "./home-rows";
+import {
+  HomeEmpty,
+  HomeFailed,
+  HomeLoading,
+  ReadOnlyLine,
+} from "./home-states";
+import { findLeftText } from "./left-text";
+import { useNeedsYouCount } from "./needs-you-count";
+import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
+import { useHomeAddress } from "./use-home-address";
+import { useHomeNews } from "./use-home-news";
+import { useListFocus } from "../list-page/use-list-focus";
+import { useHomeRows } from "./use-home-rows";
+import { useMayUseKeys } from "../list-page/use-may-use-keys";
+import { usePageWidth } from "../list-page/use-page-width";
+import { useRowSearch } from "./use-row-search";
 
-const EVERY = "every";
-const MAX_SEARCHED_PAGES = 4;
-const HOME_PARAMS = {
-  whose: parseAsStringLiteral(["mine", "all"]).withDefault("mine"),
-  ai: parseAsString.withDefault(""),
-  in: parseAsString.withDefault(""),
-  stage: parseAsStringLiteral(WORKFLOW_STATUS_TAGS),
-  report: parseAsString.withDefault(""),
-};
-const serializeHome = createSerializer(HOME_PARAMS);
-
-function ReportSkeleton(): React.JSX.Element {
-  return (
-    <div className="space-y-2" data-testid="reports-loading">
-      <p className="sr-only">Loading the reports</p>
-      {[1, 2, 3, 4].map((row) => (
-        <div
-          key={row}
-          aria-hidden="true"
-          className="h-20 rounded-xl border border-edge bg-surface-subtle"
-        />
-      ))}
-    </div>
-  );
+function useLastKnown<T>(value: T | undefined): T | undefined {
+  const [last, setLast] = React.useState(value);
+  if (value !== undefined && value !== last) setLast(value);
+  return value ?? last;
 }
+
+const NO_LAYOUT = layoutHome(0, false);
 
 export function HomeClient({
   view,
@@ -66,399 +57,311 @@ export function HomeClient({
   readonly view: WorkspaceShellView;
   readonly aiSetupLinks: AiSetupLinks;
 }): React.JSX.Element {
-  const [url, setUrl] = useQueryStates(HOME_PARAMS, {
-    history: "replace",
-  });
-  const filters: ReportFilters = {
-    whose: url.whose,
-    ai: parseReportId(url.ai),
-    conversation: parseReportId(url.in),
-    stage: url.stage,
-  };
-  const hasFilter =
-    filters.ai !== null ||
-    filters.conversation !== null ||
-    filters.stage !== null;
-  const openId = parseReportId(url.report);
+  const address = useHomeAddress();
+  const { filters, hasFilter, openId } = address;
   const data = useAgentReports(view.workspace.slug, filters);
-  const { reports, firstPage } = data;
-  const [addAiOpen, setAddAiOpen] = React.useState(false);
-
-  const [held, setHeld] = React.useState<readonly ReportSection[] | null>(null);
-  if (openId !== null && held === null && reports !== undefined)
-    setHeld(groupReports(reports));
-  if (openId === null && held !== null) setHeld(null);
-  const [lastOpened, setLastOpened] = React.useState<AgentReportDto | null>(
-    null,
+  const { rows: latest, firstPage } = data;
+  const list = useHomeRows({
+    latest,
+    readAtMs: data.readAtMs,
+    isLost: data.isLost,
+    isComplete: data.isComplete,
+    viewKey: address.viewKey,
+    openId,
+  });
+  const { active, carried } = list;
+  const isSearching = useRowSearch(
+    openId !== null &&
+      !address.isClosing &&
+      (carried === "missing" || (active === undefined && carried === "no")),
+    data,
   );
-  const openReport = reports?.find((row) => row.rootMessageId === openId);
-  if (openReport !== undefined && openReport !== lastOpened)
-    setLastOpened(openReport);
-  const isOpenIn = (list: readonly AgentReportDto[]) =>
-    list.some((report) => report.rootMessageId === openId);
-  if (
-    held !== null &&
-    openId !== null &&
-    reports !== undefined &&
-    !isOpenIn(held.flatMap((section) => section.rows)) &&
-    lastOpened?.rootMessageId !== openId &&
-    reports.length !== held.flatMap((section) => section.rows).length
-  )
-    setHeld(groupReports(reports));
-  const shown =
-    held === null
-      ? { sections: groupReports(reports ?? []), hasNewOrder: false }
-      : holdReportOrder(held, reports ?? []);
-  const rows = shown.sections.flatMap((section) => section.rows);
+  const focus = useListFocus({ openId, hasRows: firstPage !== undefined });
+  const news = useHomeNews({
+    workspace: view.workspace,
+    viewKey: address.viewKey,
+    openId,
+    allRows: data.isComplete && !hasFilter ? latest : undefined,
+    onOpenRow: address.open,
+  });
+  const store = useDecisionStores().find(
+    view.workspace.id,
+    view.viewer.participantId,
+  );
+  const unknownResults = useUnknownResults(store);
+  const mayUseKeys = useMayUseKeys();
+  const allNeeds = useNeedsYouCount();
+  const [addAiOpen, setAddAiOpen] = React.useState(false);
+  const [isAsking, setIsAsking] = useQuestionDialog(view.workspace.id);
+  const ownNowMs = useNow();
+  const knownPage = useLastKnown(firstPage);
+  const observedAtMs =
+    knownPage === undefined ? 0 : Date.parse(knownPage.observedAt);
+  const isReadOnly = knownPage?.isReadOnly === true;
+  const nowMs =
+    ownNowMs === null || knownPage === undefined
+      ? ownNowMs
+      : ownNowMs + findClockOffsetMs([knownPage]);
+  const [pageWidth, measurePage] = usePageWidth();
 
-  const [pinnedId, setPinnedId] = React.useState<string | null>(null);
-  const isPinnedShown = rows.some((row) => row.rootMessageId === pinnedId);
-  const firstId = rows[0]?.rootMessageId ?? null;
-  if (!isPinnedShown && pinnedId !== firstId) setPinnedId(firstId);
-  const activeId = openId ?? (isPinnedShown ? pinnedId : firstId);
-  const listed = rows.find((row) => row.rootMessageId === activeId);
-  const active =
-    listed ??
-    (lastOpened !== null && lastOpened.rootMessageId === openId
-      ? { ...lastOpened, need: null }
-      : undefined);
-
-  const isSearching =
-    openId !== null &&
-    active === undefined &&
-    data.hasMore &&
-    !data.error &&
-    data.pageCount < MAX_SEARCHED_PAGES;
-  const { loadMore, loadingMore } = data;
+  const isCarriedInCache = carried === "stale" && latest !== undefined;
+  const { refresh } = data;
   React.useEffect(() => {
-    if (isSearching && !loadingMore) void loadMore();
-  }, [isSearching, loadingMore, loadMore]);
-
-  const listRef = React.useRef<HTMLDivElement>(null);
-  const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const hasOwnHistoryEntry = React.useRef(false);
-  const isGoingBack = React.useRef(false);
-  const keepsFocus = React.useRef(false);
-  const lastOpenId = React.useRef(openId);
+    if (isCarriedInCache) void refresh();
+  }, [isCarriedInCache, refresh]);
+  const drop = React.useRef(address.dropOpenRow);
+  React.useLayoutEffect(() => {
+    drop.current = address.dropOpenRow;
+  });
   React.useEffect(() => {
-    const closedId = lastOpenId.current;
-    lastOpenId.current = openId;
-    isGoingBack.current = false;
-    if (keepsFocus.current || closedId === openId) {
-      keepsFocus.current = false;
-      return;
-    }
-    if (openId === null) {
-      hasOwnHistoryEntry.current = false;
-      listRef.current
-        ?.querySelector<HTMLElement>(
-          `[data-report-row="${CSS.escape(closedId ?? "")}"]`,
-        )
-        ?.focus();
-      return;
-    }
-    if (listRef.current?.offsetParent === null) headingRef.current?.focus();
-  }, [openId]);
+    if (carried === "gone") drop.current();
+  }, [carried]);
 
-  function changeFilters(next: Parameters<typeof setUrl>[0]) {
-    setHeld(null);
-    keepsFocus.current = openId !== null;
-    hasOwnHistoryEntry.current = false;
-    void setUrl({ ...next, report: null });
-  }
-  function open(report: AgentReportDto) {
-    setPinnedId(report.rootMessageId);
-    const next = { ...url, report: report.rootMessageId };
-    if (openId !== null || hasOwnHistoryEntry.current) {
-      void setUrl(next);
-      return;
-    }
-    hasOwnHistoryEntry.current = true;
-    const listAddress = serializeHome(window.location.href, {
-      ...url,
-      report: null,
-    });
-    window.history.replaceState(null, "", listAddress);
-    window.history.pushState(null, "", serializeHome(listAddress, next));
-    queueMicrotask(() => void setUrl(next));
+  const isOnPage = useIsOnPage();
+  const current = React.useRef({ sections: list.sections, openId });
+  React.useLayoutEffect(() => {
+    current.current = { sections: list.sections, openId };
+  });
+
+  function open(row: HomeRow, { detail }: { readonly detail: number }) {
+    if (detail > 0) focus.openWithOnePress();
+    news.clearFor(nameQuestion());
+    address.open(row.id);
   }
   function close() {
-    if (openId === null) return;
-    setPinnedId(openId);
-    if (hasOwnHistoryEntry.current) {
-      hasOwnHistoryEntry.current = false;
-      isGoingBack.current = true;
-      window.history.back();
-    } else if (!isGoingBack.current) void setUrl({ report: null });
+    if (openId !== null) address.goToList();
   }
   useShortcut("escape", close, { when: () => openId !== null });
 
-  const observedAtMs =
-    firstPage === undefined ? 0 : Date.parse(firstPage.observedAt);
-  const total =
-    firstPage === undefined
-      ? 0
-      : Object.values(firstPage.counts).reduce((sum, count) => sum + count, 0);
+  async function showAfterDecision(decidedId: string, text: string) {
+    const { sections } = current.current;
+    await data.forget(decidedId);
+    if (!isOnPage.current) return;
+    news.showDone(text);
+    list.dropRow(decidedId);
+    if (current.current.openId !== decidedId) return;
+    const next = findNextNeed(sections, decidedId);
+    focus.readNextRow();
+    if (next === null) address.goToList();
+    else {
+      focus.keepOnNextMove();
+      address.moveOpenTo(next.id);
+    }
+  }
+
+  const total = Object.values(firstPage?.counts ?? {}).reduce(
+    (sum, count) => sum + count,
+    0,
+  );
   const canAddAi = view.viewer.role !== "contact";
+  const addAi = canAddAi ? () => setAddAiOpen(true) : null;
+  function openQuestion() {
+    news.clearFor(nameQuestion());
+    setIsAsking(true);
+  }
+  const ask = view.viewer.canSend && !isReadOnly ? openQuestion : null;
+  const shownNowMs = nowMs ?? observedAtMs;
+  const layout =
+    pageWidth === null
+      ? NO_LAYOUT
+      : layoutHome(pageWidth.px, openId !== null, pageWidth.remPx);
+  const ticks = listTicks(shownNowMs);
+  const isEmpty =
+    total === 0 && list.sections.every(({ rows }) => rows.length === 0);
+  const filterProps = {
+    view,
+    filters,
+    hasFilter,
+    choices: firstPage,
+    onChange: address.changeFilters,
+  };
+
+  const nextNeed = openId === null ? null : findNextNeed(list.sections, openId);
+
+  function renderPane(): React.ReactNode {
+    if (active !== undefined)
+      return (
+        <HomePane
+          key={active.id}
+          row={active}
+          isListed={list.isActiveListed || carried !== "no"}
+          isListComplete={data.isComplete}
+          isReadOnly={isReadOnly}
+          mayUseKeys={mayUseKeys}
+          view={view}
+          nowMs={nowMs}
+          observedAtMs={observedAtMs}
+          store={store}
+          headingRef={focus.headingRef}
+          onShowNext={
+            nextNeed === null
+              ? null
+              : () => {
+                  focus.readNextRow();
+                  open(nextNeed, { detail: 0 });
+                }
+          }
+          onClose={close}
+          onDecided={(text) => void showAfterDecision(active.id, text)}
+          onNotDecided={(notDecided) =>
+            news.tellNotDecided(active.id, notDecided)
+          }
+          onChanged={() => void data.refresh()}
+        />
+      );
+    if (openId === null || address.isClosing) return null;
+    if (firstPage === undefined) return null;
+    return (
+      <MissingRow
+        left={findLeftText(store, openId)}
+        isSearching={isSearching}
+        hasMore={data.hasMore}
+        isLoadingMore={data.loadingMore}
+        loadMore={data.loadMore}
+        onLookInAll={
+          filters.whose === "all" && !hasFilter ? null : address.lookInAll
+        }
+        headingRef={focus.headingRef}
+        onClose={close}
+      />
+    );
+  }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
-      <div
-        className={openId === null ? "space-y-5" : "hidden space-y-5 lg:block"}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold">Home</h1>
-            <p
-              className="text-sm text-ink-secondary"
-              data-testid="home-summary"
-            >
-              {firstPage === undefined
-                ? "What each AI did, does next and needs"
-                : firstPage.counts.needs_you === 1
-                  ? "1 task needs you"
-                  : `${firstPage.counts.needs_you} tasks need you`}
-            </p>
-          </div>
-          {shown.hasNewOrder ? (
-            <Button
-              variant="secondary"
-              onClick={() => setHeld(groupReports(reports ?? []))}
-            >
-              Show new order
-            </Button>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <SegmentedControl<"mine" | "all">
-            aria-label="Whose AI"
-            value={filters.whose}
-            onValueChange={(whose) => {
-              if (whose !== null)
-                changeFilters({ whose, ai: null, in: null, stage: null });
-            }}
-          >
-            <SegmentedControlItem value="mine">For you</SegmentedControlItem>
-            <SegmentedControlItem value="all">All AI</SegmentedControlItem>
-          </SegmentedControl>
-          <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:min-w-[32rem] sm:grid-cols-3">
-            <div className="col-span-2 min-w-0 sm:col-span-1">
-              <Choice
-                label="AI"
-                value={filters.ai ?? EVERY}
-                options={[
-                  { id: EVERY, label: "Every AI" },
-                  ...(firstPage?.ais ?? []).map((ai) => ({
-                    id: ai.participantId,
-                    label: formatSenderName({
-                      senderDisplayName: ai.displayName,
-                      senderKind: ai.kind,
-                      senderOwnerDisplayName: ai.ownerDisplayName,
-                    }),
-                  })),
-                ]}
-                onChange={(ai) =>
-                  changeFilters({ ai: ai === EVERY ? null : ai })
-                }
-              />
-            </div>
-            <div className="min-w-0">
-              <Choice
-                label="Channel"
-                value={filters.conversation ?? EVERY}
-                options={[
-                  { id: EVERY, label: "Every chat" },
-                  ...(firstPage?.conversations ?? []).map((conversation) => ({
-                    id: conversation.conversationId,
-                    label: formatReportConversation(conversation, view),
-                  })),
-                ]}
-                onChange={(id) =>
-                  changeFilters({ in: id === EVERY ? null : id })
-                }
-              />
-            </div>
-            <div className="min-w-0">
-              <Choice
-                label="Stage"
-                value={filters.stage ?? EVERY}
-                options={[
-                  { id: EVERY, label: "Every stage" },
-                  ...WORKFLOW_STATUS_TAGS.map((tag) => ({
-                    id: tag,
-                    label: STAGE_LABELS[tag],
-                  })),
-                ]}
-                onChange={(id) =>
-                  changeFilters({
-                    stage:
-                      WORKFLOW_STATUS_TAGS.find((tag) => tag === id) ?? null,
-                  })
-                }
-              />
-            </div>
-          </div>
-          {hasFilter ? (
-            <Button
-              variant="ghost"
-              onClick={() => changeFilters({ ai: null, in: null, stage: null })}
-            >
-              Clear filters
-            </Button>
-          ) : null}
-        </div>
-        <p className="text-xs text-ink-secondary">
-          &quot;For you&quot; has the tasks of your own AI, and each task whose
-          newest Message mentions you.
-        </p>
-      </div>
-
-      {data.error ? (
-        <Alert tone="danger">
-          <span>{data.error}</span>{" "}
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void data.refresh()}
-          >
-            Try again
-          </Button>
-        </Alert>
-      ) : null}
-      {firstPage === undefined ? (
-        data.error ? null : (
-          <ReportSkeleton />
-        )
-      ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div
-            ref={listRef}
-            className={
-              openId === null ? "space-y-4" : "hidden space-y-4 lg:block"
+    <div ref={measurePage} className="h-full">
+      <ListPage
+        bar={
+          <HomeBar
+            {...filterProps}
+            titleRef={focus.summaryRef}
+            needs={
+              filters.whose === "mine" && !hasFilter
+                ? (firstPage?.counts.needs_you ?? null)
+                : allNeeds
             }
-          >
-            {total === 0 && rows.length === 0 ? (
-              <div
-                data-testid="reports-empty"
-                className="space-y-3 rounded-xl border border-edge bg-surface p-5"
-              >
-                <p className="text-sm text-ink-secondary">
-                  {hasFilter
-                    ? "No task matches these filters."
-                    : "No reports yet. A task shows here when an AI starts a Thread with a tag, such as [START]."}
-                </p>
-                {hasFilter ? null : (
-                  <div className="flex flex-wrap gap-2">
-                    {filters.whose === "mine" ? (
-                      <Button
-                        variant="secondary"
-                        onClick={() => changeFilters({ whose: "all" })}
-                      >
-                        Show all AI
-                      </Button>
-                    ) : null}
-                    {canAddAi ? (
-                      <Button onClick={() => setAddAiOpen(true)}>
-                        Add your AI
-                      </Button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
+            counts={firstPage?.counts}
+            onAddAi={addAi}
+            onAsk={ask}
+          />
+        }
+        filterLine={
+          <HomeFilterLine
+            {...filterProps}
+            isPhone={layout.isPhone}
+            onRemoved={() => focus.summaryRef.current?.focus()}
+            columns={
+              layout.bandWidth === 0 ? null : (
+                <ColumnHeads
+                  columns={layout.columns}
+                  age={openId === null ? "Last message" : undefined}
+                  plot={
+                    <BandScale
+                      ticks={ticks}
+                      nowText={formatClock(shownNowMs)}
+                      width={layout.bandWidth}
+                    />
+                  }
+                />
+              )
+            }
+          />
+        }
+        plot={
+          isEmpty ? null : (
+            <ListPlot columns={layout.columns}>
+              <BandHours ticks={ticks} />
+            </ListPlot>
+          )
+        }
+        notice={
+          <HomeNotice
+            failure={
+              data.error === "" || firstPage === undefined
+                ? null
+                : { text: data.error, onRetry: () => void data.refresh() }
+            }
+            news={news.news}
+            isItemOver={news.isItemOver}
+            onOpenItem={news.openItem}
+            newOrder={
+              list.hasNewOrder
+                ? {
+                    newNeeds: list.newNeeds,
+                    isAllAi: filters.whose === "all",
+                    onShow: list.takeNewOrder,
+                  }
+                : null
+            }
+          />
+        }
+        pane={renderPane()}
+      >
+        <div ref={focus.listRef}>
+          {isReadOnly ? <ReadOnlyLine view={view} /> : null}
+          {firstPage === undefined ? (
+            data.error === "" ? (
+              <HomeLoading />
             ) : (
-              <ReportList
-                sections={shown.sections}
-                counts={firstPage.counts}
-                view={view}
-                observedAtMs={observedAtMs}
-                activeId={activeId}
-                onOpen={open}
+              <HomeFailed
+                text={data.error}
+                onRetry={() => void data.refresh()}
               />
-            )}
-            {data.hasMore ? (
-              <Button
-                variant="secondary"
-                className="w-full"
-                disabled={data.loadingMore}
-                onClick={async () => {
-                  await data.loadMore();
-                  setHeld(null);
-                }}
-              >
-                {data.loadingMore
-                  ? "Loading more"
-                  : `Show more tasks (${total - (reports?.length ?? 0)} left)`}
-              </Button>
-            ) : null}
-            {firstPage.hasOlderReports ? (
-              <p className="text-xs text-ink-secondary">
-                This Workspace has many Messages. Home shows only its newest
-                tasks.
-              </p>
-            ) : null}
-          </div>
-          {active === undefined ? (
-            openId === null ? null : isSearching ? (
-              <p className="text-sm text-ink-secondary">Looking for the task</p>
-            ) : (
-              <div className="space-y-3 rounded-xl border border-edge bg-surface p-5">
-                <p className="text-sm text-ink-secondary">
-                  This task is not in the list that you see now.
-                </p>
-                {data.hasMore ? (
-                  <Button
-                    variant="secondary"
-                    disabled={data.loadingMore}
-                    onClick={() => void loadMore()}
-                  >
-                    Look further back
-                  </Button>
-                ) : null}{" "}
-                {filters.whose === "all" && !hasFilter ? null : (
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setHeld(null);
-                      void setUrl({
-                        whose: "all",
-                        ai: null,
-                        in: null,
-                        stage: null,
-                      });
-                    }}
-                  >
-                    Look in all AI
-                  </Button>
-                )}{" "}
-                <Button variant="ghost" onClick={close}>
-                  Close
-                </Button>
-              </div>
             )
-          ) : (
-            <div
-              className={
-                openId === null
-                  ? "hidden lg:sticky lg:top-4 lg:block"
-                  : "lg:sticky lg:top-4"
+          ) : isEmpty ? (
+            <HomeEmpty
+              hasFilter={hasFilter}
+              onClearFilters={() =>
+                address.changeFilters({
+                  ai: null,
+                  conversation: null,
+                  stage: null,
+                })
               }
-            >
-              <ReportDetail
-                key={active.rootMessageId}
-                report={active}
-                view={view}
-                observedAtMs={observedAtMs}
-                headingRef={headingRef}
-                onBack={close}
-                onWrite={() => {
-                  if (openId === null) open(active);
-                }}
-                onChanged={() => void data.refresh()}
-              />
-            </div>
+              onShowAll={
+                filters.whose === "mine"
+                  ? () => address.changeFilters({ whose: "all" })
+                  : null
+              }
+              onAddAi={addAi}
+            />
+          ) : (
+            <HomeRows
+              listRef={focus.listRef}
+              sections={list.sections}
+              counts={firstPage.counts}
+              hasFilter={hasFilter}
+              isAllAi={filters.whose === "all"}
+              view={view}
+              nowMs={shownNowMs}
+              ticks={ticks}
+              layout={layout}
+              unknownResults={unknownResults}
+              mayUseKeys={mayUseKeys}
+              hrefOf={(row) => address.hrefOf(row.id)}
+              activeId={openId}
+              onOpen={open}
+            />
+          )}
+          {firstPage === undefined ? null : (
+            <HomeRowsEnd
+              hasMore={data.hasMore}
+              isLoadingMore={data.loadingMore}
+              leftCount={total - (latest?.length ?? 0)}
+              hasOlderReports={firstPage.hasOlderReports}
+              onLoadMore={() => data.loadMore().then(list.takeNewOrder)}
+            />
           )}
         </div>
-      )}
+      </ListPage>
+      {isAsking ? (
+        <AskQuestion
+          view={view}
+          onCreated={() =>
+            news.showDone("Question sent. The answer comes to All questions.")
+          }
+          onClose={() => setIsAsking(false)}
+        />
+      ) : null}
       {canAddAi ? (
         <AiSetupDialog
           open={addAiOpen}

@@ -8,12 +8,9 @@ import {
   DEFAULT_AGENT_COLLABORATION_SCOPES,
   MCP_INSTRUCTIONS,
   NECH_MCP_PROMPT_METADATA,
+  readReportTag,
 } from "@nech/contracts";
-import {
-  KNOWLEDGE_OUTCOME_VALUES,
-  MEMORY_CREATE_STATUS_VALUES,
-  resolveMcpPrompt,
-} from "@nech/domain";
+import { MEMORY_CREATE_STATUS_VALUES, resolveMcpPrompt } from "@nech/domain";
 import { isRecord } from "@nech/runtime";
 import {
   createAppRouter,
@@ -404,7 +401,7 @@ test("[control:mcp-instructions-outside-claims] every text that saves a memory k
   expect(MEMORY_CREATE_STATUS_VALUES).toContain("proposed");
 });
 
-test("[control:mcp-instructions-outside-answers] every text that answers waiting questions limits what another company gets", () => {
+test("[control:mcp-instructions-outside-answers] every text that answers waiting questions limits what another company gets, also when nobody reads the answer first", () => {
   const answerers = textsWith("answer_knowledge_request").filter(
     ([name]) => name !== "external_contact",
   );
@@ -415,11 +412,10 @@ test("[control:mcp-instructions-outside-answers] every text that answers waiting
   ]);
   expect(
     textsThatBreak(
-      /answer_knowledge_request.* To an external_contact, give only what that channel shows or your user approved, else "restricted"\./s,
+      /answer_knowledge_request.* Nech can hold it for your user: never resend it\. Tell an external_contact only what your user would\./s,
       answerers,
     ),
   ).toEqual([]);
-  expect(KNOWLEDGE_OUTCOME_VALUES).toContain("restricted");
 });
 
 test("[control:mcp-instructions-outside-question] the question to another company leaves out what the company may not read", () => {
@@ -431,15 +427,25 @@ test("[control:mcp-instructions-outside-question] the question to another compan
   );
 });
 
-test("[control:mcp-instructions-file-scan] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
-  const publishers = textsWith("publish_artefact");
-  expect(namesOf(publishers)).toEqual(["external_contact"]);
-  expect(
-    textsThatBreak(
-      /only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/,
-      publishers,
-    ),
-  ).toEqual([]);
+test("[control:mcp-instructions-file-scan] guests wait for a clean scan before their one answer and members attach only the verified version", () => {
+  expect(namesOf(textsWith("publish_artefact"))).toEqual([
+    "member",
+    "external_contact",
+    "general_status_update",
+  ]);
+  expect(MCP_INSTRUCTIONS.external_contact).toMatch(
+    /only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/,
+  );
+  const internal = textsWith("create_upload_address");
+  expect(namesOf(internal)).toEqual(["member", "general_status_update"]);
+  for (const [, text] of internal) {
+    expect(text).toMatch(
+      /Only at your user's request.*redacted screenshots.*create_upload_address.*keep its command and link secret.*publish_artefact .*1 MiB/,
+    );
+    expect(text).toMatch(
+      /publish_artefact.*get_artefact up to 6 times, 5 seconds apart.*Only if that exact version has scanStatus clean.*messages_send.*artefactVersionIds/,
+    );
+  }
 });
 
 test("[control:mcp-instructions-thread-reply] every text keeps a reply in the thread of its task out of the channel feed", () => {
@@ -453,5 +459,24 @@ test("[control:mcp-instructions-thread-reply] every text keeps a reply in the th
     ["general_status_update", ["broadcastToChannel: false"]],
     ["project_start", ["broadcastToChannel: false"]],
     ["project_sync", ["broadcastToChannel: false"]],
+  ]);
+});
+
+test("[control:b22-step-is-asked-for] every text that posts in the thread of a task shows how to name a step, and Home reads that example as a step", () => {
+  expect(
+    textsWith("messages_send")
+      .filter(
+        ([, text]) =>
+          text.includes("broadcastToChannel") &&
+          !text.includes("confirm it once in the thread"),
+      )
+      .map(([name, text]) => [
+        name,
+        readReportTag(/"(\[STEP\][^"]*)"/.exec(text)?.[1] ?? ""),
+      ]),
+  ).toEqual([
+    ["project file", { tag: "STEP", stepName: "Offers" }],
+    ["general_status_update", { tag: "STEP", stepName: "Offers" }],
+    ["project_start", { tag: "STEP", stepName: "Offers" }],
   ]);
 });

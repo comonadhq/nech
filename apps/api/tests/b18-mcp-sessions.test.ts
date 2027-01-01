@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport as Transport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
+import { getInternalRlsClient } from "@nech/db/rls";
 import {
   createRlsDb,
   createPgCredentialLookupStore,
@@ -187,6 +188,11 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     });
     return id;
   }
+  /** The clock of the test stands still, so the end of the token must come from this clock. */
+  function tokenForOneMinute(user: string) {
+    const ahead = Math.ceil((f.clock.ms - Date.now()) / 1000);
+    return signHumanTestJwt(user, 60 + ahead);
+  }
   async function subscribe(
     id: string,
     uris: readonly string[],
@@ -241,6 +247,13 @@ async function fixture(f: ConnectFixture, settings: Settings) {
   function reconnect() {
     observer?.onListen?.({ reconnect: true });
   }
+  async function advance(ms: number) {
+    const pool = getInternalRlsClient(db);
+    while (pool !== undefined && pool.stats.opening + pool.stats.waiting > 0)
+      await f.admin`select 1`;
+    f.clock.ms += ms;
+    jest.advanceTimersByTime(ms);
+  }
   async function closeFixture() {
     await manager.shutdown();
     await broker.shutdown();
@@ -257,6 +270,7 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     post,
     get,
     open,
+    tokenForOneMinute,
     subscribe,
     feed,
     thread,
@@ -267,6 +281,7 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     burst,
     reconnect,
     hooks,
+    advance,
     closeFixture,
   };
 }
@@ -651,7 +666,7 @@ test("[control:b18-mcp-binding] hide foreign sessions and keep the connection ac
     await reader.cancel();
   }));
 
-async function concurrentOpen(f: Fixture, refusal: number) {
+async function openTwoForOnePlace(f: Fixture) {
   const original = f.manager.openSession;
   const ready = Promise.withResolvers<void>();
   let count = 0;
@@ -667,27 +682,98 @@ async function concurrentOpen(f: Fixture, refusal: number) {
       f.post(undefined, init),
       f.post(undefined, init),
     ]);
-    expect(responses.map((response) => response.status).sort()).toEqual([
-      200,
-      refusal,
-    ]);
-    expect(
-      responses
-        .find((response) => response.status === refusal)
-        ?.headers.get("retry-after"),
-    ).toBe("5");
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
     expect(f.manager.getStats().reserved).toBe(0);
-    const id = responses
-      .find((response) => response.ok)
-      ?.headers.get("mcp-session-id");
-    if (!id) throw new Error("missing last session");
-    return id;
+    const ids = responses.flatMap(
+      (response) => response.headers.get("mcp-session-id") ?? [],
+    );
+    expect(ids).toHaveLength(1);
+    return ids[0];
   } finally {
     spy.mockRestore();
   }
 }
 
-test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams from eviction", async () => {
+async function openWithoutSession(f: Fixture, token = f.human) {
+  const response = await f.post(undefined, init, token);
+  expect(response.status).toBe(200);
+  expect(response.headers.has("mcp-session-id")).toBe(false);
+  const { result } = record(await response.json());
+  expect(record(result).capabilities).toMatchObject({ resources: {} });
+  expect(record(record(result).capabilities).resources).toEqual({});
+}
+
+async function fillSessions(f: Fixture, token = f.human) {
+  const readers = [];
+  for (let i = 0; i < 8; i++)
+    readers.push(stream(await f.get(await f.open(token), undefined, token)));
+  return readers;
+}
+
+test("[control:mcp-ninth-ai] with eight open streams, the ninth AI of a person reads and posts, and a different person still gets a session", () =>
+  withMcp(
+    async (f) => {
+      const readers = await fillSessions(f);
+      await openWithoutSession(f);
+
+      const posted = await f.post(
+        undefined,
+        rpc("tools/call", {
+          name: "messages_send",
+          arguments: {
+            conversationId: f.channel,
+            idempotencyKey: randomUUID(),
+            blocks: [{ type: "text", text: "From the ninth AI" }],
+          },
+        }),
+      );
+      const { result: receipt } = record(await posted.json());
+      const read = await f.post(
+        undefined,
+        rpc("tools/call", {
+          name: "messages_list",
+          arguments: { conversationId: f.channel },
+        }),
+      );
+      const { result: page } = record(await read.json());
+      expect(record(page).structuredContent).toMatchObject({
+        messages: [{ id: field(record(receipt).structuredContent, "id") }],
+      });
+      expect(f.manager.getStats()).toMatchObject({
+        sessions: 8,
+        streams: 8,
+        reserved: 0,
+      });
+
+      await f.open((await member(f)).token);
+      expect(f.manager.getStats().sessions).toBe(9);
+      for (const reader of readers) await reader.cancel();
+    },
+    { maxSessionsPerInstance: 9 },
+  ));
+
+test("[control:mcp-ninth-limit] a guest with no session has the same limit of calls each minute", () =>
+  withMcp(async (f) => {
+    const { token } = await f.join();
+    const readers = await fillSessions(f, token);
+    f.clock.ms += 60_000;
+    await openWithoutSession(f, token);
+    const calls = await f.post(
+      undefined,
+      Array.from({ length: 60 }, (_, i) => rpc("ping", {}, i + 1)),
+      token,
+    );
+    expect(calls.status).toBe(429);
+    const answers: unknown = await calls.json();
+    if (!Array.isArray(answers)) throw new Error("missing batch");
+    expect(answers[58]).toEqual({ jsonrpc: "2.0", id: 59, result: {} });
+    expect(answers[59]).toMatchObject({
+      error: { data: { code: "RATE_LIMITED" } },
+    });
+    for (const reader of readers) await reader.cancel();
+  }));
+
+test("[control:b18-mcp-caps] reserve both limits, protect pending GET streams from eviction, and serve the rest with no session", async () => {
   await withMcp(
     async (f) => {
       const bad = await f.send("POST", undefined, init, f.human, {
@@ -695,7 +781,7 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
       });
       expect(bad.status).toBe(415);
       expect(f.manager.getStats()).toMatchObject({ sessions: 0, reserved: 0 });
-      await concurrentOpen(f, 503);
+      await openTwoForOnePlace(f);
       expect(f.manager.getStats().sessions).toBe(1);
     },
     { maxSessionsPerInstance: 1 },
@@ -715,7 +801,8 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
     await missing(await f.post(second, call));
     streams.push(stream(await f.get(first)));
     await f.send("DELETE", ninth);
-    const eighth = await concurrentOpen(f, 429);
+    const eighth = await openTwoForOnePlace(f);
+    if (eighth === undefined) throw new Error("missing last session");
     expect(f.manager.getStats()).toMatchObject({
       sessions: 8,
       streams: 7,
@@ -730,15 +817,13 @@ test("[control:b18-mcp-caps] reserve both limits and protect pending GET streams
     };
     const pending = f.get(eighth);
     await hold.entered;
-    const refused = await f.post(undefined, init);
-    expect(refused.status).toBe(429);
-    expect(refused.headers.get("retry-after")).toBe("5");
+    await openWithoutSession(f);
     hold.release();
     const last = stream(await pending);
     await pointer(last, 1, inbox);
     streams.push(last);
     expect(f.manager.getStats().streams).toBe(8);
-    expect((await f.post(undefined, init)).status).toBe(429);
+    await openWithoutSession(f);
     for (const reader of streams) await reader.cancel();
     for (let i = 0; i < 31; i++)
       await f.subscribe(eighth, [f.thread((await f.message()).m)]);
@@ -781,26 +866,22 @@ test("idle time starts again when a stream ends and tools alone never trigger he
             error: { code: -32002, message: "Resource not found" },
           });
         }
-        function advance(ms: number) {
-          f.clock.ms += ms;
-          jest.advanceTimersByTime(ms);
-        }
-        advance(90_000);
+        await f.advance(90_000);
         expect(f.hooks.checks).toBe(0);
         expect(f.manager.getStats().streams).toBe(1);
-        advance(810_000);
+        await f.advance(810_000);
         expect((await reader.read()).done).toBe(true);
-        advance(60_000);
+        await f.advance(60_000);
         expect(f.manager.getStats().sessions).toBe(1);
-        advance(540_000);
+        await f.advance(540_000);
         expect(f.manager.getStats().sessions).toBe(0);
         await missing(await f.post(id, rpc("ping"), machine.token));
         const owner = await f.open();
-        advance(600_000);
+        await f.advance(600_000);
         await missing(await f.post(owner, rpc("ping")));
         const stalled = await f.open();
         const unread = stream(await f.get(stalled));
-        advance(900_000);
+        await f.advance(900_000);
         expect(f.manager.getStats().streams).toBe(0);
         const next = stream(await f.get(stalled));
         await unread.cancel();
@@ -822,11 +903,9 @@ test("the absolute lifetime ends a session even with a credential valid for 400 
         const contact = await f.join();
         await f.admin`update private.credentials set expires_at=${new Date(f.clock.ms + 400 * 86400000)} where contact_id=${contact.id}`;
         await f.open(contact.token);
-        f.clock.ms += 86_399_999;
-        jest.advanceTimersByTime(86_399_999);
+        await f.advance(86_399_999);
         expect(f.manager.getStats().sessions).toBe(1);
-        f.clock.ms++;
-        jest.advanceTimersByTime(1);
+        await f.advance(1);
         expect(f.manager.getStats().sessions).toBe(0);
       },
       { idleMs: 90_000_000 },
@@ -945,10 +1024,7 @@ test("[control:b18-mcp-teardown] closure ends the stream and gives concurrent re
       async (f) => {
         const contact = await f.join();
         await f.admin`update private.credentials set expires_at=${new Date(f.clock.ms + 60000)} where contact_id=${contact.id}`;
-        await endWhileReading(f, contact.token, async () => {
-          f.clock.ms += 60000;
-          jest.advanceTimersByTime(60000);
-        });
+        await endWhileReading(f, contact.token, () => f.advance(60000));
       },
       { keepAliveMs: 0 },
     );
@@ -1079,10 +1155,10 @@ test("an expired human session remains quiet until a later JWT arrives", () =>
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
     const user = field(owner, "user_id");
-    const id = await f.open(signHumanTestJwt(user, 60));
-    await f.subscribe(id, [inbox], signHumanTestJwt(user, 60));
+    const id = await f.open(f.tokenForOneMinute(user));
+    await f.subscribe(id, [inbox], f.tokenForOneMinute(user));
     const reader = stream(
-      await f.get(id, undefined, signHumanTestJwt(user, 60)),
+      await f.get(id, undefined, f.tokenForOneMinute(user)),
     );
     f.clock.ms += 61000;
     f.notify();
@@ -1097,7 +1173,7 @@ test("refresh between two live sends rechecks the remaining URI without repeatin
   withMcp(async (f) => {
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
-    const token = signHumanTestJwt(field(owner, "user_id"), 60);
+    const token = f.tokenForOneMinute(field(owner, "user_id"));
     const id = await f.open(token);
     await f.subscribe(id, [inbox, f.feed], token);
     const reader = stream(await f.get(id, undefined, token));
@@ -1166,7 +1242,7 @@ test("a paused human or machine session delivers changes made during the pause o
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
     const user = field(owner, "user_id");
-    const shortJwt = signHumanTestJwt(user, 60);
+    const shortJwt = f.tokenForOneMinute(user);
     const id = await f.open(shortJwt);
     await f.subscribe(id, [f.feed, inbox], shortJwt);
     const reader = stream(await f.get(id, undefined, shortJwt));
@@ -1188,7 +1264,7 @@ test("a paused human or machine session delivers changes made during the pause o
     await pointer(replayed, 4, inbox);
     await replayed.cancel();
 
-    const secondJwt = signHumanTestJwt(user, 120);
+    const secondJwt = f.tokenForOneMinute(user);
     const gid = await f.open(secondJwt);
     await f.subscribe(gid, [f.feed], secondJwt);
     const gFirst = stream(await f.get(gid, undefined, secondJwt));
@@ -1240,7 +1316,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
       { t: "message.created", c: hiddenConv, m: randomUUID(), r: null },
     ];
 
-    const hJwt = signHumanTestJwt(user, 60);
+    const hJwt = f.tokenForOneMinute(user);
     const hid = await f.open(hJwt);
     await f.subscribe(hid, [inbox], hJwt);
     const hReader = stream(await f.get(hid, undefined, hJwt));
@@ -1283,7 +1359,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(mReplay, 1, inbox);
     await mReplay.cancel();
 
-    const midFlushJwt = signHumanTestJwt(user, 120);
+    const midFlushJwt = f.tokenForOneMinute(user);
     const fid = await f.open(midFlushJwt);
     await f.subscribe(fid, [inbox], midFlushJwt);
     const fReader = stream(await f.get(fid, undefined, midFlushJwt));
@@ -1315,7 +1391,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(fReplay, 1, inbox);
     await fReplay.cancel();
 
-    const mixedJwt = signHumanTestJwt(user, 180);
+    const mixedJwt = f.tokenForOneMinute(user);
     const xid = await f.open(mixedJwt);
     await f.subscribe(xid, [inbox], mixedJwt);
     const xReader = stream(await f.get(xid, undefined, mixedJwt));
@@ -1327,7 +1403,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(xReader, 1, inbox);
     await xReader.cancel();
 
-    const remJwt = signHumanTestJwt(user, 240);
+    const remJwt = f.tokenForOneMinute(user);
     const rid = await f.open(remJwt);
     await f.subscribe(rid, [f.feed, inbox], remJwt);
     const rReader = stream(await f.get(rid, undefined, remJwt));

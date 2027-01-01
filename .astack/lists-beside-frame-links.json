@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/lists-beside-frame.md"],
+  "tests": ["apps/app/tests/lists-beside-frame.test.ts"],
+  "links": [
+    {
+      "criterion": "LISTS-TOGETHER-01",
+      "controls": ["lists-beside-frame"]
+    },
+    {
+      "criterion": "LISTS-SAME-01",
+      "controls": ["lists-same-content", "lists-no-workspace"]
+    },
+    {
+      "criterion": "LISTS-REFUSAL-01",
+      "controls": ["lists-refusal-at-once"]
+    }
+  ],
+  "exemptions": []
+}

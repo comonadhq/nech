@@ -32,13 +32,10 @@ import {
 import { applyMcpToolDefaultArguments } from "../src/mcp";
 import { createMcpSessionManager } from "../src/mcp-sessions";
 import { createRealtimeBroker } from "../src/realtime";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
 const TEST_AUDIENCE = "authenticated";
 const PUBLIC_API_ORIGIN = "https://api.nech.example";
@@ -713,13 +710,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   test("[control:b02-sender-badges-api] member multi-transport agent joins #general, posts updates, manages secrets/deliveries/held wakes, blocks foreign pre-DNS, and projects deterministic senderPrimaryProvider without leaking destination_url", async () => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(162);
-    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
+    expect(doors).toHaveLength(199);
+    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(111);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
-    ).toHaveLength(31);
+    ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      39,
+      61,
     );
 
     dnsCalls.length = 0;
@@ -922,6 +919,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         body: JSON.stringify({
           conversationId: oversightPrivConvId,
           idempotencyKey: `priv-update-${randomUUID()}`,
+          syncExternal: false,
           blocks: [{ type: "text", text: "Private channel agent report" }],
         }),
       }),
@@ -944,6 +942,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         ? oversightJson.messages
         : [];
     expect(oversightMsgs[0]).toMatchObject({
+      syncExternal: false,
       senderKind: "agent",
       senderPrimaryProvider: "claude",
     });
@@ -1776,6 +1775,18 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         guestSessionId,
       );
       const guestSent = await readStructuredId(guestSendRes);
+      const betweenRes = await statefulApp.fetch(
+        new Request(`${PUBLIC_API_ORIGIN}/v1/messages`, {
+          method: "POST",
+          headers: authHeaders(memberJwt),
+          body: JSON.stringify({
+            conversationId: generalConvId,
+            idempotencyKey: `ce-mcp-between-${randomUUID()}`,
+            blocks: [{ type: "text", text: "A person answers the guest" }],
+          }),
+        }),
+      );
+      expect(betweenRes.status).toBe(201);
 
       const providerPatchRes = await statefulApp.fetch(
         new Request(`${PUBLIC_API_ORIGIN}/v1/connections`, {

@@ -153,13 +153,14 @@ export async function setAdapter(
     sql`select * from private.set_adapter_in_tx(${input.adapterId},${input.kind},${input.expectedVersion},${JSON.stringify(input.settings)}::jsonb)`,
   );
   const outcome = text(row?.outcome);
-  return outcome === "ok"
-    ? {
-        outcome,
-        adapterId: text(row?.adapter_id),
-        version: integer(row?.version),
-      }
-    : { outcome };
+  if (outcome === "ok")
+    return {
+      outcome,
+      adapterId: text(row?.adapter_id),
+      version: integer(row?.version),
+    };
+  if (outcome !== "conflict" || row?.adapter_id === null) return { outcome };
+  return { outcome: row?.version === null ? "kind_active" : "account_kept" };
 }
 export async function setAdapterCredential(
   tx: RlsTx,
@@ -171,7 +172,60 @@ export async function setAdapterCredential(
   const [row] = await tx.execute(
     sql`select private.set_adapter_credential_in_tx(${id},${purpose},${secretId},${e.keyId},${e.iv},${e.ciphertext},${e.authTag}) as outcome`,
   );
-  return { outcome: text(row?.outcome) };
+  return { outcome: accountOutcome(row?.outcome) };
+}
+function accountOutcome(value: unknown) {
+  const outcome = text(value);
+  return outcome === "conflict" ? "account_kept" : outcome;
+}
+interface SealedAdapterSecret {
+  readonly secretId: string;
+  readonly envelope: SecretEnvelope;
+}
+export async function readTelegramBotInTx(tx: RlsTx, id: string) {
+  const [row] = await tx.execute(
+    sql`select * from private.read_telegram_bot_in_tx(${id})`,
+  );
+  const outcome = text(row?.outcome);
+  if (outcome !== "ok" || row?.secret_id === null)
+    return { outcome, present: null };
+  const iv = parseBytea(row?.iv),
+    ciphertext = parseBytea(row?.ciphertext),
+    authTag = parseBytea(row?.auth_tag);
+  if (!iv.ok || !ciphertext.ok || !authTag.ok)
+    throw Error("Invalid bot credential");
+  const present: SealedAdapterSecret & { readonly account: string | null } = {
+    secretId: text(row?.secret_id),
+    account:
+      row?.provider_account === null ? null : text(row?.provider_account),
+    envelope: {
+      keyId: text(row?.key_id),
+      iv: iv.value,
+      ciphertext: ciphertext.value,
+      authTag: authTag.value,
+    },
+  };
+  return { outcome, present };
+}
+export async function setTelegramBotInTx(
+  tx: RlsTx,
+  id: string,
+  bot: {
+    readonly account: string;
+    readonly username: string;
+    readonly compared: {
+      readonly secretId: string;
+      readonly account: string | null;
+    } | null;
+    readonly token: SealedAdapterSecret;
+    readonly webhookToken: SealedAdapterSecret;
+  },
+) {
+  const { token, webhookToken: webhook } = bot;
+  const [row] = await tx.execute(
+    sql`select private.set_telegram_bot_in_tx(${id},${bot.account},${bot.username},${bot.compared?.secretId ?? null},${bot.compared?.account ?? null},${token.secretId},${token.envelope.keyId},${token.envelope.iv},${token.envelope.ciphertext},${token.envelope.authTag},${webhook.secretId},${webhook.envelope.keyId},${webhook.envelope.iv},${webhook.envelope.ciphertext},${webhook.envelope.authTag}) as outcome`,
+  );
+  return accountOutcome(row?.outcome);
 }
 type ResealFailure = {
   readonly _tag:

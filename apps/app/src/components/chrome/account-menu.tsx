@@ -24,8 +24,9 @@ import { Check, LogOut } from "lucide-react";
 import type * as React from "react";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { usePagePush, useLeavePage } from "./page-leave";
 
-const COLOR_SCHEMES: readonly {
+export const COLOR_SCHEMES: readonly {
   readonly value: ColorSchemeValue;
   readonly label: string;
 }[] = [
@@ -34,7 +35,7 @@ const COLOR_SCHEMES: readonly {
   { value: "dark", label: "Dark" },
 ];
 
-const SEND_KEYS: readonly {
+export const SEND_KEYS: readonly {
   readonly value: SendKey;
   readonly label: string;
 }[] = [
@@ -47,42 +48,56 @@ export function AccountMenu({
   signingOut,
   onSignOut,
   variant,
+  profileHref,
 }: {
   readonly viewer: WorkspaceShellView["viewer"];
   readonly signingOut: boolean;
   readonly onSignOut: () => Promise<void>;
-  readonly variant: "sidebar" | "rail";
+  readonly variant: "sidebar" | "rail" | React.ReactElement;
+  readonly profileHref?: string;
 }): React.JSX.Element {
+  const leave = useLeavePage();
+  const push = usePagePush();
   const [scheme, setScheme] = useColorScheme();
   const [sendKey, setSendKey] = useSendKey();
   return (
     <Menu>
-      <MenuTrigger
-        className={cn(
-          buttonVariants({ variant: "sidebar", size: "sm" }),
-          "h-auto min-w-0 gap-2.5 px-2 py-1.5",
-          variant === "rail" ? "w-auto justify-center" : "flex-1",
-        )}
-      >
-        <Avatar
-          aria-hidden="true"
-          className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink"
+      {typeof variant !== "string" ? (
+        variant
+      ) : (
+        <MenuTrigger
+          className={cn(
+            buttonVariants({ variant: "sidebar", size: "sm" }),
+            "h-auto min-w-0 gap-2.5 px-2 py-1.5",
+            variant === "rail" ? "w-auto justify-center" : "flex-1",
+          )}
         >
-          <AvatarFallback>{initialsFor(viewer.displayName)}</AvatarFallback>
-        </Avatar>
-        {variant === "sidebar" ? (
-          <span className="min-w-0 text-left">
-            <span className="block truncate text-xs font-semibold text-sidebar-ink">
-              {viewer.displayName}
+          <Avatar
+            aria-hidden="true"
+            className="h-8 w-8 border-sidebar-border bg-accent text-accent-ink"
+          >
+            <AvatarFallback>{initialsFor(viewer.displayName)}</AvatarFallback>
+          </Avatar>
+          {variant === "sidebar" ? (
+            <span className="min-w-0 text-left">
+              <span className="block truncate text-xs font-semibold text-sidebar-ink">
+                {viewer.displayName}
+              </span>
+              <span className="block truncate text-xs text-sidebar-muted">
+                @{viewer.handle}
+              </span>
             </span>
-            <span className="block truncate text-xs text-sidebar-muted">
-              @{viewer.handle}
-            </span>
-          </span>
-        ) : null}
-        <span className="sr-only">Account menu</span>
-      </MenuTrigger>
+          ) : null}
+          <span className="sr-only">Account menu</span>
+        </MenuTrigger>
+      )}
       <MenuContent>
+        {profileHref ? (
+          <>
+            <MenuItem onSelect={() => push(profileHref)}>Your profile</MenuItem>
+            <MenuSeparator />
+          </>
+        ) : null}
         <MenuGroup>
           <MenuGroupLabel>Theme</MenuGroupLabel>
           <MenuRadioGroup
@@ -123,7 +138,10 @@ export function AccountMenu({
           </MenuRadioGroup>
         </MenuGroup>
         <MenuSeparator />
-        <MenuItem disabled={signingOut} onSelect={() => void onSignOut()}>
+        <MenuItem
+          disabled={signingOut}
+          onSelect={() => leave(() => void onSignOut())}
+        >
           Sign out
           <LogOut className="h-4 w-4" aria-hidden="true" />
         </MenuItem>

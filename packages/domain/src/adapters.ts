@@ -1,6 +1,9 @@
 import type { AdapterBindingId, AdapterId } from "@nech/auth";
 import type { RequestStatus } from "./messaging";
 export type AdapterKind = "email" | "telegram";
+export function telegramBotAccount(token: string): string | null {
+  return /^([0-9]+):[A-Za-z0-9_-]+$/.exec(token)?.[1] ?? null;
+}
 export type AdapterBindingState = "active" | "revoked";
 export type AdapterDeliveryState =
   "pending" | "leased" | "sent" | "dead_letter";

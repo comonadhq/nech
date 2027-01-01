@@ -6,7 +6,10 @@ import {
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 
 test("[control:agent-default-access] a recommended token can use each tool that the member text names, except the two Approval tools", () => {
-  const granted = new Set<string>(DEFAULT_AGENT_COLLABORATION_SCOPES);
+  const granted = new Set<string>([
+    "self",
+    ...DEFAULT_AGENT_COLLABORATION_SCOPES,
+  ]);
   const named = REFERENCE.mcpTools.filter(({ name }) =>
     new RegExp(`\\b${name}\\b`).test(MCP_INSTRUCTIONS.member),
   );

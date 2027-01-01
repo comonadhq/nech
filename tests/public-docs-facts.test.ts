@@ -9,6 +9,7 @@ import {
 } from "@nech/contracts";
 import {
   ARTEFACT_SCAN_STATUS_VALUES,
+  canShowAsPicture,
   CONTACT_SCOPES,
   CreateHandoffInputSchema,
   CreateMemoryInputSchema,
@@ -29,6 +30,12 @@ import {
   MAX_ARTEFACT_STORAGE_BYTES,
   MAX_ARTEFACT_TITLE_CODE_POINTS,
   MAX_ARTEFACT_UPLOAD_BYTES,
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_ADDRESS_TRIES,
+  APP_UPLOAD_LIMITS,
+  UPLOAD_LIMITS,
+  MAX_PICTURE_POINTS,
+  PICTURE_FORMS,
   MAX_EXPORT_BINARY_BYTES,
   MAX_HANDOFF_CITATION_LABEL_CODE_POINTS,
   MAX_HANDOFF_CITATION_REFERENCE_CODE_POINTS,
@@ -83,7 +90,6 @@ import {
 import { Effect, Schema } from "effect";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { submitArtefactUpload } from "../apps/app/src/components/artefacts/artefacts-api";
 import { SourceEditor } from "../apps/app/src/components/knowledge/source-controls";
 import {
   API_OPERATIONS,
@@ -97,6 +103,14 @@ import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 import cliPackage from "../packages/sdk/cli/package.json";
 import { runCli } from "../packages/sdk/cli/src/cli";
+import type { ChatScope } from "../apps/app/src/lib/chat-memory";
+import { chooseForLibrary } from "../apps/app/src/lib/chosen-files";
+import { browserFileEffects } from "../apps/app/src/lib/file-upload";
+import { browserLargeUploadEffects } from "../apps/app/src/lib/large-upload-client";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  CHAT_FILE_MAX_WORDS,
+} from "../apps/app/src/lib/file-words";
 
 const HANDOFFS = "/docs/handoffs";
 const ARTEFACTS = "/docs/artefacts";
@@ -166,6 +180,7 @@ function operationAt(path: string): RouteOperation {
 const characters = (count: number) =>
   `${count.toLocaleString("en-GB")} characters`;
 const mebibytes = (bytes: number) => `${bytes / MIB} MiB`;
+const APP_LIMIT = `${APP_UPLOAD_MAX_BYTES / 1_000_000} MB`;
 const kibibytes = (bytes: number) => `${bytes / 1024} KiB`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -276,13 +291,16 @@ describe("the tables of the documents pages equal the product", () => {
       ARTEFACTS,
       ["Where", "Largest file"],
       () => [
-        ["App", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
-        ["Guest page", mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)],
+        ["App", CHAT_FILE_MAX_WORDS],
+        ["Guest page", APP_LIMIT],
         [
           "REST",
           `${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)} as a file, ${mebibytes(MAX_ARTEFACT_JSON_PUBLISH_BYTES)} as JSON`,
         ],
-        ["MCP", mebibytes(MAX_ARTEFACT_JSON_PUBLISH_BYTES)],
+        [
+          "MCP",
+          `${mebibytes(MAX_ARTEFACT_JSON_PUBLISH_BYTES)} in one call, ${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)} with an upload link that makes a new Artefact`,
+        ],
         ["CLI", "None"],
       ],
     ],
@@ -395,28 +413,50 @@ describe("the limits that a reader meets first", () => {
       Object.assign(
         async (_url: string | URL | Request, init?: RequestInit) => {
           if (init?.body instanceof FormData) fields.push(...init.body.keys());
-          return Response.json({}, { status: 500 });
+          else fields.push(...Object.keys(JSON.parse(String(init?.body))));
+          return Response.json({}, { status: 400 });
         },
         { preconnect: () => undefined },
       ),
     );
-    await submitArtefactUpload({
+    const scope: ChatScope = {
+      workspaceId: ID,
       workspaceSlug: "acme",
-      input: {
-        conversationId: ID,
-        title: "Refund test report",
-        description: "Each case with its result",
-        file: new File(["a"], "report.md"),
-      },
-      idempotencyKey: "report-1",
-    });
+      participantId: ID,
+      conversationId: ID,
+      label: "#office",
+      href: "/w/acme/artefacts",
+    };
+    const { signal } = new AbortController();
+    const file = new File(["a"], "report.md");
+    const texts = {
+      title: "Refund test report",
+      description: "Each case with its result",
+    };
+    await browserFileEffects.upload(
+      scope,
+      { ...chooseForLibrary(file, "report-1"), library: texts },
+      "report-1",
+      signal,
+      { stop: signal, tell: () => undefined },
+    );
+    await browserLargeUploadEffects.start(
+      { scope, file, name: file.name, key: "report-1", ...texts },
+      signal,
+    );
     network.mockRestore();
     expect(fields).toEqual([
       "file",
+      "title",
+      "description",
+      "conversationId",
+      "idempotencyKey",
       "conversationId",
       "idempotencyKey",
       "title",
       "description",
+      "filename",
+      "sizeBytes",
     ]);
     expect(textOf(ARTEFACTS)).toContain("The app cannot add a second version.");
   });
@@ -441,9 +481,59 @@ describe("the limits that a reader meets first", () => {
       ["App", "Yes"],
       ["Guest page", "Yes"],
       ["REST", "Yes, with a personal access token"],
-      ["MCP", "No"],
+      ["MCP", "No, but an AI sees pictures and reads text files"],
       ["CLI", "No"],
     ]);
+  });
+
+  test("the page of files names the real limit of one day for the app", () => {
+    expect(textOf(ARTEFACTS)).toContain(
+      `In 24 hours, one person can send ${mebibytes(APP_UPLOAD_LIMITS.bytesInOneDay)} in files above ${APP_LIMIT} from the app.`,
+    );
+  });
+
+  test("the page of files names the real limits of an upload link", () => {
+    const text = textOf(ARTEFACTS);
+    for (const fact of [
+      `Both work for ${UPLOAD_ADDRESS_LIFE_SECONDS / 60} minutes, for ${UPLOAD_ADDRESS_TRIES} tries and for one file of up to ${mebibytes(MAX_ARTEFACT_UPLOAD_BYTES)}.`,
+      `One person or AI can have ${UPLOAD_LIMITS.openForOneCaller} open links.`,
+      `it can send ${mebibytes(UPLOAD_LIMITS.bytesInOneDay)} and use ${UPLOAD_LIMITS.filesInOneDay} links, and a guest can send ${mebibytes(UPLOAD_LIMITS.bytesInOneDayOfOneGuest)}.`,
+      `One workspace holds ${mebibytes(UPLOAD_LIMITS.bytesInOneWorkspace)} of files from links, with ${mebibytes(UPLOAD_LIMITS.bytesOfGuestsInOneWorkspace)} of them for guests.`,
+    ])
+      expect(text).toContain(fact);
+  });
+
+  test("the page of files names the sizes and the types that an AI gets", () => {
+    expect(REFERENCE.mcpTools.map(({ name }) => name)).toContain(
+      "view_artefact",
+    );
+    const points = (longestSide: number) => longestSide.toLocaleString("en");
+    expect(rowsOf(ARTEFACTS, ["File", "What the AI gets"])).toEqual([
+      [
+        "JPEG, PNG, WebP, GIF or BMP",
+        `The picture, at most ${points(PICTURE_FORMS.ai.longestSide)} pixels wide or high`,
+      ],
+      [
+        "The same, with detail set to high",
+        `The picture, at most ${points(PICTURE_FORMS.aiHigh.longestSide)} pixels, for small text`,
+      ],
+      [
+        "Text, Markdown, CSV or JSON",
+        `The first ${MAX_ARTEFACT_PREVIEW_BYTES / 1024} KiB of the text`,
+      ],
+      [
+        "PDF, office file and each other type",
+        "A note that Nech cannot show it to an AI yet",
+      ],
+    ]);
+    expect(
+      ["jpeg", "png", "webp", "gif", "bmp"].every((type) =>
+        canShowAsPicture(`image/${type}`),
+      ),
+    ).toBe(true);
+    expect(textOf(ARTEFACTS)).toContain(
+      `with up to ${MAX_PICTURE_POINTS / 1_000_000} megapixels`,
+    );
   });
 
   test("the CLI has a command for each Memory tool, and only a person in the app can confirm or reject", () => {
@@ -492,14 +582,17 @@ describe("the type of a file", () => {
   const PATCH = new TextEncoder().encode("diff --git a/a.py b/a.py\n+pass\n");
   const VIDEO = Uint8Array.of(0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0, 0, 2, 0);
   const ZIP = Uint8Array.of(0x50, 0x4b, 3, 4, 20, 0);
+  const OLD_WORD_FILE = Uint8Array.of(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1);
   const NO_TYPE = "application/octet-stream";
 
   test.each([
     ["a patch as text", PATCH, "text/plain", "clean"],
-    ["a patch with its own type", PATCH, "text/x-patch", "quarantined"],
-    ["a Python file with its own type", PATCH, "text/x-python", "quarantined"],
+    ["a patch with its own type", PATCH, "text/x-patch", "clean"],
+    ["a Python file with its own type", PATCH, "text/x-python", "clean"],
     ["a video with no type", VIDEO, NO_TYPE, "clean"],
-    ["a video with its own type", VIDEO, "video/mp4", "quarantined"],
+    ["a video with its own type", VIDEO, "video/mp4", "clean"],
+    ["an old Word file", OLD_WORD_FILE, "application/msword", "clean"],
+    ["an archive with the type of a photo", ZIP, "image/jpeg", "quarantined"],
     ["a ZIP file", ZIP, "application/zip", "clean"],
   ] as const)(
     "the scan says of %s what the page says",
@@ -518,9 +611,8 @@ describe("the type of a file", () => {
   test("the page tells an agent and a person which type keeps an honest file", () => {
     const text = textOf(ARTEFACTS);
     for (const advice of [
-      "For code, a log or a patch, set `mimeType` to `text/plain`.",
-      "For another type that Nech does not know, such as a video, leave `mimeType` out.",
-      "put the file in a ZIP file",
+      "Set `mimeType` to the type of the file, or leave it out.",
+      "a video, an old Word file and a Python file are fine",
     ])
       expect(text).toContain(advice);
     const { inputSchema } =
@@ -656,16 +748,23 @@ describe("who can read a document", () => {
   });
 
   test("an agent that leaves a conversation keeps the workspace records, and the Memory page says so", async () => {
-    const schema = await Bun.file(
-      new URL(
-        "../packages/supabase/supabase/schemas/94_memory.sql",
-        import.meta.url,
-      ),
-    ).text();
+    const folder = new URL(
+      "../packages/supabase/supabase/schemas/",
+      import.meta.url,
+    );
+    const files = [...new Bun.Glob("*.sql").scanSync(fileURLToPath(folder))];
+    const schemas = await Promise.all(
+      files.toSorted().map((file) => Bun.file(new URL(file, folder)).text()),
+    );
     const [, policy = ""] =
-      /create policy memory_records_select_reader(.*?);/s.exec(schema) ?? [];
+      [
+        ...schemas
+          .join("\n")
+          .matchAll(/create policy memory_records_select_reader(.*?);/gs),
+      ].at(-1) ?? [];
+    expect(policy).toMatch(/and \(scope = 'workspace'\s+or \(/);
     expect(policy).toMatch(
-      /scope = 'conversation' and private\.is_conversation_member\([^)]*\)\)\s+or scope = 'workspace'\s/,
+      /or \(scope = 'conversation'\s+and conversation_id in \(select private\.member_conversation_ids_without_window\('memory:read'\)/,
     );
     expect(textOf(MEMORY)).toContain(
       "remove it from that conversation. It can still read `workspace` records.",

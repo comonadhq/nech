@@ -22,28 +22,69 @@ import { ShareDialogReady } from "./share-dialog-ready";
 import type { ShareThreadFacts, ShareThreadRoot } from "./share-model";
 import { useShareDialog } from "./use-share-dialog";
 
-export interface ShareDialogProps {
+interface ShareSubject {
   readonly workspaceSlug: string;
   readonly channels: readonly ShareChannelOption[];
   readonly thread?: ShareThreadFacts | undefined;
   readonly threadRoots?: readonly ShareThreadRoot[] | undefined;
-  readonly activeExternalCount?: number | undefined;
-  readonly triggerLabel: string;
-  readonly triggerTestId?: string | undefined;
   readonly onChanged?: (() => void) | undefined;
 }
 
+export interface ShareDialogProps extends ShareSubject {
+  readonly activeExternalCount?: number | undefined;
+  readonly triggerLabel: string;
+  readonly triggerTestId?: string | undefined;
+}
+
 export function ShareDialog({
+  activeExternalCount = 0,
+  triggerLabel,
+  triggerTestId = "share-trigger",
+  ...subject
+}: ShareDialogProps): React.JSX.Element | null {
+  const [open, setOpen] = React.useState(false);
+
+  return (
+    <OpenShareDialog
+      {...subject}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <DialogTrigger
+          data-testid={triggerTestId}
+          className={buttonVariants({ variant: "secondary", size: "sm" })}
+        >
+          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{triggerLabel}</span>
+          {activeExternalCount > 0 ? (
+            <Badge tone="warning" data-testid="share-external-count">
+              {activeExternalCount === 1
+                ? "1 guest"
+                : `${activeExternalCount} guests`}
+            </Badge>
+          ) : null}
+        </DialogTrigger>
+      }
+    />
+  );
+}
+
+export function OpenShareDialog({
+  open,
+  onOpenChange,
+  trigger,
+  findFocus,
   workspaceSlug,
   channels,
   thread,
   threadRoots = [],
-  activeExternalCount = 0,
-  triggerLabel,
-  triggerTestId = "share-trigger",
   onChanged,
-}: ShareDialogProps): React.JSX.Element | null {
-  const [open, setOpen] = React.useState(false);
+}: ShareSubject & {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly trigger?: React.ReactNode;
+  readonly findFocus?: (() => HTMLElement | null) | undefined;
+}): React.JSX.Element | null {
   const [busy, setBusy] = React.useState(false);
   const first = channels[0];
   if (first === undefined) return null;
@@ -52,25 +93,13 @@ export function ShareDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!busy) setOpen(next);
+        if (!busy) onOpenChange(next);
       }}
     >
-      <DialogTrigger
-        data-testid={triggerTestId}
-        className={buttonVariants({ variant: "secondary", size: "sm" })}
-      >
-        <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>{triggerLabel}</span>
-        {activeExternalCount > 0 ? (
-          <Badge tone="warning" data-testid="share-external-count">
-            {activeExternalCount === 1
-              ? "1 guest"
-              : `${activeExternalCount} guests`}
-          </Badge>
-        ) : null}
-      </DialogTrigger>
+      {trigger}
       <DialogBackdrop />
       <DialogContent
+        {...(findFocus === undefined ? {} : { finalFocus: findFocus })}
         className="max-h-[88vh] max-w-xl overflow-y-auto"
         data-testid="share-dialog"
       >

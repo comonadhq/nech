@@ -1,6 +1,14 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   CLAMD_SCAN_TIMEOUT_MS,
   SCANNER_IDLE_TIMEOUT_SECONDS,
@@ -105,6 +113,33 @@ test("createScannerHandler enforces bearer auth, sha256, body bounds, and verdic
   expect(errorRes.status).toBe(503);
 });
 
+test("[control:scanner-no-answer] a scan that ClamAV does not finish asks for a new try and is never clean", async () => {
+  const answers = [
+    async () => "",
+    async () => "stream: O",
+    async () => "COMMAND READ TIMED OUT\0",
+    async () => {
+      throw new Error("clamd ended");
+    },
+  ];
+  for (const scan of answers) {
+    const handler = createScannerHandler({
+      token: "scanner-secret-token-value-1234",
+      ping: async () => false,
+      scan,
+    });
+    const answer = await handler(
+      new Request("http://scanner.test/v1/scan", {
+        method: "POST",
+        headers: { authorization: "Bearer scanner-secret-token-value-1234" },
+        body: "a file",
+      }),
+    );
+    expect(answer.status).toBe(503);
+    expect(await answer.json()).toEqual({ error: "scanner_unavailable" });
+  }
+});
+
 test("infrastructure/scanner assets stay pinned to lhr with no baked secrets", () => {
   expect(existsSync("infrastructure/scanner/Dockerfile")).toBe(true);
   expect(existsSync("infrastructure/scanner/entrypoint.sh")).toBe(true);
@@ -133,3 +168,85 @@ test("ClamAV config enables AlertExceedsMax and limit alerts map to non-clean ve
     signature: "Heuristics.Limits.Exceeded.MaxScanSize",
   });
 });
+
+test("[control:scanner-one-list] ClamAV never holds two virus lists in memory, and an image without the main list does not build", () => {
+  const dockerfile = readFileSync("infrastructure/scanner/Dockerfile", "utf8");
+  expect(dockerfile).toContain("'ConcurrentDatabaseReload no'");
+  expect(dockerfile).toContain("'Foreground true'");
+  expect(dockerfile).toContain("'IdleTimeout 5'");
+  expect(dockerfile).toContain(
+    "&& ls /var/lib/clamav/main.c[lv]d /var/lib/clamav/daily.c[lv]d",
+  );
+});
+
+const folders: string[] = [];
+afterAll(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true });
+});
+
+const STAYS = "setTimeout(() => process.exit(), 15_000);";
+const STARTS_CLAMD =
+  'require("node:net").createServer().listen(process.env.SOCKET);';
+const IS_KILLED_SOON =
+  'setTimeout(() => process.kill(process.pid, "SIGKILL"), 200);';
+
+function startScanner(parts: {
+  readonly clamd: string;
+  readonly server: string;
+}) {
+  const folder = mkdtempSync(join(tmpdir(), "nech-scanner-"));
+  folders.push(folder);
+  const socket = join(folder, "clamd.ctl");
+  const bun = `#!${process.execPath}\n`;
+  const commands = {
+    clamd: `${bun}${STARTS_CLAMD}${parts.clamd}`,
+    freshclam: "#!/bin/sh\nexit 0\n",
+    bun: `${bun}${parts.server}`,
+  };
+  for (const [name, text] of Object.entries(commands)) {
+    writeFileSync(join(folder, name), text, { mode: 0o755 });
+  }
+  const script = join(folder, "entrypoint.sh");
+  writeFileSync(
+    script,
+    readFileSync("infrastructure/scanner/entrypoint.sh", "utf8").replace(
+      "/run/clamav/clamd.ctl",
+      socket,
+    ),
+  );
+  return Bun.spawn(["bash", script], {
+    env: { PATH: `${folder}:/usr/bin:/bin`, SOCKET: socket },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+}
+
+test.concurrent.each([
+  ["ClamAV is killed directly after its start", IS_KILLED_SOON, STAYS],
+  ["ClamAV is killed later", IS_KILLED_SOON.replace("200", "4_000"), STAYS],
+  ["the HTTP server is killed", STAYS, IS_KILLED_SOON],
+])(
+  "[control:scanner-ends] the scanner ends with a failure when %s",
+  async (_name, clamd, server) => {
+    const scanner = startScanner({ clamd, server });
+    const code = await Promise.race([
+      scanner.exited,
+      Bun.sleep(12_000).then(() => "still there"),
+    ]);
+    scanner.kill("SIGKILL");
+    expect(code).toBe(1);
+  },
+  20_000,
+);
+
+test.concurrent(
+  "[control:scanner-stays] the scanner stays while both parts live, and ends without a failure at a stop",
+  async () => {
+    const scanner = startScanner({ clamd: STAYS, server: STAYS });
+    await Bun.sleep(5_000);
+    expect(scanner.exitCode).toBeNull();
+    scanner.kill("SIGTERM");
+    expect(await scanner.exited).toBe(0);
+  },
+  20_000,
+);

@@ -29,9 +29,10 @@ import {
   SelectValue,
 } from "@nech/ui";
 import { Plus } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import type { EnrollableChannelPlan } from "../../lib/agent-onboarding-model";
 import { AgentIdentityPreview } from "../agents/agent-identity-preview";
+import { useWrittenBefore } from "../use-written-before";
 import { AgentChannelPicker } from "./agent-channel-picker";
 import { AgentPresetPicker } from "./agent-preset-picker";
 
@@ -69,6 +70,14 @@ export function CreateConnectionCard(
   const destinationUrlId = "conn-destination-url";
   const participantKindLocked = props.participantKindLocked === true;
   const effectiveKind = participantKindLocked ? "agent" : props.kind;
+  const displayNameRef = React.useRef<HTMLInputElement>(null);
+  const destinationUrlRef = React.useRef<HTMLInputElement>(null);
+  useWrittenBefore(displayNameRef, props.displayName, props.setDisplayName);
+  useWrittenBefore(
+    destinationUrlRef,
+    props.destinationUrl,
+    props.setDestinationUrl,
+  );
 
   return (
     <Card>
@@ -109,6 +118,7 @@ export function CreateConnectionCard(
             <Field name={displayNameId}>
               <FieldLabel htmlFor={displayNameId}>Display name</FieldLabel>
               <Input
+                ref={displayNameRef}
                 id={displayNameId}
                 value={props.displayName}
                 maxLength={120}
@@ -250,6 +260,7 @@ export function CreateConnectionCard(
               Outbound destination URL (optional, HTTPS required)
             </FieldLabel>
             <Input
+              ref={destinationUrlRef}
               id={destinationUrlId}
               value={props.destinationUrl}
               placeholder="https://hooks.example.com/nech"

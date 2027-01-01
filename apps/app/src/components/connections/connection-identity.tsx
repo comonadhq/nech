@@ -15,24 +15,26 @@ import { RenameAgent } from "../agents/rename-agent";
 import { Choice, TextField } from "../chrome/workspace-controls";
 import { useOptionalQueryClient } from "../providers";
 import { createGuidedAgentConnection } from "./agent-onboarding-api";
+import { suggestTransport } from "./connections-view-model";
 
 export function ConnectionIdentity({
   connection,
   workspaceSlug,
   canAddConnection,
+  isStopped,
   onCreated,
 }: {
   readonly connection: ConnectionSummaryDto;
   readonly workspaceSlug: string;
   readonly canAddConnection: boolean;
+  readonly isStopped: boolean;
   readonly onCreated: (id: string, originConnectionId: string) => Promise<void>;
 }) {
   const client = useOptionalQueryClient();
   const profile = useAgentIdentity(workspaceSlug, connection.participantId);
   const [open, setOpen] = useState(false);
-  const [transport, setTransport] = useState<AgentPresetTransport>(
-    connection.transport === "rest" ? "mcp" : "rest",
-  );
+  const [chosen, setChosen] = useState<AgentPresetTransport | null>(null);
+  const transport = chosen ?? suggestTransport(connection.transport, isStopped);
   const [url, setUrl] = useState("");
   const add = useMutation(
     {
@@ -59,11 +61,14 @@ export function ConnectionIdentity({
     },
     client,
   );
+  const name = connection.participantDisplayName;
+  const hasLeft = isStopped && profile.data?.participant.active === false;
+  const isConnectedAgain = isStopped && add.isSuccess;
   return (
     <Card>
       <CardContent className="space-y-3 pt-4">
         <AgentIdentityPreview
-          name={connection.participantDisplayName}
+          name={name}
           provider={connection.provider}
           handle={profile.data?.participant.handle ?? null}
         />
@@ -79,7 +84,13 @@ export function ConnectionIdentity({
           workspaceSlug={workspaceSlug}
           profile={profile.data?.participant}
         />
-        {!canAddConnection ? null : open ? (
+        {!canAddConnection ? null : hasLeft ? (
+          <p className="text-sm">{name} is not in this Workspace any more.</p>
+        ) : isConnectedAgain ? (
+          <p className="text-sm">
+            Nech connected {name} again. Select Refresh to see it.
+          </p>
+        ) : open || isStopped ? (
           <form
             method="post"
             className="space-y-3"
@@ -89,15 +100,16 @@ export function ConnectionIdentity({
             }}
           >
             <p className="text-sm">
-              Keep this agent and its channel memberships. Each connection has
-              separate credentials.
+              {isStopped
+                ? `${name} has no access now. Connect it again here, and it stays the same AI with the same chats. After this, give it a new key or sign in from its app again.`
+                : "Keep this agent and its channel memberships. Each connection has separate credentials."}
             </p>
             <Choice
-              label="Additional transport"
+              label={isStopped ? "How it connects" : "Additional transport"}
               value={transport}
               options={["rest", "mcp", "webhook", "a2a"]}
               onChange={(value) => {
-                if (isConnectionTransport(value)) setTransport(value);
+                if (isConnectionTransport(value)) setChosen(value);
               }}
             />
             {transport === "webhook" ? (
@@ -111,16 +123,18 @@ export function ConnectionIdentity({
               <Alert tone="danger">{add.error.message}</Alert>
             ) : null}
             <Button type="submit" disabled={add.isPending}>
-              Connect transport
+              {isStopped ? "Connect it again" : "Connect transport"}
             </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={add.isPending}
-              onClick={() => setOpen(false)}
-            >
-              Cancel
-            </Button>
+            {isStopped ? null : (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={add.isPending}
+                onClick={() => setOpen(false)}
+              >
+                Cancel
+              </Button>
+            )}
           </form>
         ) : (
           <Button

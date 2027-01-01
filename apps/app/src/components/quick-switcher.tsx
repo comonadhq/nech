@@ -17,12 +17,17 @@ import {
   DialogTitle,
 } from "@nech/ui";
 import { useQueries } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import * as React from "react";
+import { usePagePush } from "./chrome/page-leave";
 import { formatSenderName } from "../lib/sender-person";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { fetchWorkspaceApi } from "../lib/workspace-fetch";
-import { workspaceNavigation } from "../lib/navigation-model";
+import {
+  listPeopleShortcuts,
+  rulesShortcut,
+  listWorkShortcuts,
+  workspaceNavigation,
+} from "../lib/navigation-model";
 import {
   parseFindAgentsResponse,
   parseMemorySearchResponse,
@@ -66,7 +71,7 @@ export function QuickSwitcher({
   hasOwnedAgents = false,
   agentDms = [],
 }: Props) {
-  const router = useRouter();
+  const push = usePagePush();
   const [query, setQuery] = React.useState("");
   const [debouncedQuery, setDebouncedQuery] = React.useState("");
   const [full, setFull] = React.useState<string | null>(null);
@@ -223,7 +228,11 @@ export function QuickSwitcher({
       name: "Channels",
       items: view.channels.map((ch) => ({
         value: "channel:" + ch.conversationId,
-        label: "#" + ch.slug + unread(ch.unreadCount),
+        label:
+          "#" +
+          ch.slug +
+          (ch.groupPath ? "  " + ch.groupPath : "") +
+          unread(ch.unreadCount),
         href: base + "channels/" + ch.slug,
       })),
     },
@@ -253,13 +262,17 @@ export function QuickSwitcher({
       : []),
     {
       name: "Views",
-      items: workspaceNavigation({ view, hasOwnedAgents })
-        .flatMap(({ views }) => views)
-        .map((item) => ({
-          value: "view:" + item.name,
-          label: item.name,
-          href: item.href,
-        })),
+      items: [
+        ...workspaceNavigation({ view, hasOwnedAgents }).flatMap(
+          ({ views }) => views,
+        ),
+        ...listWorkShortcuts(view.workspace.slug),
+        ...listPeopleShortcuts({ view, hasOwnedAgents }),
+      ].map((item) => ({
+        value: "view:" + item.name,
+        label: item.name,
+        href: item.href,
+      })),
     },
     ...(view.memberships.length > 0
       ? [
@@ -282,9 +295,18 @@ export function QuickSwitcher({
   const groups = [
     ...local.map((group) => ({
       ...group,
-      items: group.items.filter((item) =>
-        item.label.toLowerCase().includes(query.trim().toLowerCase()),
-      ),
+      items: [
+        ...group.items.filter((item) =>
+          item.label.toLowerCase().includes(query.trim().toLowerCase()),
+        ),
+        ...(group.name === "Views"
+          ? rulesShortcut(slug, query).map(({ name, href }) => ({
+              label: name,
+              value: "view:" + name,
+              href,
+            }))
+          : []),
+      ],
     })),
     ...remote,
   ];
@@ -333,7 +355,7 @@ export function QuickSwitcher({
                         className="min-w-0 overflow-hidden"
                         onSelect={() => {
                           close();
-                          router.push(item.href);
+                          push(item.href);
                         }}
                       >
                         <CommandItemText className="block min-w-0 flex-1 truncate">
@@ -370,7 +392,7 @@ export function QuickSwitcher({
           workspaceSlug={slug}
           activeConversationId={null}
           activeConversationLabel=""
-          onSelectHit={(hit) => router.push(messageOption(hit).href)}
+          onSelectHit={(hit) => push(messageOption(hit).href)}
         />
       ) : null}
     </>

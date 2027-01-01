@@ -26,6 +26,7 @@ import {
   type ArtefactVersionSnapshot,
   type PublishedArtefactSnapshot,
 } from "@nech/domain";
+import { COMMIT_OUTCOME_UNKNOWN } from "@nech/contracts";
 import { Cause, Context, Effect, Exit, Fiber, Layer } from "effect";
 import {
   ArtefactObjectStore,
@@ -39,6 +40,7 @@ import {
   commitArtefactScan,
   DEFAULT_ARTEFACT_SCAN_ENVIRONMENT,
   LocalMalwareScannerLive,
+  PictureMaker,
   ObjectAlreadyExists,
   ObjectNotFound,
   ParticipantInvocation,
@@ -165,6 +167,12 @@ function makeFakeObjectStore() {
   };
 }
 
+const noPictures = Layer.succeed(PictureMaker, {
+  withMemory: (_picture, work) => work,
+  find: () => undefined,
+  make: ({ bytes }) => Effect.succeed(bytes),
+});
+
 describe("B12 Artefact application service and quarantine scan pipeline", () => {
   test("[control:b12-preflight-orphan] avoids Storage puts on denied/replayed preflight, cleans up orphans on DB failure or losing race, and enforces verified download and safe preview", async () => {
     const wsId = must(parseWorkspaceId(randomUUID()));
@@ -238,6 +246,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       | "deny_preflight"
       | "replay_preflight"
       | "fail_commit"
+      | "unknown_commit"
+      | "defect_after_commit"
       | "race_replay_commit"
       | "ok" = "deny_preflight";
     let storedMeta = makeSnapshot(existingArtId, existingVerId, {
@@ -251,6 +261,10 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     fakeStore.blobs.set(`${ARTEFACT_BUCKET}:${cleanKey}`, sampleBytes);
 
     const repo: ArtefactRepository = {
+      createUploadAddress: () => Effect.die("not used"),
+      takeUploadTry: () => Effect.die("not used"),
+      startUpload: () => Effect.die("not used"),
+      closeUpload: () => Effect.die("not used"),
       preflightPublish: () => {
         if (mode === "deny_preflight") {
           return Effect.fail(new Conflict({ reason: "conversation archived" }));
@@ -271,6 +285,13 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
             new StorageUnavailable({ reason: "db commit aborted" }),
           );
         }
+        if (mode === "defect_after_commit")
+          return Effect.die(new Error("no typed failure"));
+        if (mode === "unknown_commit") {
+          return Effect.fail(
+            new StorageUnavailable({ reason: COMMIT_OUTCOME_UNKNOWN }),
+          );
+        }
         if (mode === "race_replay_commit") {
           return Effect.succeed(
             makeSnapshot(existingArtId, existingVerId, { replayed: true }),
@@ -278,6 +299,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
         }
         return Effect.succeed(makeSnapshot(input.artefactId, input.versionId));
       },
+      resolveHeldFile: () =>
+        Effect.fail(new StorageUnavailable({ reason: "unused" })),
       resolveDownload: () =>
         Effect.succeed({
           artefactId: storedMeta.artefact.id,
@@ -290,6 +313,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
           detectedMimeType: storedMeta.version.detectedMimeType,
           sizeBytes: storedMeta.version.sizeBytes,
           sha256: storedMeta.version.sha256,
+          picturePoints: null,
         }),
       listArtefacts: () =>
         Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
@@ -318,11 +342,12 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
 
     const layer = Layer.provideMerge(
       ArtefactServiceLive,
-      Layer.merge(
+      Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, {
           transaction: (_principal, run) => run(repo),
         }),
         Layer.succeed(ArtefactObjectStore, fakeStore.service),
+        noPictures,
       ),
     );
 
@@ -395,12 +420,28 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     expect(fakeStore.getDeleteCalls()).toBe(1);
     expect(fakeStore.blobs.size).toBe(1);
 
+    for (const [unproven, putCalls] of [
+      ["unknown_commit", 2],
+      ["defect_after_commit", 3],
+    ] as const) {
+      mode = unproven;
+      const attempt = await callService(writePrincipal, (svc) =>
+        svc.publish(cmd),
+      );
+      expect(Exit.isFailure(attempt)).toBe(true);
+      expect(fakeStore.getPutCalls()).toBe(putCalls);
+      expect(fakeStore.getDeleteCalls()).toBe(1);
+      expect(fakeStore.blobs.size).toBe(putCalls);
+    }
+    for (const key of [...fakeStore.blobs.keys()].slice(1))
+      fakeStore.blobs.delete(key);
+
     mode = "race_replay_commit";
     const racedCommit = await callService(writePrincipal, (svc) =>
       svc.publish(cmd),
     );
     expect(Exit.isSuccess(racedCommit)).toBe(true);
-    expect(fakeStore.getPutCalls()).toBe(2);
+    expect(fakeStore.getPutCalls()).toBe(4);
     expect(fakeStore.getDeleteCalls()).toBe(2);
     expect(fakeStore.blobs.size).toBe(1);
 
@@ -448,7 +489,11 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Buffer.from("corrupted artefact bytes!", "utf8"),
     );
     const dlCorrupt = await callService(writePrincipal, (svc) =>
-      svc.download({ artefactId: existingArtId, versionNumber: 1 }),
+      svc.download({
+        artefactId: existingArtId,
+        versionNumber: 1,
+        pendingAnswerId: null,
+      }),
     );
     expect(Exit.isFailure(dlCorrupt)).toBe(true);
     if (Exit.isFailure(dlCorrupt)) {
@@ -501,6 +546,10 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     const interruptUow: ArtefactUnitOfWorkService = {
       transaction: (_p, fn) =>
         fn({
+          createUploadAddress: () => Effect.die("not used"),
+          takeUploadTry: () => Effect.die("not used"),
+          startUpload: () => Effect.die("not used"),
+          closeUpload: () => Effect.die("not used"),
           preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
           publishVersion: (input) =>
             Effect.promise(async () => {
@@ -511,6 +560,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
               });
             }),
           resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          resolveHeldFile: () =>
             Effect.fail(new StorageUnavailable({ reason: "unused" })),
           listArtefacts: () =>
             Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
@@ -527,6 +578,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, interruptUow),
         Layer.succeed(ArtefactObjectStore, interruptStore.service),
+        noPictures,
       ),
     );
     const interruptCmdExit = Effect.runSyncExit(
@@ -600,6 +652,10 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     const putInterruptUow: ArtefactUnitOfWorkService = {
       transaction: (_p, fn) =>
         fn({
+          createUploadAddress: () => Effect.die("not used"),
+          takeUploadTry: () => Effect.die("not used"),
+          startUpload: () => Effect.die("not used"),
+          closeUpload: () => Effect.die("not used"),
           preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
           publishVersion: (input) =>
             Effect.sync(() => {
@@ -609,6 +665,8 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
               });
             }),
           resolveDownload: () =>
+            Effect.fail(new StorageUnavailable({ reason: "unused" })),
+          resolveHeldFile: () =>
             Effect.fail(new StorageUnavailable({ reason: "unused" })),
           listArtefacts: () =>
             Effect.succeed({ artefacts: [], hasMore: false, nextCursor: null }),
@@ -625,6 +683,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
         Layer.succeed(ArtefactObjectStore, putInterruptObjectStore),
+        noPictures,
       ),
     );
     const putInterruptProgram = Effect.gen(function* () {
@@ -685,6 +744,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
       Layer.mergeAll(
         Layer.succeed(ArtefactUnitOfWork, putInterruptUow),
         Layer.succeed(ArtefactObjectStore, ambiguousStore),
+        noPictures,
       ),
     );
     const timeoutExit = await Effect.runPromiseExit(

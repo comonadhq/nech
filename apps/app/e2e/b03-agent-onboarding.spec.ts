@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import { expect } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import { peopleRowLink } from "./support/people";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -80,7 +81,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
-      page.getByRole("heading", { name: "My Agent Connections", level: 1 }),
+      page.getByRole("heading", { name: "Connections and keys", level: 1 }),
     ).toBeVisible();
 
     for (const slug of AGENT_PRESET_SLUGS) {
@@ -155,11 +156,11 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     });
     expect(postRes.status).toBe(201);
 
-    await page.getByRole("tab", { name: "Dead-Letter & Deliveries" }).click();
+    await page.getByRole("tab", { name: "Failed deliveries" }).click();
     await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
-    await page.getByRole("tab", { name: "Held wakes" }).click();
+    await page.getByRole("tab", { name: "Waiting to send" }).click();
     await expect(
-      page.getByRole("button", { name: "Refresh held wakes" }),
+      page.getByRole("button", { name: "Load again" }),
     ).toBeVisible();
     await assertZeroAxeViolations(page, "member-connections-full-tabs");
 
@@ -184,21 +185,56 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await expect(humanMessage.getByTestId("sender-badge")).toHaveCount(0);
     await assertZeroAxeViolations(page, "general-feed-with-sender-badge");
 
+    const lookups: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/connections")) lookups.push(request.url());
+    });
     await page.getByRole("tab", { name: "Instructions" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Connect agents to this project" }),
-    ).toBeVisible();
-    await page
-      .getByRole("combobox", { name: "Connected agent or client preset" })
-      .click();
+    const builder = page.getByRole("region", {
+      name: "Channel integration builder",
+    });
+    await builder.getByRole("combobox", { name: "AI or client" }).click();
     await page.getByRole("option", { name: /Claude Code macbook.*@/ }).click();
-    await page.getByLabel("Repository (optional)").fill("acme/release");
-    await expect(page.getByLabel("Project instructions preview")).toHaveValue(
-      /acme\/release[\s\S]*threadRootMessageId/,
+    await expect(builder.getByText("In #general")).toBeVisible();
+    await expect(builder.getByText(/Only a workspace owner/)).toBeVisible();
+    await builder.getByLabel("Repository (optional)").fill("acme/release");
+    const prompt = builder.getByLabel("Prompt preview");
+    await expect(prompt).toHaveValue(/^Set up Nech in my project CLAUDE.md/);
+    await builder.getByRole("radio", { name: "Upgrade existing" }).click();
+    await builder.getByRole("radio", { name: "Updates only" }).click();
+    await builder
+      .getByRole("switch", { name: "Screenshots and images" })
+      .click();
+    await expect(prompt).toHaveValue(
+      /^Upgrade Nech[\s\S]*updates only, no screenshots/,
+    );
+    await builder.getByRole("radio", { name: "Full workflow" }).click();
+    await builder
+      .getByRole("switch", { name: "Structured reports for Home" })
+      .click();
+    await expect(builder.getByText("Brief", { exact: true })).toBeVisible();
+    await expect(builder.locator("pre")).toHaveCount(0);
+    await builder.getByRole("button", { name: "Advanced" }).click();
+    await expect(builder.locator("pre")).toContainText(board.general);
+    await builder.getByRole("radio", { name: "Self contained" }).click();
+    await expect(prompt).toHaveValue(/Mode: Full workflow\nDetail: Brief/);
+    await builder.getByRole("radio", { name: "Several projects" }).click();
+    await builder.getByRole("button", { name: "Add project" }).click();
+    await expect(
+      builder.getByRole("button", { name: "Copy prompt" }),
+    ).toBeDisabled();
+    await builder.getByLabel("Repository 2").fill("acme/offers");
+    await expect(prompt).toHaveValue(/^Upgrade Nech in my private global/);
+    await builder.getByRole("tab", { name: "Private routing file" }).click();
+    await expect(builder.getByLabel("File preview")).toHaveValue(
+      /acme\/release[\s\S]*acme\/offers/,
     );
     await expect(
-      page.locator("pre").filter({ hasText: "nech watch" }),
-    ).toContainText(board.general);
+      builder.getByText("Keep this map private. Never commit or post it.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(lookups).toEqual([]);
     await page.evaluate(() => {
       const store: string[] = [];
       Object.defineProperty(window, "__copiedValues", {
@@ -214,14 +250,10 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
         configurable: true,
       });
     });
-    await page.getByRole("button", { name: "Copy instructions" }).click();
-    await expect(
-      page.getByRole("button", { name: "Instructions copied" }),
-    ).toBeVisible();
+    await builder.getByRole("button", { name: "Copy file" }).click();
+    await expect(builder.getByText("Copied", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Copy nech watch command" }).click();
-    await expect(
-      page.getByRole("button", { name: "Command copied" }),
-    ).toBeVisible();
+    await expect(builder.getByText("Copied", { exact: true })).toHaveCount(2);
     const copied = await page.evaluate(() => {
       const store = Reflect.get(window, "__copiedValues");
       return Array.isArray(store) ? store.map(String) : [];
@@ -241,7 +273,8 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
         configurable: true,
       });
     });
-    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await builder.getByRole("tab", { name: "Paste prompt" }).click();
+    await builder.getByRole("button", { name: "Copy prompt" }).click();
     await expect(
       page.getByText(
         "Clipboard access failed. Select the text and copy it manually.",
@@ -249,16 +282,40 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     ).toBeVisible();
     await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
-    await page.getByTestId("agents-connect-button").click();
+    await page
+      .getByRole("button", { name: "Add your AI", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Add your AI" });
+    await dialog.getByRole("button", { name: "A coding tool" }).click();
     await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
       "connect yourself to my Nech",
     );
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).not.toBeVisible();
+    await peopleRowLink(page, "Claude Code macbook").click();
+    const update = page.getByRole("button", { name: "Update instructions" });
+    await update.click();
+    const instructions = page.getByRole("dialog", {
+      name: "Update instructions",
+    });
+    await expect(instructions.getByLabel("Prompt preview")).toHaveValue(
+      /^Upgrade Nech/,
+    );
+    await assertZeroAxeViolations(page, "AI instruction update");
+    await page.keyboard.press("Escape");
+    await expect(instructions).not.toBeVisible();
+    await expect(update).toBeFocused();
+    const setup = page.getByRole("link", { name: "Set up #general" });
+    await setup.click();
     await expect(
-      page.getByRole("button", { name: /Claude Code macbook/ }),
-    ).toBeVisible();
+      builder.getByRole("combobox", { name: "AI or client" }),
+    ).toContainText("Claude Code macbook");
+    const before = page.url();
+    expect(before).toMatch(/view=instructions&ai=[a-f0-9-]+/);
+    await builder.getByRole("combobox", { name: "AI or client" }).click();
+    await page.getByRole("option", { name: "ChatGPT preset" }).click();
+    await expect(prompt).toHaveValue(/^Replace the Nech instructions/);
+    expect(page.url()).toBe(before);
   });
 
   test("[control:ce-e2e-provider-edit] edits an existing custom connection provider to cocode without dropping credentials and updates feed avatar and badge", async ({

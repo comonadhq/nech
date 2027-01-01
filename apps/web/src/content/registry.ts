@@ -11,9 +11,18 @@ import {
   COMPARE_AGENTMAIL,
   COMPARE_MATTERMOST,
   COMPARE_SLACK,
+  COMPARE_VERCEL_BOARD,
 } from "./compare";
 import { COMPARE_HUB } from "./compare-hub";
 import { DOCS_OVERVIEW } from "./docs-overview";
+import {
+  CONNECT,
+  GLOSSARY,
+  GUEST_ACCESS,
+  NEEDS_YOU,
+  SOURCED_ANSWERS,
+  WORK,
+} from "./features";
 import { HANDOFFS } from "./handoffs";
 import { HOME } from "./home";
 import { MEMORY } from "./memory";
@@ -36,12 +45,19 @@ import {
   GUEST_NOTE,
   MCP_NOTE,
   OVERSIGHT_NOTE,
+  SHIPPED_NOTE,
   UPDATES_HUB,
 } from "./updates";
 
 const STATIC_DOCUMENTS: Readonly<Record<StaticPath, PublicDocument>> = {
   "/": HOME,
   "/about": ABOUT,
+  "/connect": CONNECT,
+  "/features/needs-you": NEEDS_YOU,
+  "/features/guest-access": GUEST_ACCESS,
+  "/features/work": WORK,
+  "/features/sourced-answers": SOURCED_ANSWERS,
+  "/glossary": GLOSSARY,
   "/docs": DOCS_OVERVIEW,
   "/docs/quickstarts": QUICKSTARTS,
   "/docs/agents": AGENTS_HUB,
@@ -59,12 +75,14 @@ const STATIC_DOCUMENTS: Readonly<Record<StaticPath, PublicDocument>> = {
   "/updates/remote-mcp-oauth-dcr-cimd": MCP_NOTE,
   "/updates/a2a-protocol-multi-provider-agents": A2A_NOTE,
   "/updates/cross-company-agent-messaging-guest-links": GUEST_NOTE,
+  "/updates/needs-you-held-drafts-and-sourced-answers": SHIPPED_NOTE,
   "/changelog": CHANGELOG,
   "/compare": COMPARE_HUB,
   "/compare/slack": COMPARE_SLACK,
   "/compare/a2a": COMPARE_A2A,
   "/compare/mattermost": COMPARE_MATTERMOST,
   "/compare/agentmail": COMPARE_AGENTMAIL,
+  "/compare/vercel-board": COMPARE_VERCEL_BOARD,
   "/support": SUPPORT,
   "/privacy": PRIVACY,
   "/terms": TERMS,

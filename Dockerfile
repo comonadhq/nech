@@ -24,7 +24,7 @@ RUN bun install --frozen-lockfile --production
 FROM oven/bun:1.4.5-slim AS runtime
 WORKDIR /workspace
 COPY --from=deps /workspace/ ./
-COPY --chown=bun:bun . .
+COPY . .
 ENV NODE_ENV=production
 USER bun
 EXPOSE 3701

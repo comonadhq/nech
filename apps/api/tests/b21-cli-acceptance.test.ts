@@ -23,6 +23,7 @@ import { configPath } from "../../../packages/sdk/cli/src/config";
 import { createApiApp } from "../src/main";
 import { withConnect, field, record } from "./b17-connect-routes.test";
 import { governanceAgent } from "./b19-realtime.test";
+import { botToken, localTelegram } from "./b20-adapter-doors.test";
 
 test("[control:b21-cli-acceptance] a human recovers a decision and manages policies and adapters through RLS", () =>
   withConnect(async (f) => {
@@ -49,7 +50,10 @@ test("[control:b21-cli-acceptance] a human recovers a decision and manages polic
       keys: new Map([["local", randomBytes(32)]]),
     });
     const runtime = createProcessRuntime(
-      createRlsProcessLayer(db, { secretCipher }),
+      createRlsProcessLayer(db, {
+        secretCipher,
+        telegram: { providerSend: localTelegram },
+      }),
     );
     const app = createApiApp({
       runtime,
@@ -162,7 +166,7 @@ test("[control:b21-cli-acceptance] a human recovers a decision and manages polic
       await run(
         "adapters set-credential " +
           email +
-          " --purpose reply_token_key --secret-stdin",
+          " --purpose resend_api_key --secret-stdin",
         secret,
       );
       await run("adapters available");
@@ -173,12 +177,19 @@ test("[control:b21-cli-acceptance] a human recovers a decision and manages polic
       const telegram = await adapter("telegram", {
         telegramBotUsername: "team_bot",
       });
+      const token = botToken();
+      await run(
+        "adapters set-credential " +
+          telegram +
+          " --purpose telegram_bot_token --secret-stdin",
+        token,
+      );
       const code = field(await run("adapters link-code " + telegram), "code");
       await run("adapters mine");
       await run("adapters revoke-mine " + binding);
       expect((await run("watch --once")).event).toBe("ready");
       expect(statuses.slice(-2)).toEqual([201, 200]);
-      for (const value of [secret, code, jwt])
+      for (const value of [secret, token, code, jwt])
         expect(history.join("")).not.toContain(value);
       for (const entry of readdirSync(HOME, {
         recursive: true,

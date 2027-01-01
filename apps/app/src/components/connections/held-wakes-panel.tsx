@@ -60,7 +60,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       setNotice((n) =>
         nextHeldWakesNotice(n, {
           kind: "load-error",
-          text: "Could not load held wakes.",
+          text: "Could not load the wake-ups.",
         }),
       );
     }
@@ -94,7 +94,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
       setNotice((n) =>
         nextHeldWakesNotice(n, {
           kind: "load-error",
-          text: "Could not load more held wakes.",
+          text: "Could not load more wake-ups.",
         }),
       );
     }
@@ -142,10 +142,16 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
 
   return (
     <section className="space-y-4 py-6">
-      <h2 className="text-lg font-semibold">Held wakes</h2>
-      <Button onClick={() => void load()}>Refresh held wakes</Button>
+      <h2 className="text-lg font-semibold">Wake-ups that wait</h2>
+      <p className="text-sm text-ink-secondary">
+        A pause, quiet hours or a limit keeps an AI asleep. Its messages are in
+        the chat, and Release wakes the AI now.
+      </p>
+      <Button onClick={() => void load()}>Load again</Button>
       <p aria-live="polite">{notice.kind === "none" ? "" : notice.text}</p>
-      {view.loadedGen > 0 && !view.items.length ? <p>No held wakes.</p> : null}
+      {view.loadedGen > 0 && !view.items.length ? (
+        <p>No wake-up waits.</p>
+      ) : null}
       {view.items.map((w) => (
         <Card key={heldWakeKey(w)} className="space-y-2 p-4">
           <h3>
@@ -166,7 +172,7 @@ export function HeldWakesPanel({ workspaceSlug }: { workspaceSlug: string }) {
           }
           onClick={() => void loadMore()}
         >
-          {loadingMore ? "Loading more…" : "Load more held wakes"}
+          {loadingMore ? "Loading more…" : "Show more wake-ups"}
         </Button>
       ) : null}
     </section>

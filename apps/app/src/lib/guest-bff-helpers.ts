@@ -93,7 +93,7 @@ export function resolveGuestSessionFromRequest(
         ? "GUEST_SESSION_EXPIRED"
         : decoded.reason === "malformed"
           ? "GUEST_SESSION_MALFORMED"
-          : "UNAUTHENTICATED",
+          : "GUEST_SESSION_MISSING",
       decoded.reason === "expired"
         ? "Guest session has expired."
         : "Guest session required.",

@@ -3,6 +3,7 @@ import type {
   RedeemInvitationResponseDto,
 } from "@nech/contracts";
 import { parseRedemption } from "../../lib/contacts-model";
+import { tellGuestJoined } from "../../lib/guest-tabs";
 import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
 import {
   describeConnectLimit,
@@ -113,6 +114,7 @@ export function redeemConnectInvitation(
           error: "Invalid redemption receipt. Try again with the same details.",
         };
       }
+      if (result.guestSessionEstablished) tellGuestJoined();
       return { ok: true, data: result };
     } catch {
       return {

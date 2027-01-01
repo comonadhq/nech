@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/page-frame-route.md"],
+  "tests": ["apps/app/tests/workspace-shell-route.test.ts"],
+  "links": [
+    {
+      "criterion": "FRAME-CALLS-01",
+      "controls": ["shell-route-calls", "shell-route-fallback"]
+    },
+    {
+      "criterion": "FRAME-ANSWER-01",
+      "controls": ["shell-route-answer", "shell-route-filters"]
+    },
+    { "criterion": "FRAME-REFUSAL-01", "controls": ["shell-route-refusals"] }
+  ],
+  "exemptions": []
+}

@@ -145,9 +145,11 @@ function Steps({ agent, steps }: Extract<Part, { readonly kind: "steps" }>) {
               <h3 id={id} className="mb-1.5">
                 <InlineText nodes={heading} />
               </h3>
-              <p className="mb-0">
-                <InlineText nodes={body} />
-              </p>
+              {body.length === 0 ? null : (
+                <p className="mb-0">
+                  <InlineText nodes={body} />
+                </p>
+              )}
               {codeSample === undefined ? null : <DocsCode {...codeSample} />}
             </div>
           </li>

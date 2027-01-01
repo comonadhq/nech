@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/scheduled-messages.md"],
+  "tests": [
+    "packages/db/tests/scheduled-messages.test.ts",
+    "packages/domain/tests/scheduled-messages.test.ts",
+    "packages/runtime/tests/scheduled-messages.test.ts",
+    "apps/worker/tests/scheduled-messages.test.ts",
+    "apps/app/tests/scheduled-messages.test.ts",
+    "apps/app/e2e/scheduled-messages.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SCHEDULE-01",
+      "controls": [
+        "schedule-private",
+        "schedule-composer",
+        "schedule-cap",
+        "schedule-workspace-cap",
+        "schedule-owner"
+      ]
+    },
+    {
+      "criterion": "SCHEDULE-02",
+      "controls": [
+        "schedule-race",
+        "schedule-send",
+        "schedule-window",
+        "schedule-kept",
+        "schedule-retry",
+        "schedule-recover",
+        "schedule-rejection",
+        "schedule-replay",
+        "schedule-deadline",
+        "schedule-worker",
+        "schedule-batch"
+      ]
+    },
+    {
+      "criterion": "SCHEDULE-03",
+      "controls": [
+        "schedule-authority",
+        "schedule-held",
+        "schedule-rotation",
+        "schedule-company",
+        "schedule-new-guest",
+        "schedule-guest-role"
+      ]
+    }
+  ],
+  "exemptions": []
+}

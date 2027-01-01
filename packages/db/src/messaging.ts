@@ -1,10 +1,14 @@
 import type { DbFailure } from "./billing";
+import { REFUSED_TEXT_REFUSAL } from "./access-refusal";
+import { mapAnswerWaitsError, mapWriteRefusal } from "./answer-waits";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
-import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
+import type { PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
   MAX_SENDER_HARNESS_CODE_POINTS,
   normalizeSenderHarness,
+  isDataBlock,
+  withinDataBlockLimits,
   toPlainMessagePreview,
 } from "@nech/contracts";
 import {
@@ -27,6 +31,33 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  FILE_STAYS_BECAUSE_VALUES,
+  type ClientMessageBlock,
+  canonicalJson,
+  sharedFileState,
+  type DeletedFileResult,
+  type FileStaysBecause,
+  type PictureShape,
+  type ChangeMessageReaction,
+  type ReactionChange,
+  type ThreadLabel,
+  type LabelChange,
+  type ScheduleMessage,
+  type ScheduleMessageResponse,
+  type ListScheduledMessagesInput,
+  type ListScheduledMessagesResponse,
+  type CancelScheduledMessageInput,
+  type CancelScheduledMessageResponse,
+  isScheduledMessageList,
+  isScheduleReceipt,
+  type ChangeThreadPreference,
+  type ThreadPreference,
+  type ChangeThreadLabel,
+  type ReactionSummary,
+  type InboxPollQuery,
+  type SharedFileState,
+} from "@nech/domain";
+import {
   and,
   asc,
   desc,
@@ -38,6 +69,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { isArtefactScanStatus } from "./artefacts";
 import {
   isRecord,
   parseOptionalDate,
@@ -48,10 +80,15 @@ import {
   type StorageFailure,
 } from "./rls";
 import {
+  artefacts,
+  artefactVersions,
   channels,
   connections,
   conversations,
   inboxItems,
+  threadInboxPreferences,
+  threadLabels,
+  messageReactions,
   messageMentions,
   messageRevisions,
   messages,
@@ -164,6 +201,8 @@ export interface ArtefactRefBlock {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly state?: SharedFileState;
+  readonly picture?: PictureShape;
 }
 
 export interface HandoffRefBlock {
@@ -183,7 +222,7 @@ export interface KnowledgeRefBlock {
 
 export type StoredBlock =
   | { readonly type: "redacted"; readonly reason: "correlated_redaction" }
-  | TextBlock
+  | ClientMessageBlock
   | RequestRefBlock
   | ArtefactRefBlock
   | HandoffRefBlock
@@ -211,6 +250,7 @@ export interface LiveDeliveryMessageRecord {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -236,6 +276,7 @@ export interface DeletedDeliveryMessageRecord {
   readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -276,6 +317,8 @@ function isMessageSenderKind(value: unknown): value is MessageSenderKind {
 }
 
 interface HydratedMessageRecordFields {
+  readonly labels?: readonly ThreadLabel[];
+  readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
@@ -300,6 +343,7 @@ export interface ConversationFeedRecord {
 }
 
 export interface ListConversationMessagesQuery {
+  readonly label?: ThreadLabel;
   readonly conversationId: ConversationId;
   readonly beforeSequence?: bigint | undefined;
   readonly limit: number;
@@ -312,9 +356,11 @@ export interface WebhookEventToClaim {
 }
 
 export interface MessageToAppend {
+  readonly syncExternal?: boolean | undefined;
+  readonly expectedLatestMessageId?: MessageId;
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
-  readonly blocks: readonly TextBlock[];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
@@ -335,11 +381,28 @@ export interface PostedMessage {
   readonly inboxCount: number;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
+  readonly broadcastToChannel: boolean;
+  readonly mentionParticipantIds: readonly ParticipantId[];
+  readonly waitsForPerson?: undefined;
+  readonly wasChangedByPerson?: true;
+  readonly tookPlaceOfReply?: true;
+}
+
+export interface HeldMessage {
+  readonly waitsForPerson: true;
+  readonly conversationId: ConversationId;
+  readonly isNewerText: boolean;
+  readonly tookPlaceOfReply?: true;
+  readonly replayed: boolean;
+  readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly mentionParticipantIds: readonly ParticipantId[];
 }
 
 export type AppendFailure =
+  | { readonly _tag: "Conflict"; readonly reason: string }
   | PolicyBudgetDbFailure
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -355,7 +418,7 @@ export type AppendFailure =
 export interface EditMessageInput {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
-  readonly blocks: readonly TextBlock[];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly expectedRevision?: number | undefined;
 }
@@ -377,6 +440,14 @@ export interface EditedMessageRecord {
 export interface DeleteMessageInput {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
+  readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
+}
+
+export interface DeletedFileRecord {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly result: DeletedFileResult;
 }
 
 export interface DeletedMessageRecord {
@@ -386,6 +457,18 @@ export interface DeletedMessageRecord {
   readonly deletedAt: Date;
   readonly deletedByParticipantId: ParticipantId;
   readonly alreadyDeleted: boolean;
+  readonly files?: readonly DeletedFileRecord[] | undefined;
+}
+
+export interface MessageDeletionFileRecord {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly staysBecause: FileStaysBecause | null;
+  readonly uploadedByParticipantId: ParticipantId | null;
+}
+
+export interface MessageDeletionPreviewRecord {
+  readonly files: readonly MessageDeletionFileRecord[];
 }
 
 export type MessageMutationFailure =
@@ -414,6 +497,7 @@ export interface MessageRevisionsListRecord {
 }
 
 export interface ThreadMessagesRecord {
+  readonly threadPreference?: ThreadPreference;
   readonly root: ConversationMessageRecord;
   readonly replies: readonly ConversationMessageRecord[];
   readonly hasMore: boolean;
@@ -421,6 +505,7 @@ export interface ThreadMessagesRecord {
 }
 
 export interface SearchMessagesQuery {
+  readonly groupPrefix?: string | undefined;
   readonly query: string;
   readonly conversationId?: ConversationId | undefined;
   readonly senderParticipantId?: ParticipantId | undefined;
@@ -525,13 +610,19 @@ function normalizeArtefactVersionIds(
 }
 
 export function hashMessagePayload(
-  blocks: readonly TextBlock[],
+  blocks: readonly ClientMessageBlock[],
   options?: MessagePayloadHashOptions,
 ): string {
-  const canonicalBlocks = blocks.map((block) => ({
-    type: block.type,
-    text: block.text,
-  }));
+  const canonicalBlocks = blocks.map((block) =>
+    block.type === "data"
+      ? {
+          type: block.type,
+          data: canonicalJson(block.data),
+          title: block.title,
+          schema: block.schema,
+        }
+      : { type: block.type, text: block.text },
+  );
   const rootId = options?.threadRootMessageId ?? null;
   const broadcast = options?.broadcastToChannel === true;
   const mentions = normalizeMentionIds(options?.mentionParticipantIds);
@@ -709,12 +800,16 @@ function isStoredRequestStatus(value: unknown): value is StoredRequestStatus {
 
 export function parseStoredLiveBlocks(
   value: unknown,
-): Result<readonly [TextBlock, ...TextBlock[]], string> {
+): Result<readonly [ClientMessageBlock, ...ClientMessageBlock[]], string> {
   if (!Array.isArray(value)) {
     return { ok: false, error: "stored message blocks must be an array" };
   }
-  const parsed: TextBlock[] = [];
+  const parsed: ClientMessageBlock[] = [];
   for (const item of value) {
+    if (isDataBlock(item)) {
+      parsed.push(item);
+      continue;
+    }
     if (
       !isRecord(item) ||
       item.type !== "text" ||
@@ -725,6 +820,8 @@ export function parseStoredLiveBlocks(
     }
     parsed.push({ type: "text", text: item.text });
   }
+  if (!withinDataBlockLimits(parsed))
+    return { ok: false, error: "invalid stored data blocks" };
   const [first, ...rest] = parsed;
   if (first === undefined) {
     return { ok: false, error: "stored message blocks must not be empty" };
@@ -742,6 +839,10 @@ export function parseStoredBlocks(
   for (const item of value) {
     if (!isRecord(item)) {
       return { ok: false, error: "corrupt stored message block" };
+    }
+    if (isDataBlock(item)) {
+      parsed.push(item);
+      continue;
     }
     if (item.type === "text") {
       if (
@@ -855,6 +956,8 @@ export function parseStoredBlocks(
     }
     return { ok: false, error: "corrupt stored message block" };
   }
+  if (!withinDataBlockLimits(parsed))
+    return { ok: false, error: "invalid stored data blocks" };
   const [first, ...rest] = parsed;
   if (first === undefined) {
     return { ok: false, error: "stored message blocks must not be empty" };
@@ -955,6 +1058,7 @@ export interface RawStoredMessageRow {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: string | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly revisionCount: number;
   readonly editedAt: Date | null;
@@ -1036,6 +1140,7 @@ function buildHydratedMessageColumns(
     causationId: messages.causationId,
     postedAt: messages.postedAt,
     threadRootMessageId: messages.threadRootMessageId,
+    syncExternal: messages.syncExternal,
     broadcastToChannel: messages.broadcastToChannel,
     revisionCount: messages.revisionCount,
     editedAt: messages.editedAt,
@@ -1143,11 +1248,7 @@ export interface ReplyStatsEntry {
   readonly latestAt: Date | null;
 }
 
-export interface InboxPollQueryRecord {
-  readonly afterCursor: bigint;
-  readonly limit: number;
-  readonly unreadOnly: boolean;
-}
+export type InboxPollQueryRecord = InboxPollQuery;
 
 export interface InboxItemRecord {
   readonly inboxCursor: bigint;
@@ -1159,6 +1260,7 @@ export interface InboxItemRecord {
 }
 
 export interface InboxPollResultRecord {
+  readonly recheckAfterMs?: number;
   readonly items: readonly InboxItemRecord[];
   readonly hasMore: boolean;
   readonly nextCursor: bigint;
@@ -1246,6 +1348,7 @@ export function assembleConversationMessages(
         causationId: null,
         postedAt: row.postedAt,
         threadRootMessageId: parsedRootId,
+        syncExternal: row.syncExternal,
         broadcastToChannel: row.broadcastToChannel,
         replyCount,
         latestReplyAt,
@@ -1277,7 +1380,7 @@ export function assembleConversationMessages(
       (row.redactedByParticipantId != null &&
         !parseParticipantId(row.redactedByParticipantId).ok) ||
       (isRedacted &&
-        (row.kind === "message" ||
+        ((row.kind === "message" && ref !== undefined) ||
           parsedBlocks.value.length > 2 ||
           (ref !== undefined &&
             !["request_ref", "handoff_ref", "knowledge_ref"].includes(
@@ -1315,6 +1418,7 @@ export function assembleConversationMessages(
       causationId: row.causationId,
       postedAt: row.postedAt,
       threadRootMessageId: parsedRootId,
+      syncExternal: row.syncExternal,
       broadcastToChannel: row.broadcastToChannel,
       replyCount,
       latestReplyAt,
@@ -1548,6 +1652,347 @@ async function assertMessageReadActiveInTx(
   return { ok: true, value: true };
 }
 
+type SharedFileFacts = Pick<ArtefactRefBlock, "state" | "picture">;
+
+async function loadSharedFilesInTx(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  records: readonly DeliveryMessageRecord[],
+): Promise<Result<ReadonlyMap<string, SharedFileFacts>, StorageFailure>> {
+  const versionIds = new Set<string>();
+  for (const record of records) {
+    for (const block of record.blocks) {
+      if (block.type === "artefact_ref") versionIds.add(block.versionId);
+    }
+  }
+  const byVersionId = new Map<string, SharedFileFacts>();
+  if (versionIds.size === 0) {
+    return { ok: true, value: byVersionId };
+  }
+
+  const rows = await tx
+    .select({
+      versionId: artefactVersions.id,
+      scanStatus: artefactVersions.scanStatus,
+      scanVerdict: artefactVersions.scanVerdict,
+      versionRevokedAt: artefactVersions.revokedAt,
+      artefactRevokedAt: artefacts.revokedAt,
+      width: artefactVersions.pictureWidth,
+      height: artefactVersions.pictureHeight,
+    })
+    .from(artefactVersions)
+    .innerJoin(
+      artefacts,
+      and(
+        eq(artefacts.workspaceId, artefactVersions.workspaceId),
+        eq(artefacts.id, artefactVersions.artefactId),
+      ),
+    )
+    .where(
+      and(
+        eq(artefactVersions.workspaceId, workspaceId),
+        inArray(artefactVersions.id, [...versionIds]),
+      ),
+    );
+
+  for (const row of rows) {
+    if (!isArtefactScanStatus(row.scanStatus)) {
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "corrupt shared file scan status",
+        },
+      };
+    }
+    byVersionId.set(row.versionId, {
+      state: sharedFileState({
+        scanStatus: row.scanStatus,
+        scanVerdict: row.scanVerdict,
+        revoked:
+          row.versionRevokedAt !== null || row.artefactRevokedAt !== null,
+      }),
+      ...(row.width !== null && row.height !== null
+        ? { picture: { width: row.width, height: row.height } }
+        : {}),
+    });
+  }
+  return { ok: true, value: byVersionId };
+}
+
+function describeSharedFiles(
+  record: DeliveryMessageRecord,
+  factsByVersionId: ReadonlyMap<string, SharedFileFacts>,
+): DeliveryMessageRecord {
+  if (record.status === "deleted") return record;
+  const describe = (block: StoredBlock): StoredBlock =>
+    block.type === "artefact_ref"
+      ? { ...block, ...factsByVersionId.get(block.versionId) }
+      : block;
+  const [first, ...rest] = record.blocks;
+  return { ...record, blocks: [describe(first), ...rest.map(describe)] };
+}
+
+function matchesLabel(label: ThreadLabel | undefined, inbox = false) {
+  if (!label) return undefined;
+  const root = inbox
+    ? sql`coalesce(${messages.threadRootMessageId}, ${messages.id})`
+    : messages.id;
+  return sql`exists (select 1 from ${threadLabels}
+    where ${threadLabels.workspaceId} = ${messages.workspaceId}
+      and ${threadLabels.conversationId} = ${messages.conversationId}
+      and ${threadLabels.threadRootMessageId} = ${root}
+      and ${threadLabels.labelKey} = ${label.key}
+      and ${threadLabels.labelValue} = ${label.value})`;
+}
+
+async function readLabels(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+) {
+  const byRoot = new Map<string, ThreadLabel[]>();
+  if (!ids.length) return byRoot;
+  const {
+    threadRootMessageId: root,
+    labelKey: key,
+    labelValue: value,
+  } = threadLabels;
+  const rows = await tx
+    .select({ root, key, value })
+    .from(threadLabels)
+    .where(and(eq(threadLabels.workspaceId, workspaceId), inArray(root, ids)))
+    .orderBy(root, sql`${key} collate "C"`);
+  for (const row of rows) {
+    const list = byRoot.get(row.root) ?? [];
+    list.push({ key: row.key, value: row.value });
+    byRoot.set(row.root, list);
+  }
+  return byRoot;
+}
+
+const preference = threadInboxPreferences;
+const activeSnooze = sql`private.active_thread_snooze(thread_inbox_preferences)`;
+function ownPreference(principal: ParticipantPrincipal) {
+  return and(
+    eq(preference.workspaceId, principal.workspaceId),
+    eq(preference.participantId, principal.participantId),
+  );
+}
+
+export async function changeThreadPreferenceInTx(
+  tx: RlsTx,
+  command: ChangeThreadPreference,
+): Promise<Result<ThreadPreference, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const until = command.action === "snooze" ? command.until : null;
+  const [row] =
+    await tx.execute(sql`select outcome, following, snoozed_until from private.change_thread_preference_in_tx(
+ ${command.threadRootMessageId}::uuid, ${command.action}::text, ${until}::timestamptz)`);
+  if (isRecord(row)) {
+    if (row.outcome === "forbidden")
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "You cannot change this thread." },
+      };
+    if (row.outcome === "invalid_input")
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "Check the first message and the snooze time.",
+        },
+      };
+    const expiry = parseOptionalDate(row.snoozed_until);
+    if (row.outcome === "ok" && typeof row.following === "boolean" && expiry.ok)
+      return {
+        ok: true,
+        value: {
+          following: row.following,
+          snoozedUntil: expiry.value?.toISOString() ?? null,
+        },
+      };
+  }
+  return {
+    ok: false,
+    error: {
+      _tag: "StorageUnavailable",
+      reason: "Invalid thread preference result",
+    },
+  };
+}
+
+export async function changeThreadLabelInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  command: ChangeThreadLabel,
+): Promise<Result<LabelChange, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const [row] = await tx.execute(
+    command.action === "set"
+      ? sql`select outcome,changed from private.set_thread_label_in_tx(${command.messageId}::uuid,${command.key}::text,${command.value}::text,${command.expectedValue ?? null}::text,${command.ifUnset}::boolean)`
+      : sql`select outcome,removed as changed from private.remove_thread_label_in_tx(${command.messageId}::uuid,${command.key}::text,${command.expectedValue ?? null}::text)`,
+  );
+  if (isRecord(row)) {
+    switch (row.outcome) {
+      case "ok":
+        if (typeof row.changed === "boolean") {
+          const labels = await readLabels(tx, principal.workspaceId, [
+            command.messageId,
+          ]);
+          return {
+            ok: true,
+            value: {
+              changed: row.changed,
+              labels: labels.get(command.messageId) ?? [],
+            },
+          };
+        }
+        break;
+      case "limit":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason: "A thread can have up to 20 labels. Remove one first.",
+          },
+        };
+      case "conflict":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason:
+              "The label changed. Read the thread again before trying again.",
+          },
+        };
+      case "forbidden":
+        return {
+          ok: false,
+          error: { _tag: "Forbidden", reason: "You cannot label this thread." },
+        };
+      case "invalid_target":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "Choose the first message in the thread.",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "Check the label name and value.",
+          },
+        };
+    }
+  }
+  return {
+    ok: false,
+    error: { _tag: "StorageUnavailable", reason: "Invalid label receipt" },
+  };
+}
+
+async function readReactions(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+) {
+  const byMessage = new Map<string, ReactionSummary[]>();
+  if (ids.length === 0) return byMessage;
+  const { messageId, reaction, participantId } = messageReactions;
+  const rows = await tx
+    .select({
+      messageId,
+      reaction,
+      count: sql<number>`count(*)::integer`,
+      reactedByMe: sql<boolean>`bool_or(${participantId} = (select private.current_participant_id()))`,
+    })
+    .from(messageReactions)
+    .where(
+      and(
+        eq(messageReactions.workspaceId, workspaceId),
+        inArray(messageId, ids),
+      ),
+    )
+    .groupBy(messageId, reaction)
+    .orderBy(messageId, sql`min(${messageReactions.createdAt})`, reaction);
+  for (const row of rows) {
+    const list = byMessage.get(row.messageId) ?? [];
+    list.push({
+      reaction: row.reaction,
+      count: row.count,
+      reactedByMe: row.reactedByMe,
+    });
+    byMessage.set(row.messageId, list);
+  }
+  return byMessage;
+}
+
+export async function changeMessageReactionInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  command: ChangeMessageReaction,
+): Promise<Result<ReactionChange, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const [row] = await tx.execute(
+    sql`select outcome,changed from private.change_message_reaction_in_tx(${command.messageId}::uuid,${command.reaction}::text,${command.action === "add"}::boolean)`,
+  );
+  if (isRecord(row)) {
+    switch (row.outcome) {
+      case "ok":
+        if (typeof row.changed === "boolean") {
+          const summaries = await readReactions(tx, principal.workspaceId, [
+            command.messageId,
+          ]);
+          return {
+            ok: true,
+            value: {
+              changed: row.changed,
+              reactions: summaries.get(command.messageId) ?? [],
+            },
+          };
+        }
+        break;
+      case "limit":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason:
+              "You can use up to 20 reactions on one message. Remove one before adding another.",
+          },
+        };
+      case "forbidden":
+        return {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: "You cannot react to this message.",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason:
+              "Use 1 to 32 characters without spaces or control characters.",
+          },
+        };
+    }
+  }
+  return {
+    ok: false,
+    error: { _tag: "StorageUnavailable", reason: "Invalid reaction receipt" },
+  };
+}
+
 export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -1640,6 +2085,22 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!senderHarnessesResult.ok) return senderHarnessesResult;
 
+  const assembled = assembleConversationMessages(
+    rawRows,
+    replyStatsByRoot,
+    mentionsResult.value,
+  );
+  if (!assembled.ok) return assembled;
+
+  const sharedFilesResult = await loadSharedFilesInTx(
+    tx,
+    workspaceId,
+    assembled.value,
+  );
+  if (!sharedFilesResult.ok) return sharedFilesResult;
+
+  const labels = await readLabels(tx, workspaceId, rootIds);
+  const reactions = await readReactions(tx, workspaceId, liveIds);
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
 
@@ -1655,22 +2116,24 @@ export async function hydrateConversationMessagesInTx(
     }
   }
 
-  const assembled = assembleConversationMessages(
-    rawRows,
-    replyStatsByRoot,
-    mentionsResult.value,
-  );
-  if (!assembled.ok) return assembled;
-
   return {
     ok: true,
     value: attachThreadPreviews(
-      assembled.value,
+      assembled.value.map((record) =>
+        describeSharedFiles(record, sharedFilesResult.value),
+      ),
       rawRows,
       latestResult.value,
       senderHarnessesResult.value,
       mentionsResult.value,
-    ),
+    ).map((message) => {
+      const summary = reactions.get(message.id);
+      return {
+        ...message,
+        labels: labels.get(message.id) ?? [],
+        ...(summary ? { reactions: summary } : {}),
+      };
+    }),
   };
 }
 
@@ -1740,6 +2203,7 @@ export async function listChannelFeedInTx(
           isNull(messages.threadRootMessageId),
           eq(messages.broadcastToChannel, true),
         ),
+        matchesLabel(query.label),
         ...(query.beforeSequence !== undefined
           ? [lt(messages.sequence, query.beforeSequence)]
           : []),
@@ -1857,11 +2321,54 @@ export async function listConversationMessages(
   );
 }
 
+export async function appendOrHoldMessageInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: MessageToAppend,
+): Promise<
+  Result<PostedMessage | HeldMessage, AppendFailure | StorageFailure>
+> {
+  return await runAppendInTx(
+    tx,
+    principal,
+    input,
+    principal.kind === "machine"
+      ? sql`private.append_or_hold_message_in_tx`
+      : sql`private.append_message_in_tx`,
+  );
+}
+
 export async function appendMessageInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   input: MessageToAppend,
 ): Promise<Result<PostedMessage, AppendFailure | StorageFailure>> {
+  const appended = await runAppendInTx(
+    tx,
+    principal,
+    input,
+    sql`private.append_message_in_tx`,
+  );
+  if (!appended.ok) return appended;
+  return appended.value.waitsForPerson === true
+    ? {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "append_message_in_tx held a message",
+        },
+      }
+    : { ok: true, value: appended.value };
+}
+
+async function runAppendInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: MessageToAppend,
+  append: ReturnType<typeof sql>,
+): Promise<
+  Result<PostedMessage | HeldMessage, AppendFailure | StorageFailure>
+> {
   if (!principal.scopes.includes("messages:send")) {
     return {
       ok: false,
@@ -1943,7 +2450,7 @@ export async function appendMessageInTx(
     normalizedSenderHarness = normalizedHarness.value;
   }
 
-  const payloadHash = hashMessagePayload(input.blocks, {
+  const baseHash = hashMessagePayload(input.blocks, {
     causationId: input.causationId,
     correlationId: input.correlationId,
     threadRootMessageId: input.threadRootMessageId,
@@ -1953,9 +2460,13 @@ export async function appendMessageInTx(
     senderHarness: normalizedSenderHarness,
   });
 
-  const blocksJson = JSON.stringify(
-    input.blocks.map((block) => ({ type: block.type, text: block.text })),
-  );
+  const payloadHash =
+    input.syncExternal === false
+      ? createHash("sha256")
+          .update("no-sync:" + baseHash)
+          .digest("hex")
+      : baseHash;
+  const blocksJson = JSON.stringify(input.blocks);
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
   const artefactVersionLiteral =
     normalizedArtefactVersions.length > 0
@@ -1964,6 +2475,10 @@ export async function appendMessageInTx(
 
   let rows;
   try {
+    if (input.syncExternal === false)
+      await tx.execute(
+        sql`select set_config('nech.sync_external','false',true)`,
+      );
     rows = await tx.execute(
       sql`select
         outcome,
@@ -1975,8 +2490,9 @@ export async function appendMessageInTx(
         replayed,
         thread_root_message_id,
         broadcast_to_channel,
-        mention_participant_ids
-      from private.append_message_in_tx(
+        mention_participant_ids,
+        private.did_replace_reply(${input.threadRootMessageId ?? null}::uuid) as did_replace_reply
+      from ${input.expectedLatestMessageId === undefined ? append : sql`private.append_guarded_message_in_tx`}(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
         ${payloadHash}::text,
@@ -1990,11 +2506,15 @@ export async function appendMessageInTx(
         ${artefactVersionLiteral}::uuid[],
         ${input.causationId ?? null}::uuid,
         ${input.correlationId ?? null}::uuid,
-        ${normalizedSenderHarness ?? null}::text
+        ${normalizedSenderHarness ?? null}::text${input.expectedLatestMessageId === undefined ? sql`` : sql`, ${input.expectedLatestMessageId}::uuid`}
       )`,
     );
+    if (input.syncExternal === false)
+      await tx.execute(
+        sql`select set_config('nech.sync_external','true',true)`,
+      );
   } catch (error) {
-    const failure = mapPolicyBudgetError(error);
+    const failure = mapWriteRefusal(error, "message");
     if (failure === undefined) throw error;
     return { ok: false, error: failure };
   }
@@ -2010,9 +2530,60 @@ export async function appendMessageInTx(
     };
   }
 
+  const replacement =
+    row.did_replace_reply === true ? ({ tookPlaceOfReply: true } as const) : {};
   switch (row.outcome) {
     case "ok":
+    case "person_changed":
       break;
+    case "latest_changed": {
+      const where = input.threadRootMessageId ? "thread" : "conversation";
+      const latest =
+        typeof row.message_id === "string"
+          ? `The latest message is ${row.message_id}.`
+          : "There is no visible message.";
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: `This ${where} changed. ${latest} Read it again before replying.`,
+        },
+      };
+    }
+
+    case "waits_for_person":
+    case "message_already_waits":
+      return {
+        ok: true,
+        value: {
+          waitsForPerson: true,
+          conversationId: input.conversationId,
+          isNewerText: row.outcome === "message_already_waits",
+          ...replacement,
+          replayed: row.replayed === true,
+          threadRootMessageId: input.threadRootMessageId ?? null,
+          syncExternal: input.syncExternal ?? true,
+          broadcastToChannel,
+          mentionParticipantIds: normalizedMentions,
+        },
+      };
+    case "message_was_refused":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: REFUSED_TEXT_REFUSAL,
+        },
+      };
+    case "message_too_long_to_wait":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason:
+            "your person reads this message first, and it can have 12,000 characters at most",
+        },
+      };
     case "forbidden_scope":
       return {
         ok: false,
@@ -2233,8 +2804,11 @@ export async function appendMessageInTx(
       inboxCount: parsedInboxCount.value,
       replayed: row.replayed,
       threadRootMessageId: parsedRoot.value,
+      syncExternal: input.syncExternal ?? true,
       broadcastToChannel: row.broadcast_to_channel,
       mentionParticipantIds: parsedMentions.value,
+      ...(row.outcome === "person_changed" ? { wasChangedByPerson: true } : {}),
+      ...replacement,
     },
   };
 }
@@ -2287,33 +2861,38 @@ export async function editMessageInTx(
     };
   }
 
-  const blocksJson = JSON.stringify(
-    parsedBlocks.value.map((block) => ({ type: block.type, text: block.text })),
-  );
+  const blocksJson = JSON.stringify(parsedBlocks.value);
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
 
-  const rows = await tx.execute(
-    sql`select
-        outcome,
-        message_id,
-        sequence::text as sequence,
-        revision_count,
-        edited_at,
-        posted_at,
-        thread_root_message_id,
-        broadcast_to_channel,
-        sender_participant_id,
-        blocks,
-        mention_participant_ids
-      from private.edit_message_in_tx(
-        ${input.conversationId}::uuid,
-        ${input.messageId}::uuid,
-        ${blocksJson}::jsonb,
-        ${replaceMentions}::boolean,
-        ${mentionLiteral}::uuid[],
-        ${input.expectedRevision ?? null}::integer
-      )`,
-  );
+  let rows;
+  try {
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          message_id,
+          sequence::text as sequence,
+          revision_count,
+          edited_at,
+          posted_at,
+          thread_root_message_id,
+          broadcast_to_channel,
+          sender_participant_id,
+          blocks,
+          mention_participant_ids
+        from private.edit_message_in_tx(
+          ${input.conversationId}::uuid,
+          ${input.messageId}::uuid,
+          ${blocksJson}::jsonb,
+          ${replaceMentions}::boolean,
+          ${mentionLiteral}::uuid[],
+          ${input.expectedRevision ?? null}::integer
+        )`,
+    );
+  } catch (error) {
+    const failure = mapAnswerWaitsError(error, "edit");
+    if (failure === undefined) throw error;
+    return { ok: false, error: failure };
+  }
 
   const row = rows[0];
   if (!isRecord(row) || typeof row.outcome !== "string") {
@@ -2547,48 +3126,11 @@ export async function editMessage(
   );
 }
 
-export async function deleteMessageInTx(
-  tx: RlsTx,
-  principal: ParticipantPrincipal,
-  input: DeleteMessageInput,
-): Promise<
-  Result<DeletedMessageRecord, MessageMutationFailure | StorageFailure>
-> {
-  if (!principal.scopes.includes("messages:send")) {
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing messages:send scope" },
-    };
-  }
-
-  const rows = await tx.execute(
-    sql`select
-        outcome,
-        message_id,
-        sequence::text as sequence,
-        deleted_at,
-        deleted_by_participant_id,
-        already_deleted
-      from private.delete_message_in_tx(
-        ${input.conversationId}::uuid,
-        ${input.messageId}::uuid
-      )`,
-  );
-
-  const row = rows[0];
-  if (!isRecord(row) || typeof row.outcome !== "string") {
-    return {
-      ok: false,
-      error: {
-        _tag: "StorageUnavailable",
-        reason: "corrupt delete_message_in_tx response",
-      },
-    };
-  }
-
-  switch (row.outcome) {
-    case "ok":
-      break;
+function refuseDeletion(outcome: string): {
+  readonly ok: false;
+  readonly error: MessageMutationFailure | StorageFailure;
+} {
+  switch (outcome) {
     case "forbidden_scope":
       return {
         ok: false,
@@ -2677,10 +3219,88 @@ export async function deleteMessageInTx(
         ok: false,
         error: {
           _tag: "StorageUnavailable",
-          reason: `unexpected delete outcome "${row.outcome}"`,
+          reason: `unexpected delete outcome "${outcome}"`,
         },
       };
   }
+}
+
+const KEPT_FILE_RESULTS = ["kept", ...FILE_STAYS_BECAUSE_VALUES] as const;
+
+function parseDeletedFiles(
+  value: unknown,
+): readonly DeletedFileRecord[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const files: DeletedFileRecord[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      Object.keys(item).length !== 3 ||
+      typeof item.artefactId !== "string" ||
+      !STORED_UUID_PATTERN.test(item.artefactId) ||
+      typeof item.filename !== "string" ||
+      item.filename.length === 0
+    )
+      return undefined;
+    const result =
+      item.staysBecause === null
+        ? "gone"
+        : KEPT_FILE_RESULTS.find((known) => known === item.staysBecause);
+    if (result === undefined) return undefined;
+    files.push({
+      artefactId: item.artefactId,
+      filename: item.filename,
+      result,
+    });
+  }
+  return files;
+}
+
+export async function deleteMessageInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: DeleteMessageInput,
+): Promise<
+  Result<DeletedMessageRecord, MessageMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("messages:send")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing messages:send scope" },
+    };
+  }
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+
+  const rows = await tx.execute(
+    sql`select
+        outcome,
+        message_id,
+        sequence::text as sequence,
+        deleted_at,
+        deleted_by_participant_id,
+        already_deleted,
+        files
+      from private.delete_message_with_files_in_tx(
+        ${input.conversationId}::uuid,
+        ${input.messageId}::uuid,
+        ${input.deleteFiles === true}::boolean,
+        ${input.artefactIds === undefined ? null : `{${input.artefactIds.join(",")}}`}::uuid[]
+      )`,
+  );
+
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "corrupt delete_message_with_files_in_tx response",
+      },
+    };
+  }
+
+  if (row.outcome !== "ok") return refuseDeletion(row.outcome);
 
   const parsedId =
     typeof row.message_id === "string"
@@ -2692,6 +3312,7 @@ export async function deleteMessageInTx(
     typeof row.deleted_by_participant_id === "string"
       ? parseParticipantId(row.deleted_by_participant_id)
       : { ok: false as const, error: "missing deleted_by_participant_id" };
+  const files = parseDeletedFiles(row.files);
 
   if (
     !parsedId.ok ||
@@ -2699,13 +3320,14 @@ export async function deleteMessageInTx(
     !parsedDeletedAt.ok ||
     parsedDeletedAt.value === null ||
     !parsedDeletedBy.ok ||
-    typeof row.already_deleted !== "boolean"
+    typeof row.already_deleted !== "boolean" ||
+    files === undefined
   ) {
     return {
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: "corrupt delete_message_in_tx receipt",
+        reason: "corrupt delete_message_with_files_in_tx receipt",
       },
     };
   }
@@ -2719,8 +3341,74 @@ export async function deleteMessageInTx(
       deletedAt: parsedDeletedAt.value,
       deletedByParticipantId: parsedDeletedBy.value,
       alreadyDeleted: row.already_deleted,
+      ...(files.length > 0 ? { files } : {}),
     },
   };
+}
+
+const corruptDeletionPreview = {
+  ok: false,
+  error: {
+    _tag: "StorageUnavailable",
+    reason: "corrupt preview_message_deletion_in_tx row",
+  },
+} as const;
+
+function parseDeletionFile(
+  row: unknown,
+  mayCloseFiles: boolean,
+): MessageDeletionFileRecord | undefined {
+  if (
+    !isRecord(row) ||
+    typeof row.artefact_id !== "string" ||
+    typeof row.filename !== "string" ||
+    row.filename.length === 0
+  )
+    return undefined;
+  const staysBecause =
+    row.stays_because === null
+      ? null
+      : FILE_STAYS_BECAUSE_VALUES.find((known) => known === row.stays_because);
+  const uploader =
+    row.uploaded_by_participant_id === null
+      ? { ok: true as const, value: null }
+      : typeof row.uploaded_by_participant_id === "string"
+        ? parseParticipantId(row.uploaded_by_participant_id)
+        : undefined;
+  if (staysBecause === undefined || uploader?.ok !== true) return undefined;
+  return {
+    artefactId: row.artefact_id,
+    filename: row.filename,
+    staysBecause: staysBecause ?? (mayCloseFiles ? null : "no_right"),
+    uploadedByParticipantId: uploader.value,
+  };
+}
+
+export async function previewMessageDeletionInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: Pick<DeleteMessageInput, "conversationId" | "messageId">,
+): Promise<
+  Result<MessageDeletionPreviewRecord, MessageMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("messages:send")) {
+    return refuseDeletion("forbidden_scope");
+  }
+  const mayCloseFiles = principal.scopes.includes("artefacts:write");
+  const rows = await tx.execute(
+    sql`select artefact_id, filename, stays_because, uploaded_by_participant_id
+      from private.preview_message_deletion_in_tx(
+        ${input.conversationId}::uuid,
+        ${input.messageId}::uuid
+      )`,
+  );
+  const files: MessageDeletionFileRecord[] = [];
+  for (const row of rows) {
+    const file = parseDeletionFile(row, mayCloseFiles);
+    if (file === undefined) return corruptDeletionPreview;
+    files.push(file);
+  }
+  return { ok: true, value: { files } };
 }
 
 export async function deleteMessage(
@@ -2755,8 +3443,19 @@ export async function listThreadMessagesInTx(
   const hydratedColumns = buildHydratedMessageColumns(senderPrimaryConn);
   const senderPrimaryJoin = buildSenderPrimaryJoin(senderPrimaryConn);
   const rootRows = await tx
-    .select(hydratedColumns)
+    .select({
+      ...hydratedColumns,
+      following: preference.following,
+      snoozedUntil: activeSnooze,
+    })
     .from(messages)
+    .leftJoin(
+      preference,
+      and(
+        ownPreference(principal),
+        eq(preference.threadRootMessageId, messages.id),
+      ),
+    )
     .leftJoin(participants, senderJoin)
     .leftJoin(senderPrimaryConn, senderPrimaryJoin)
     .where(
@@ -2827,13 +3526,28 @@ export async function listThreadMessagesInTx(
     };
   }
 
+  const expiry = parseOptionalDate(rootRow.snoozedUntil);
+  if (!expiry.ok)
+    return {
+      ok: false,
+      error: { _tag: "StorageUnavailable", reason: "Invalid snooze time" },
+    };
   const lastReply = replies[replies.length - 1];
   const nextAfterSequence =
     hasMore && lastReply !== undefined ? lastReply.sequence : null;
 
   return {
     ok: true,
-    value: { root, replies, hasMore, nextAfterSequence },
+    value: {
+      root,
+      replies,
+      hasMore,
+      nextAfterSequence,
+      threadPreference: {
+        following: rootRow.following ?? true,
+        snoozedUntil: expiry.value?.toISOString() ?? null,
+      },
+    },
   };
 }
 
@@ -3110,6 +3824,9 @@ export async function searchMessagesInTx(
   }
 
   const conditions = [
+    query.groupPrefix === undefined
+      ? undefined
+      : sql`util.channel_group_matches_prefix(${channels.groupPath},${query.groupPrefix})`,
     eq(messages.workspaceId, principal.workspaceId),
     isNull(messages.deletedAt),
     sql`(
@@ -3572,14 +4289,47 @@ export async function pollInboxInTx(
     };
   }
 
-  const scopeRows = await tx.execute(
-    sql`select private.has_scope('messages:read') as can_read`,
+  const active = await assertMessageReadActiveInTx(tx);
+  if (!active.ok) return active;
+  const wait = query.wait;
+  if (wait?.conversationId !== undefined) {
+    const [row] = await tx.execute(
+      sql`select private.is_conversation_member(${principal.workspaceId}::uuid, ${wait.conversationId}::uuid) as is_member`,
+    );
+    if (!isRecord(row) || row.is_member !== true)
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "conversation not found",
+        },
+      };
+  }
+  const inGroup = (
+    id: typeof inboxItems.conversationId | typeof preference.conversationId,
+  ) =>
+    query.groupPrefix === undefined
+      ? undefined
+      : sql`${id} in (
+          select conversation_id from public.channels
+          where workspace_id = ${principal.workspaceId}::uuid
+            and util.channel_group_matches_prefix(group_path, ${query.groupPrefix})
+        )`;
+  const recipient = and(
+    eq(inboxItems.workspaceId, principal.workspaceId),
+    inGroup(inboxItems.conversationId),
+    eq(inboxItems.recipientParticipantId, principal.participantId),
   );
-  const scopeFirst = scopeRows[0];
-  if (!isRecord(scopeFirst) || scopeFirst.can_read !== true) {
+  if (wait?.startAtLatest) {
+    const [latest] = await tx
+      .select({ cursor: inboxItems.inboxCursor })
+      .from(inboxItems)
+      .where(recipient)
+      .orderBy(desc(inboxItems.inboxCursor))
+      .limit(1);
     return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing messages:read scope" },
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: latest?.cursor ?? 0n },
     };
   }
 
@@ -3613,6 +4363,16 @@ export async function pollInboxInTx(
       ),
     )
     .leftJoin(
+      preference,
+      and(
+        ownPreference(principal),
+        eq(
+          preference.threadRootMessageId,
+          sql`coalesce(${messages.threadRootMessageId}, ${messages.id})`,
+        ),
+      ),
+    )
+    .leftJoin(
       channels,
       and(
         eq(channels.workspaceId, inboxItems.workspaceId),
@@ -3623,9 +4383,29 @@ export async function pollInboxInTx(
     .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
-        eq(inboxItems.workspaceId, principal.workspaceId),
-        eq(inboxItems.recipientParticipantId, principal.participantId),
+        recipient,
+        sql`(${preference.snoozedUntil} is not null and ${messages.sequence} <= ${preference.snoozedAtSequence}
+          and ${activeSnooze} is not null) = ${query.snoozedOnly ?? false}`,
+        sql`(${preference.following} is not false or ${messages.threadRootMessageId} is null or exists (
+          select 1 from ${messageMentions}
+           where ${messageMentions.workspaceId} = ${messages.workspaceId}
+             and ${messageMentions.messageId} = ${messages.id}
+             and ${messageMentions.mentionedParticipantId} = ${principal.participantId}
+        ))`,
+        matchesLabel(query.label, true),
         gt(inboxItems.inboxCursor, query.afterCursor),
+        wait
+          ? sql`${messages.senderParticipantId} <> ${principal.participantId}`
+          : undefined,
+        wait?.conversationId
+          ? eq(inboxItems.conversationId, wait.conversationId)
+          : undefined,
+        wait?.threadRootMessageId
+          ? or(
+              eq(messages.id, wait.threadRootMessageId),
+              eq(messages.threadRootMessageId, wait.threadRootMessageId),
+            )
+          : undefined,
         ...(query.unreadOnly ? [isNull(inboxItems.readAt)] : []),
       ),
     )
@@ -3635,9 +4415,30 @@ export async function pollInboxInTx(
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   if (pageRows.length === 0) {
+    const [expiry] = wait
+      ? await tx
+          .select({
+            ms: sql<number>`ceil(extract(epoch from (${preference.snoozedUntil} - now())) * 1000)::float8`,
+          })
+          .from(preference)
+          .where(
+            and(
+              ownPreference(principal),
+              inGroup(preference.conversationId),
+              sql`${preference.snoozedUntil} > now()`,
+            ),
+          )
+          .orderBy(asc(preference.snoozedUntil))
+          .limit(1)
+      : [];
     return {
       ok: true,
-      value: { items: [], hasMore: false, nextCursor: query.afterCursor },
+      value: {
+        items: [],
+        hasMore: false,
+        nextCursor: query.afterCursor,
+        ...(expiry ? { recheckAfterMs: expiry.ms } : {}),
+      },
     };
   }
 
@@ -3711,4 +4512,158 @@ export async function pollInbox(
     (tx) => pollInboxInTx(tx, principal, query),
     MESSAGE_READ_SNAPSHOT,
   );
+}
+
+type ScheduleResult<A> = Promise<
+  Result<A, MessageMutationFailure | StorageFailure>
+>;
+function scheduleFailure(
+  outcome: unknown,
+): Result<never, MessageMutationFailure | StorageFailure> {
+  switch (outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "You cannot schedule or cancel this message.",
+        },
+      };
+    case "conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "The scheduled message changed. Check your scheduled messages.",
+        },
+      };
+    case "limit":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "Cancel a pending message before scheduling another.",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "Check the time, thread and mentions.",
+        },
+      };
+    default:
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "Invalid scheduled message result",
+        },
+      };
+  }
+}
+export async function scheduleMessageInTx(
+  tx: RlsTx,
+  input: ScheduleMessage,
+): ScheduleResult<ScheduleMessageResponse> {
+  const mentions = normalizeMentionIds(input.mentionParticipantIds);
+  const [row] =
+    await tx.execute(sql`select outcome,scheduled_message_id,status,replayed from private.schedule_message_in_tx(
+ ${input.conversationId}::uuid,${input.idempotencyKey}::text,${hashMessagePayload(input.blocks, input)}::text,
+ ${JSON.stringify(input.blocks)}::jsonb,${input.threadRootMessageId ?? null}::uuid,${input.broadcastToChannel ?? false}::boolean,
+ ${toPgUuidArrayLiteral(mentions)}::uuid[],${input.senderHarness ?? null}::text,${input.sendAt}::timestamptz,${input.receivedAt}::timestamptz)`);
+  if (!isRecord(row) || row.outcome !== "ok")
+    return scheduleFailure(row?.outcome);
+  const receipt = {
+    scheduledMessageId: row.scheduled_message_id,
+    status: row.status,
+    replayed: row.replayed,
+  };
+  return isScheduleReceipt(receipt)
+    ? { ok: true, value: receipt }
+    : scheduleFailure(null);
+}
+export async function cancelScheduledMessageInTx(
+  tx: RlsTx,
+  input: CancelScheduledMessageInput,
+): ScheduleResult<CancelScheduledMessageResponse> {
+  const [row] = await tx.execute(
+    sql`select outcome from private.cancel_scheduled_message_in_tx(${input.scheduledMessageId}::uuid)`,
+  );
+  if (row?.outcome !== "ok") return scheduleFailure(row?.outcome);
+  return {
+    ok: true,
+    value: {
+      scheduledMessageId: input.scheduledMessageId,
+      status: "cancelled",
+    },
+  };
+}
+export async function listScheduledMessagesInTx(
+  tx: RlsTx,
+  input: ListScheduledMessagesInput,
+): ScheduleResult<ListScheduledMessagesResponse> {
+  const status = input.status ?? "pending";
+  const rows =
+    await tx.execute(sql`select s.id,s.conversation_id,s.sender_participant_id,p.display_name,s.sender_harness,s.thread_root_message_id,
+ s.broadcast_to_channel,to_jsonb(s.mention_participant_ids) mentions,s.blocks,s.send_at,s.status,s.sent_at,s.sent_message_id,
+ s.held_pending_answer_id,s.held_at,s.cancelled_at,s.cancelled_by_participant_id,s.failure_reason,s.failed_at
+ from public.scheduled_messages s join public.participants p on p.workspace_id=s.workspace_id and p.id=s.sender_participant_id
+ where s.workspace_id=private.current_workspace_id()
+ ${input.conversationId === undefined ? sql`` : sql`and s.conversation_id=${input.conversationId}::uuid`}
+ ${status === "all" ? sql`` : sql`and s.status=${status}::text`}
+ order by s.send_at,s.id limit ${input.limit ?? 50}`);
+  const iso = (value: unknown) => {
+    const date = parseOptionalDate(value);
+    return date.ok ? date.value?.toISOString() : undefined;
+  };
+  const items = Array.from(rows, (row) => {
+    const fields = {
+      scheduledMessageId: row.id,
+      conversationId: row.conversation_id,
+      senderParticipantId: row.sender_participant_id,
+      senderDisplayName: row.display_name,
+      senderHarness: row.sender_harness,
+      threadRootMessageId: row.thread_root_message_id,
+      broadcastToChannel: row.broadcast_to_channel,
+      mentionParticipantIds: row.mentions,
+      blocks: row.blocks,
+      sendAt: iso(row.send_at),
+      status: row.status,
+    };
+    switch (row.status) {
+      case "sent":
+        return {
+          ...fields,
+          sentMessageId: row.sent_message_id,
+          sentAt: iso(row.sent_at),
+        };
+      case "held":
+        return {
+          ...fields,
+          heldPendingAnswerId: row.held_pending_answer_id,
+          heldAt: iso(row.held_at),
+        };
+      case "cancelled":
+        return {
+          ...fields,
+          cancelledByParticipantId: row.cancelled_by_participant_id,
+          cancelledAt: iso(row.cancelled_at),
+        };
+      case "failed":
+        return {
+          ...fields,
+          failureReason: row.failure_reason,
+          failedAt: iso(row.failed_at),
+        };
+      default:
+        return fields;
+    }
+  });
+  const result = { items };
+  return isScheduledMessageList(result)
+    ? { ok: true, value: result }
+    : scheduleFailure(null);
 }

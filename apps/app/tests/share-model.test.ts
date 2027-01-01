@@ -103,6 +103,16 @@ describe("share form", () => {
     expect(parseInvitationInput(input)).toEqual(input);
   });
 
+  test("[control:pending-message-share-form] the form asks the person first, and only their choice lets the AIs answer alone", () => {
+    expect(threadForm.aisAnswerAlone).toBe(false);
+    const alone = buildShareInput({ ...threadForm, aisAnswerAlone: true });
+    expect(alone?.aisAnswerAlone).toBe(true);
+    expect(parseInvitationInput(alone)).toEqual(alone);
+    expect(
+      parseInvitationInput({ ...alone, aisAnswerAlone: "yes" }),
+    ).toBeUndefined();
+  });
+
   test("a form opened outside a Thread starts on a new Thread and waits for a topic", () => {
     expect(channelForm.mode).toBe("new_thread");
     expect(buildShareInput(channelForm)).toBeUndefined();
@@ -221,7 +231,7 @@ describe("guest view sentence", () => {
       "The guest sees only the Threads that start after the guest joins.",
     );
     expect(sentence({ mode: "channel_all" })).toBe(
-      "The guest sees each message and file in this channel, old and new.",
+      "The guest sees each message in this channel with its files, old and new. The guest also sees each file that a person or another guest uploads here.",
     );
     const selected = (count: number) =>
       sentence({ mode: "selected_threads", selectedRootIds: rootIds(count) });

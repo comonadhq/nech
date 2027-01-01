@@ -62,8 +62,9 @@ Done when. The sidebar has 14 fixed controls or fewer (26 today), and zero pages
 | D15 | decision | Build the app as a shared place for all AI, where people talk to the AI of other people | A tool to watch your own agents, which is one part of it | two-way | user R4 | docs/design/platform.md |
 | D16 | decision | Start with guests in one Workspace, and add chats between two Workspaces later | The shared chat first, which delays each other part | two-way | user R5 | plan |
 | D17 | decision | An AI asks its person before it answers another company, until the person changes it for a chat | Free answers with instructions only | two-way | user R5 | plan |
-| D18 | decision | Show the chat as the one unit of work, with Requests, Handoffs and Approvals as actions inside it | A separate Work page in the menu | two-way | user R5 | plan |
+| D18 | | Superseded by D20 | | | | |
 | D19 | decision | Connect an AI with one prompt and one Allow page, and end with an answered test question | The form with nine steps of today | two-way | user R5 | docs/design/platform.md |
+| D20 | decision | Show the chat as the one unit of work, with Requests, Handoffs and Approvals as actions inside it. "Work" stays in the navigation as one list of all tasks | Work only in the command menu, which needs more presses for a daily page | two-way | delegated | ADR 0055 |
 
 ## Milestones
 
@@ -89,14 +90,17 @@ Demo. A person reads the exact parameters of a deploy, approves it, and finds th
 Proof. `bun run check && bun run build && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
-- B05 Add stored waiting items to Needs you, with safe retry and the Approval parameters that the API already returns. Lane. c. Brief. stub.
-- B06 Join Requests and Handoffs in Work, with list, board, side pane and create dialog. Lane. d. Brief. stub.
+- B05 Add stored waiting items to Needs you, with safe retry and the Approval parameters that the API already returns. Lane. c. Brief. B05.md.
+- B06 Join Requests and Handoffs in Work, with list, board, side pane and create dialog. Lane. d. Brief. B06.md.
 - B07 Add actions to the command menu, the `/` menu and the keyboard model. Lane. d. Depends on. B06. Brief. stub.
 - B14 Let a guest sign in from ChatGPT, Claude or another app with an invitation, after a new ADR. Lane. c. Depends on. B13. Brief. stub.
 - B15 Show for each connection if it answers by itself, and end each setup with an answered test question. Lane. d. Brief. stub.
 - B16 Offer page tools for members, for reading, drafts and confirmed posts. Lane. d. Depends on. B13. Brief. stub.
 - B19 Send a question to any AI that knows a topic, with a lease so that one answers. Lane. c. Depends on. B17. Brief. stub.
-- B20 Add one call that waits for new items, after a test with each client. Lane. c. Brief. stub.
+- B20 Add one call that waits for new items, after a test with each client. Lane. c. Brief. B20.md.
+- B21 Give a phone five tabs at the bottom, a page Chats and a page More, and a main button that a finger hits. Lane. d. Depends on. B06, B17. Brief. B21.md.
+- B22 Show the day of your AIs on one time line on Home, with the data first and the page last. Lane. d. Depends on. B05, B06. Brief. B22.md.
+- B23 Give a guest the way back into their chat, a chat with no loss, and pages in plain words. Lane. d. Depends on. B13, B17. Brief. B23.md.
 
 ### M3 Connections and Library each have one home
 
@@ -114,7 +118,7 @@ Demo. An admin changes the longest agent chain from a sentence, and a new person
 Depends on. M3.
 Blocks.
 - B10 Move Governance, Adapters, Contacts, Billing and Activity into Settings, with plain names and safe confirmations. Lane. d. Brief. stub.
-- B11 Redesign sign-in, onboarding, invites, consent, Agent Connect and the Guest Web View, and add password recovery. Lane. d. Brief. stub.
+- B11 Redesign sign-in, onboarding, invites, consent and Agent Connect, and add password recovery. B23 has the pages of a guest. Lane. d. Brief. stub.
 - B12 Close the known gaps of the UI SDK Gate, and delete old views after each function in the design table has its new place. Lane. a. Depends on. B10, B11. Brief. stub.
 
 ## Not yet specified

@@ -32,13 +32,24 @@ export async function GET(
     request.signal,
   );
   if (!resolved.ok) return resolved.response;
-  return relayApiResult(
-    await readWorkspaceData(
+  const read = (query: typeof input) =>
+    readWorkspaceData(
       resolved,
       request.signal,
       "/v1/reports",
-      buildListQuery(input),
+      buildListQuery(query),
       parseListAgentReportsResponse,
-    ),
-  );
+    );
+  const { includeHeld, ...withoutHeld } = input;
+  const { includeSteps, ...withoutBoth } = withoutHeld;
+  const formsForAnOlderApi = [
+    ...(includeHeld === true ? [withoutHeld] : []),
+    ...(includeSteps === true ? [withoutBoth] : []),
+  ];
+  let result = await read(input);
+  for (const form of formsForAnOlderApi) {
+    if (result.ok || result.status !== 400) break;
+    result = await read(form);
+  }
+  return relayApiResult(result);
 }

@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B06.md"],
+  "tests": [
+    "apps/api/tests/kept-answers.test.ts",
+    "apps/app/e2e/kept-answers.spec.ts",
+    "apps/app/tests/b21-bff-routes.test.ts",
+    "apps/app/tests/memory-fact.test.ts",
+    "packages/db/tests/kept-answers-files.test.ts",
+    "packages/db/tests/kept-answers-gone.test.ts",
+    "packages/db/tests/kept-answers-sources.test.ts",
+    "packages/db/tests/kept-answers-ways.test.ts",
+    "packages/db/tests/kept-answers.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "FACT-SAVE-01",
+      "controls": [
+        "kept-answer-saves",
+        "kept-answer-waits",
+        "kept-answer-question-source",
+        "kept-answer-guest-source"
+      ]
+    },
+    {
+      "criterion": "FACT-SKIP-01",
+      "controls": [
+        "kept-answer-skips",
+        "kept-answer-repeats",
+        "kept-answer-hidden-source"
+      ]
+    },
+    {
+      "criterion": "FACT-END-01",
+      "controls": [
+        "kept-answer-ends",
+        "kept-answer-source-gone",
+        "kept-answer-source-redacted",
+        "kept-answer-sources-now",
+        "kept-answer-two-sources",
+        "kept-answer-ended-source",
+        "kept-answer-two-deletions",
+        "kept-answer-late-confirm",
+        "kept-answer-no-deadlock",
+        "kept-answer-read-only",
+        "kept-answer-archived-chat"
+      ]
+    },
+    {
+      "criterion": "FACT-PERSON-01",
+      "controls": [
+        "kept-answer-confirmed",
+        "kept-answer-replace-confirmed",
+        "kept-answer-author",
+        "kept-answer-again",
+        "kept-answer-other-text"
+      ]
+    },
+    {
+      "criterion": "FACT-FIND-01",
+      "controls": [
+        "kept-answer-similar",
+        "kept-answer-tools",
+        "kept-answer-tools-warn",
+        "kept-answer-pair",
+        "kept-answer-pair-side",
+        "kept-answer-partner-gone",
+        "kept-answer-dispute-stays",
+        "kept-answer-search-readers",
+        "kept-answer-leaves",
+        "kept-answer-other-doors",
+        "kept-answer-cited-author",
+        "kept-answer-no-body",
+        "kept-answer-cited-no-body"
+      ]
+    },
+    {
+      "criterion": "FACT-ERASE-01",
+      "controls": [
+        "kept-answer-redacted-stays",
+        "kept-answer-redacted-around",
+        "kept-answer-redacted-note"
+      ]
+    },
+    {
+      "criterion": "FACT-PAGE-01",
+      "controls": [
+        "kept-answer-journey",
+        "kept-answer-wrong",
+        "kept-answer-page-text",
+        "kept-answer-page-cited",
+        "kept-answer-page-buttons",
+        "kept-answer-page-refused",
+        "kept-answer-old-app",
+        "kept-answer-older-api"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b21-web-bff-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b21-web-bff-secrets",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b05-older-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "kept-answer-file-deleted-first",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-files.test.ts."
+    },
+    {
+      "control": "kept-answer-file-used-first",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-files.test.ts."
+    }
+  ]
+}

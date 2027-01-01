@@ -124,6 +124,7 @@ export function OversightQuestionCard({
       }),
   });
   const { thread, answer } = readQuestionThread(knowledgeRequestId, {
+    question: message,
     replies: threadQuery.data?.replies,
     hasMore: threadQuery.data?.hasMore ?? true,
     hasFailed: threadQuery.isError,

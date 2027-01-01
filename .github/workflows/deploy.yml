@@ -118,15 +118,17 @@ jobs:
           version: "3.7.0"
       - name: Push Supabase database migrations
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: >-
-          supabase db push
-          --workdir packages/supabase
-          --remote "${SUPABASE_PROJECT_REF}"
-          --password "${SUPABASE_DB_PASSWORD}"
-          --yes
+        run: |
+          : "${SUPABASE_POOLER_HOST:?}" "${SUPABASE_PROJECT_REF:?}" "${SUPABASE_DB_PASSWORD:?}"
+          password="$(jq -nr 'env.SUPABASE_DB_PASSWORD | @uri')"
+          echo "::add-mask::${password}"
+          supabase db push \
+            --workdir packages/supabase \
+            --remote "postgresql://postgres.${SUPABASE_PROJECT_REF}:${password}@${SUPABASE_POOLER_HOST}:5432/postgres?sslmode=require" \
+            --yes
 
   deploy-scanner:
     needs: [prepare]
@@ -352,16 +354,18 @@ jobs:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
           NECH_WEB_ORIGIN: ${{ vars.NECH_WEB_ORIGIN }}
         run: bun tooling/release-smoke.ts --target "${NECH_API_ORIGIN}" --docs "${NECH_WEB_ORIGIN}"
-      - name: Verify API, app, and web health and readiness
+      - name: Verify API, app, web, and scanner health
         env:
           NECH_API_ORIGIN: ${{ vars.NECH_API_ORIGIN }}
           NECH_APP_ORIGIN: ${{ vars.NECH_APP_ORIGIN }}
           NECH_WEB_ORIGIN: ${{ vars.NECH_WEB_ORIGIN }}
+          FLY_APP_SCANNER: ${{ vars.FLY_APP_SCANNER }}
         run: >-
           bun tooling/deploy.ts verify
           --api "${NECH_API_ORIGIN}"
           --app "${NECH_APP_ORIGIN}"
           --web "${NECH_WEB_ORIGIN}"
+          --scanner "https://${FLY_APP_SCANNER}.fly.dev"
 
   announce-pages:
     needs: [prepare, smoke]

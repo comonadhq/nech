@@ -175,7 +175,7 @@ export type RealtimeNotification =
       readonly s: "w";
     }
   | {
-      readonly t: "auth.participant";
+      readonly t: "auth.participant" | "pending_message.updated";
       readonly w: WorkspaceId;
       readonly p: ParticipantId;
     }
@@ -237,6 +237,8 @@ export const EMPTY_REALTIME_OBJECT_IDS: RealtimeObjectIds = {
 };
 
 export interface VerifyRealtimeAccessOptions {
+  readonly groupPrefix?: string;
+  readonly listGroupMemberships?: true;
   readonly includeOversight?: boolean | undefined;
 }
 
@@ -780,27 +782,28 @@ export function parseRealtimeNotification(
       }
       return { ok: false, error: "invalid scope on memory.updated event" };
     }
-    case "auth.participant": {
+    case "auth.participant":
+    case "pending_message.updated": {
       if (!hasOnlyKeys(parsed, new Set(["t", "w", "p"]))) {
         return {
           ok: false,
-          error: "unexpected fields on auth.participant event",
+          error: `unexpected fields on ${kind} event`,
         };
       }
       const w = readStringField(parsed, "w");
       const p = readStringField(parsed, "p");
       if (w === undefined || p === undefined) {
-        return { ok: false, error: "invalid fields on auth.participant event" };
+        return { ok: false, error: `invalid fields on ${kind} event` };
       }
       const parsedW = parseWorkspaceId(w);
       const parsedP = parseParticipantId(p);
       if (!parsedW.ok || !parsedP.ok) {
-        return { ok: false, error: "invalid UUIDs on auth.participant event" };
+        return { ok: false, error: `invalid UUIDs on ${kind} event` };
       }
       return {
         ok: true,
         value: {
-          t: "auth.participant",
+          t: kind,
           w: parsedW.value,
           p: parsedP.value,
         },
@@ -1049,7 +1052,10 @@ async function filterVisibleIdsInTx(
     select 'message' as kind,id from public.messages where id=any(${"{" + ids.messageIds.join(",") + "}"}::uuid[])
     union all select 'approval',id from public.approvals where id=any(${"{" + ids.approvalIds.join(",") + "}"}::uuid[])
     union all select 'request',id from public.requests where id=any(${"{" + ids.requestIds.join(",") + "}"}::uuid[])
-    union all select 'artefact',id from public.artefacts where id=any(${"{" + ids.artefactIds.join(",") + "}"}::uuid[])
+    union all select 'artefact',a.id from public.artefacts a where a.id=any(${"{" + ids.artefactIds.join(",") + "}"}::uuid[])
+      and (a.revoked_at is not null or exists (
+        select 1 from public.artefact_versions v
+         where v.artefact_id=a.id and (v.version_number=a.latest_version_number or v.updated_at>a.updated_at)))
     union all select 'handoff',id from public.handoffs where id=any(${"{" + ids.handoffIds.join(",") + "}"}::uuid[])
     union all select 'knowledge',id from public.knowledge_requests where id=any(${"{" + ids.knowledgeRequestIds.join(",") + "}"}::uuid[])
   `);
@@ -1232,7 +1238,11 @@ export async function verifyRealtimeAccess(
         }
       }
 
-      if (uniqueIds.length === 0) {
+      const listGroup =
+        options?.listGroupMemberships === true &&
+        options.groupPrefix !== undefined &&
+        uniqueIds.length === 0;
+      if (!listGroup && uniqueIds.length === 0) {
         return {
           ok: true,
           value: {
@@ -1252,13 +1262,25 @@ export async function verifyRealtimeAccess(
       }
 
       const idArrayLiteral = `{${uniqueIds.join(",")}}`;
+      const groupFilter =
+        options?.groupPrefix === undefined
+          ? sql``
+          : sql`and exists (
+            select 1 from public.channels ch
+            join public.conversations c on c.workspace_id = ch.workspace_id and c.id = ch.conversation_id
+            where c.archived_at is null
+              and ch.workspace_id = cm.workspace_id
+              and ch.conversation_id = cm.conversation_id
+              and util.channel_group_matches_prefix(ch.group_path, ${options.groupPrefix})
+          )`;
       const memberRows = await tx.execute(
         sql`select cm.conversation_id::text as conversation_id
         from public.conversation_members cm
         where cm.workspace_id = ${principal.workspaceId}::uuid
           and cm.participant_id = ${principal.participantId}::uuid
           and cm.revoked_at is null
-          and cm.conversation_id = any(${idArrayLiteral}::uuid[])
+          ${listGroup ? sql`` : sql`and cm.conversation_id = any(${idArrayLiteral}::uuid[])`}
+          ${groupFilter}
           and private.is_conversation_member(${principal.workspaceId}::uuid, cm.conversation_id)`,
       );
       const allowed = new Set<ConversationId>();

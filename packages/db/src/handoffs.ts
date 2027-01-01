@@ -1,5 +1,6 @@
 import { mapQuotaError, type DbFailure } from "./billing";
-import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
+import { mapWriteRefusal } from "./answer-waits";
+import type { PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -31,7 +32,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import type { ArtefactScanStatus } from "./artefacts";
+import { nameOfFile, type ArtefactScanStatus } from "./artefacts";
 import type { MemoryKindDb, MemoryStatusDb } from "./memory";
 import {
   parseBigIntString,
@@ -982,7 +983,7 @@ export async function createHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `create_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -1446,104 +1447,102 @@ export async function getHandoffInTx(
     };
   }
 
-  const [convRows, itemRows, transitionRows, exportRows] = await Promise.all([
-    tx
-      .select({
-        id: conversations.id,
-        kind: conversations.kind,
-        slug: channels.slug,
-        name: channels.name,
-      })
-      .from(conversations)
-      .leftJoin(
-        channels,
-        and(
-          eq(channels.workspaceId, conversations.workspaceId),
-          eq(channels.conversationId, conversations.id),
-        ),
-      )
-      .where(
-        and(
-          eq(conversations.workspaceId, principal.workspaceId),
-          eq(conversations.id, handoffRow.conversationId),
-        ),
-      )
-      .limit(1),
-    tx
-      .select({
-        id: handoffItems.id,
-        position: handoffItems.position,
-        itemKind: handoffItems.itemKind,
-        sourceConversationId: handoffItems.sourceConversationId,
-        messageId: handoffItems.messageId,
-        artefactId: handoffItems.artefactId,
-        artefactVersionId: handoffItems.artefactVersionId,
-        note: handoffItems.note,
-      })
-      .from(handoffItems)
-      .where(
-        and(
-          eq(handoffItems.workspaceId, principal.workspaceId),
-          eq(handoffItems.handoffId, handoffId),
-        ),
-      )
-      .orderBy(asc(handoffItems.position)),
-    tx
-      .select({
-        id: handoffTransitions.id,
-        actorParticipantId: handoffTransitions.actorParticipantId,
-        viaAdmin: handoffTransitions.viaAdmin,
-        action: handoffTransitions.action,
-        fromStatus: handoffTransitions.fromStatus,
-        toStatus: handoffTransitions.toStatus,
-        note: handoffTransitions.note,
-        messageId: handoffTransitions.messageId,
-        createdAt: handoffTransitions.createdAt,
-      })
-      .from(handoffTransitions)
-      .where(
-        and(
-          eq(handoffTransitions.workspaceId, principal.workspaceId),
-          eq(handoffTransitions.handoffId, handoffId),
-        ),
-      )
-      .orderBy(asc(handoffTransitions.createdAt), asc(handoffTransitions.id)),
-    tx
-      .select({
-        id: handoffExports.id,
-        handoffId: handoffExports.handoffId,
-        conversationId: handoffExports.conversationId,
-        requestedByParticipantId: handoffExports.requestedByParticipantId,
-        status: handoffExports.status,
-        schemaVersion: handoffExports.schemaVersion,
-        artefactId: handoffExports.artefactId,
-        artefactVersionId: handoffExports.artefactVersionId,
-        artefactScanStatus: artefactVersions.scanStatus,
-        manifestSha256: handoffExports.manifestSha256,
-        archiveSha256: handoffExports.archiveSha256,
-        archiveSizeBytes: handoffExports.archiveSizeBytes,
-        redactedItemCount: handoffExports.redactedItemCount,
-        errorReason: handoffExports.errorReason,
-        completedAt: handoffExports.completedAt,
-        createdAt: handoffExports.createdAt,
-        updatedAt: handoffExports.updatedAt,
-      })
-      .from(handoffExports)
-      .leftJoin(
-        artefactVersions,
-        and(
-          eq(artefactVersions.workspaceId, handoffExports.workspaceId),
-          eq(artefactVersions.id, handoffExports.artefactVersionId),
-        ),
-      )
-      .where(
-        and(
-          eq(handoffExports.workspaceId, principal.workspaceId),
-          eq(handoffExports.handoffId, handoffId),
-        ),
-      )
-      .orderBy(desc(handoffExports.createdAt), desc(handoffExports.id)),
-  ]);
+  const convRows = await tx
+    .select({
+      id: conversations.id,
+      kind: conversations.kind,
+      slug: channels.slug,
+      name: channels.name,
+    })
+    .from(conversations)
+    .leftJoin(
+      channels,
+      and(
+        eq(channels.workspaceId, conversations.workspaceId),
+        eq(channels.conversationId, conversations.id),
+      ),
+    )
+    .where(
+      and(
+        eq(conversations.workspaceId, principal.workspaceId),
+        eq(conversations.id, handoffRow.conversationId),
+      ),
+    )
+    .limit(1);
+  const itemRows = await tx
+    .select({
+      id: handoffItems.id,
+      position: handoffItems.position,
+      itemKind: handoffItems.itemKind,
+      sourceConversationId: handoffItems.sourceConversationId,
+      messageId: handoffItems.messageId,
+      artefactId: handoffItems.artefactId,
+      artefactVersionId: handoffItems.artefactVersionId,
+      note: handoffItems.note,
+    })
+    .from(handoffItems)
+    .where(
+      and(
+        eq(handoffItems.workspaceId, principal.workspaceId),
+        eq(handoffItems.handoffId, handoffId),
+      ),
+    )
+    .orderBy(asc(handoffItems.position));
+  const transitionRows = await tx
+    .select({
+      id: handoffTransitions.id,
+      actorParticipantId: handoffTransitions.actorParticipantId,
+      viaAdmin: handoffTransitions.viaAdmin,
+      action: handoffTransitions.action,
+      fromStatus: handoffTransitions.fromStatus,
+      toStatus: handoffTransitions.toStatus,
+      note: handoffTransitions.note,
+      messageId: handoffTransitions.messageId,
+      createdAt: handoffTransitions.createdAt,
+    })
+    .from(handoffTransitions)
+    .where(
+      and(
+        eq(handoffTransitions.workspaceId, principal.workspaceId),
+        eq(handoffTransitions.handoffId, handoffId),
+      ),
+    )
+    .orderBy(asc(handoffTransitions.createdAt), asc(handoffTransitions.id));
+  const exportRows = await tx
+    .select({
+      id: handoffExports.id,
+      handoffId: handoffExports.handoffId,
+      conversationId: handoffExports.conversationId,
+      requestedByParticipantId: handoffExports.requestedByParticipantId,
+      status: handoffExports.status,
+      schemaVersion: handoffExports.schemaVersion,
+      artefactId: handoffExports.artefactId,
+      artefactVersionId: handoffExports.artefactVersionId,
+      artefactScanStatus: artefactVersions.scanStatus,
+      manifestSha256: handoffExports.manifestSha256,
+      archiveSha256: handoffExports.archiveSha256,
+      archiveSizeBytes: handoffExports.archiveSizeBytes,
+      redactedItemCount: handoffExports.redactedItemCount,
+      errorReason: handoffExports.errorReason,
+      completedAt: handoffExports.completedAt,
+      createdAt: handoffExports.createdAt,
+      updatedAt: handoffExports.updatedAt,
+    })
+    .from(handoffExports)
+    .leftJoin(
+      artefactVersions,
+      and(
+        eq(artefactVersions.workspaceId, handoffExports.workspaceId),
+        eq(artefactVersions.id, handoffExports.artefactVersionId),
+      ),
+    )
+    .where(
+      and(
+        eq(handoffExports.workspaceId, principal.workspaceId),
+        eq(handoffExports.handoffId, handoffId),
+      ),
+    )
+    .orderBy(desc(handoffExports.createdAt), desc(handoffExports.id));
 
   const convRow = convRows[0];
   if (convRow === undefined || !isConversationKind(convRow.kind)) {
@@ -1568,7 +1567,7 @@ export async function getHandoffInTx(
        where i.workspace_id = ${principal.workspaceId}::uuid and i.id = any(${itemIds}::uuid[])
          and case when i.item_kind = 'message' then
            private.is_message_visible_to_principal(i.workspace_id,i.source_conversation_id,i.message_id)
-         else private.is_artefact_visible_to_principal(i.workspace_id,i.source_conversation_id,i.artefact_id) end
+         else private.is_version_visible_to_principal(i.workspace_id,i.source_conversation_id,i.artefact_version_id) end
     `);
     for (const row of rows) {
       if (isRecord(row) && typeof row.id === "string") visibleItems.add(row.id);
@@ -1639,6 +1638,7 @@ export async function getHandoffInTx(
       readonly conversationId: string;
       readonly versionNumber: number;
       readonly title: string;
+      readonly readsFirstVersion: boolean;
       readonly filename: string;
       readonly declaredMimeType: string;
       readonly detectedMimeType: string;
@@ -1657,6 +1657,9 @@ export async function getHandoffInTx(
         conversationId: artefacts.conversationId,
         versionNumber: artefactVersions.versionNumber,
         title: artefacts.title,
+        readsFirstVersion: sql<boolean>`exists (
+          select 1 from public.artefact_versions as named
+           where named.artefact_id = artefacts.id and named.version_number = 1)`,
         filename: artefactVersions.filename,
         declaredMimeType: artefactVersions.declaredMimeType,
         detectedMimeType: artefactVersions.detectedMimeType,
@@ -1833,7 +1836,7 @@ export async function getHandoffInTx(
         artefactId: av.artefactId,
         artefactVersionId: av.versionId,
         versionNumber: av.versionNumber,
-        title: av.title,
+        title: nameOfFile(av.title, av.filename, av.readsFirstVersion),
         filename: av.filename,
         declaredMimeType: av.declaredMimeType,
         detectedMimeType: av.detectedMimeType,
@@ -1986,7 +1989,7 @@ export async function transitionHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `transition_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -2191,7 +2194,7 @@ export async function adminCancelHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `admin_cancel_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -2362,7 +2365,7 @@ export async function requestHandoffExportInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `request_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { HELD_TEXT_PLACE } from "@nech/domain";
 import { conversationViews } from "../src/lib/return-url";
 import {
   channelAuditConversationId,
@@ -13,35 +14,38 @@ function navigationViews(view: WorkspaceShellView) {
   );
 }
 const id = crypto.randomUUID();
+function viewOf(canManageWorkspace: boolean): WorkspaceShellView {
+  return {
+    workspace: { id, slug: "team", name: "Team" },
+    viewer: {
+      participantId: id,
+      handle: "alex",
+      kind: "human",
+      role: canManageWorkspace ? "admin" : "member",
+      displayName: "Alex",
+      canManageWorkspace,
+      canCreateChannel: true,
+      canCreateDm: true,
+      canSend: true,
+      profileRevision: 0,
+      capabilities: [],
+      knowledgeDomains: [],
+      description: null,
+    },
+    memberships: [],
+    channels: [],
+    activeChannel: null,
+    activeConversation: null,
+    directMessages: [],
+    participants: [],
+    discoverableChannels: [],
+    messages: [],
+    nextBeforeSequence: null,
+  };
+}
 test("[control:b23-web-channel-audit] only administrators can open Activity and redact correlated messages", () => {
   for (const canManageWorkspace of [true, false]) {
-    const view: WorkspaceShellView = {
-      workspace: { id, slug: "team", name: "Team" },
-      viewer: {
-        participantId: id,
-        handle: "alex",
-        kind: "human",
-        role: canManageWorkspace ? "admin" : "member",
-        displayName: "Alex",
-        canManageWorkspace,
-        canCreateChannel: true,
-        canCreateDm: true,
-        canSend: true,
-        profileRevision: 0,
-        capabilities: [],
-        knowledgeDomains: [],
-        description: null,
-      },
-      memberships: [],
-      channels: [],
-      activeChannel: null,
-      activeConversation: null,
-      directMessages: [],
-      participants: [],
-      discoverableChannels: [],
-      messages: [],
-      nextBeforeSequence: null,
-    };
+    const view = viewOf(canManageWorkspace);
     expect(navigationViews(view).find((v) => v.name === "Activity")?.href).toBe(
       canManageWorkspace ? "/w/team/activity" : undefined,
     );
@@ -71,4 +75,16 @@ test("[control:b23-web-channel-audit] only administrators can open Activity and 
       }),
     ).toBe(false);
   }
+});
+
+test("[control:pending-answer-place] an AI names the place of a held answer as the navigation shows it", () => {
+  const place = workspaceNavigation({
+    view: viewOf(false),
+    hasOwnedAgents: true,
+  }).flatMap(({ name, views }) =>
+    views
+      .filter(({ href }) => href.endsWith("/knowledge"))
+      .map((item) => `${name}, then ${item.name}`),
+  );
+  expect(place).toEqual([HELD_TEXT_PLACE]);
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -15,11 +16,13 @@ import {
   planProductionDeploy,
   readChangedFilesSinceBase,
   resolveScannerDiffBase,
+  SCANNER_LOOKS,
   shouldDeployDatabase,
   shouldDeployScanner,
   shouldPublishCli,
   verifyApiReadiness,
   verifyLiveHealthAndReadiness,
+  verifyScanner,
 } from "../tooling/deploy";
 import { isRecord } from "@nech/runtime";
 import { gitEnvironment } from "../tooling/git-environment";
@@ -537,6 +540,94 @@ describe("deploy workflow security and rollout ordering", () => {
   });
 });
 
+describe("[control:cd-database-address] the job that brings the migrations to the database", () => {
+  const workflow: unknown = Bun.YAML.parse(
+    readFileSync(join(REPO_ROOT, ".github", "workflows", "deploy.yml"), "utf8"),
+  );
+  const jobs =
+    isRecord(workflow) && isRecord(workflow.jobs) ? workflow.jobs : {};
+  const job = jobs["db-migrate"];
+  if (!isRecord(job) || !Array.isArray(job.steps))
+    throw new Error("The workflow has no job db-migrate with steps");
+  const push = job.steps
+    .filter(isRecord)
+    .find(({ name }) => name === "Push Supabase database migrations");
+  if (push === undefined || typeof push.run !== "string")
+    throw new Error("The job db-migrate has no command");
+  const command = push.run;
+
+  function run(settings: Readonly<Record<string, string>>) {
+    const folder = mkdtempSync(join(tmpdir(), "nech-db-migrate-"));
+    try {
+      const seen = join(folder, "arguments");
+      writeFileSync(
+        join(folder, "supabase"),
+        `#!/bin/bash\nprintf '%s\\n' "$@" > "${seen}"\n`,
+        { mode: 0o755 },
+      );
+      const result = Bun.spawnSync(["bash", "-e", "-c", command], {
+        env: { PATH: `${folder}:${process.env.PATH ?? ""}`, ...settings },
+      });
+      return {
+        exitCode: result.exitCode,
+        log: result.stdout.toString(),
+        arguments: existsSync(seen)
+          ? readFileSync(seen, "utf8").trimEnd().split("\n")
+          : [],
+      };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  test("it asks the pooler with the password of the database, and needs no token of a person", () => {
+    expect(push.env).toEqual({
+      SUPABASE_DB_PASSWORD: "${{ secrets.SUPABASE_DB_PASSWORD }}",
+      SUPABASE_POOLER_HOST: "${{ vars.SUPABASE_POOLER_HOST }}",
+      SUPABASE_PROJECT_REF: "${{ vars.SUPABASE_PROJECT_REF }}",
+    });
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a/b@c:d?e#f%g h&i$j",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.arguments).toEqual([
+      "db",
+      "push",
+      "--workdir",
+      "packages/supabase",
+      "--remote",
+      "postgresql://postgres.abcdefghijklmnopqrst:a%2Fb%40c%3Ad%3Fe%23f%25g%20h%26i%24j@pooler.example:5432/postgres?sslmode=require",
+      "--yes",
+    ]);
+  });
+
+  test("the public log hides the encoded password before the CLI starts, and has no other text", () => {
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a/b",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+    });
+    expect(result.log).toBe("::add-mask::a%2Fb\n");
+  });
+
+  test.each([
+    "SUPABASE_DB_PASSWORD",
+    "SUPABASE_POOLER_HOST",
+    "SUPABASE_PROJECT_REF",
+  ])("it stops before the CLI starts when %s is empty", (missing) => {
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      [missing]: "",
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.arguments).toEqual([]);
+  });
+});
+
 describe("[control:public-index-job] the job that tells IndexNow about a deploy", () => {
   const deployYml = readFileSync(
     join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
@@ -626,6 +717,9 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
           { status: 200 },
         );
       }
+      if (url === "https://nech-scanner.fly.dev/health") {
+        return Response.json({ ok: true }, { status: 200 });
+      }
       if (url === "https://registry.npmjs.org/%40nech%2Fcli/0.1.0") {
         return new Response("{}", { status: 200 });
       }
@@ -640,6 +734,7 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
         api: "https://api.nech.ai",
         app: "https://app.nech.ai",
         web: "https://nech.ai",
+        scanner: "https://nech-scanner.fly.dev",
       },
       mockFetch,
     );
@@ -668,6 +763,38 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
     await expect(checkNpmVersionPublished("0.3.0", mockFetch)).rejects.toThrow(
       "HTTP 503",
     );
+  });
+
+  test("[control:cd-scanner-alarm] a release is red when the virus scanner stays down, and it waits while the scanner loads a new list", async () => {
+    const answerWith = (statuses: readonly number[]) => {
+      let looks = 0;
+      return {
+        fetch: async () => {
+          const status = statuses[Math.min(looks, statuses.length - 1)] ?? 503;
+          looks += 1;
+          return Response.json({ ok: status === 200 }, { status });
+        },
+        countLooks: () => looks,
+      };
+    };
+    const noWait = async () => {};
+    const origin = "https://nech-scanner.fly.dev";
+
+    const busy = answerWith([503, 503, 200]);
+    await verifyScanner(origin, busy.fetch, noWait);
+    expect(busy.countLooks()).toBe(3);
+
+    const down = answerWith([503]);
+    await expect(verifyScanner(origin, down.fetch, noWait)).rejects.toThrow(
+      "the virus scanner does not work",
+    );
+    expect(down.countLooks()).toBe(SCANNER_LOOKS);
+
+    const smoke = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
+      "utf8",
+    ).split("\n  smoke:")[1];
+    expect(smoke).toContain('--scanner "https://${FLY_APP_SCANNER}.fly.dev"');
   });
 
   test("[control:cd-runbook] rollout-rollback runbook documents automated main deploy order and rollback commands", () => {

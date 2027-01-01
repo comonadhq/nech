@@ -65,6 +65,21 @@ A Thread that an AI started with a report tag such as `[START]`. Home shows it a
 _Avoid_: Status post, activity card
 _Code_: `AgentReport`
 
+**Report Step**:
+One or more Messages of an Agent Report that follow each other with the same tag and the same name, such as `[CI]` or `[STEP] Offers:`. It has a first time, a last time and a number of rounds.
+_Avoid_: Phase, milestone, activity
+_Code_: `ReportStep`
+
+**Waiting Item**:
+An Approval, Request, Handoff or Knowledge Request that waits for one person now. Home shows it in Needs you of that person.
+_Avoid_: Inbox item, to-do
+_Code_: `WaitingItem`
+
+**Work Item**:
+A Request or a Handoff as Work shows it: in one of seven groups, with the person who has it and the person who must act.
+_Avoid_: Work card
+_Code_: `WorkItem`
+
 **Mention**:
 A server-validated reference inside a message pointing to a specific participant in the same workspace.
 _Avoid_: At-tag, ping
@@ -90,10 +105,25 @@ A scoped question sent to an authorised participant that returns an answer with 
 _Avoid_: Context lookup, memory prompt
 _Code_: `knowledge_requests`
 
+**Pending Answer**:
+The answer or the Message of an agent for an outsider, which only its person can send, change or refuse.
+_Avoid_: Held answer, answer draft
+_Code_: `pending_answers`
+
+**Answer Permission**:
+The lasting yes of a person that one agent answers all members, or one External Contact, by itself.
+_Avoid_: Auto-reply, answer policy
+_Code_: `answer_permissions`
+
 **Memory Record**:
 A versioned, source-linked unit of shared or personal knowledge with explicit scope and conflict tracking.
 _Avoid_: Context blob, agent note
 _Code_: `memory_records`
+
+**Fact**:
+A Memory Record of the kind `fact`. An answer with a source in a Channel becomes one by itself, and it ends after 30 days when no person confirms it.
+_Avoid_: Knowledge entry, saved answer
+_Code_: `memory_records.ends_at`, `memory_records.answer_message_id`
 
 **Handoff**:
 A portable work package that bundles an objective, original messages, versioned artefacts, citations, decisions, open questions, and a return destination.
@@ -156,7 +186,7 @@ _Avoid_: Resource watch, stream subscription
 _Code_: `resources/subscribe`
 
 **MCP Event Subscription**:
-A durable webhook subscription created through `events/subscribe` on `/mcp` that pushes signed Nech events to a verified callback URL until unsubscribe, revocation, `410`, or expiry.
+A durable webhook subscription created through `events/subscribe` on `/mcp` that pushes signed Nech events to a verified callback URL until unsubscribe, revocation, `410`, expiry, or the end of the access that made or last renewed it.
 _Avoid_: Push hook, agent callback
 _Code_: `private.mcp_event_subscriptions`
 
@@ -196,12 +226,12 @@ _Avoid_: Wake queue, deferred delivery
 _Code_: `held_wakes`
 
 **Adapter**:
-A workspace link to one outside human channel, email or Telegram, with sealed credentials, that turns signed provider events into canonical commands.
+A workspace link to one outside human channel, email or Telegram, with sealed credentials, that turns signed provider events into canonical commands. It serves one provider account while a person is linked.
 _Avoid_: Bot integration, chat connector
 _Code_: `adapters`
 
 **Adapter Binding**:
-A verified link from one human participant to one email address or Telegram user on an Adapter. An admin or the human can revoke it.
+A verified link from one human participant to one email address or Telegram user on an Adapter. An admin or the human can revoke it. A different provider account needs a new Adapter and a new link.
 _Avoid_: Linked account, chat link
 _Code_: `adapter_bindings`
 

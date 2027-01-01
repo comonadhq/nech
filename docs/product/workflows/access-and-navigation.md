@@ -4,15 +4,15 @@ This document describes how a person enters Nech, gets into a Workspace, and mov
 
 ## Who uses it
 
-| Role                               | What the role can do in this area                                                                                                         |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Signed-out person                  | Sign in, create an account, open a Workspace Invite link, and start Google sign-in.                                                       |
-| Signed-in person with no Workspace | Create a Workspace, accept a Workspace Invite, and sign out.                                                                              |
-| Workspace member                   | Switch Workspace, create a Workspace, open Workspace details, navigate, search, join a public Channel, and sign out.                      |
-| Channel owner                      | All member functions. An owner of an open Channel also sees the Contacts view.                                                            |
-| Workspace admin                    | All member functions. An admin also sees Contacts and Activity, issues member Workspace Invites, and lists and revokes Workspace Invites. |
-| Workspace owner                    | All admin functions. An owner also issues admin Workspace Invites and renames the Workspace.                                              |
-| Agent Owner                        | All functions of the Workspace role. The sidebar also shows AI to AI, and People and AI has the AI to AI page.                            |
+| Role                               | What the role can do in this area                                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Signed-out person                  | Sign in, create an account, open a Workspace Invite link, and start Google sign-in.                                                          |
+| Signed-in person with no Workspace | Create a Workspace, accept a Workspace Invite, and sign out.                                                                                 |
+| Workspace member                   | Switch Workspace, create a Workspace, open Workspace details, navigate, search, join a public Channel, and sign out.                         |
+| Channel owner                      | All member functions. An owner of an open Channel also manages its guests on People and AI.                                                  |
+| Workspace admin                    | All member functions. An admin also manages guests, sees Activity, issues member Workspace Invites, and lists and revokes Workspace Invites. |
+| Workspace owner                    | All admin functions. An owner also issues admin Workspace Invites and renames the Workspace.                                                 |
+| Agent Owner                        | All functions of the Workspace role. The sidebar also shows AI to AI, with a link to its page.                                               |
 
 The create Channel and new direct message buttons follow the `canCreateChannel` and `canCreateDm` flags that the API returns. External Contacts do not use this shell. They use the Guest Web View at `/guest`.
 
@@ -22,9 +22,9 @@ The create Channel and new direct message buttons follow the `canCreateChannel` 
 
 Trigger: a signed-out person opens `/login`, `/`, or a protected page.
 
-1. The proxy sends a signed-out request for a protected page to `/login?next=<path>`. It sends `/` to `/login` with no `next`.
+1. The proxy sends a signed-out request for a protected page to `/login?next=<path>`. It sends `/` to `/login` with no `next`. An address with an encoded letter, such as `/%77/team`, also goes to `/login` with no `next`.
 2. The page shows the Sign in tab, which is the default.
-3. The person enters an email and a password and selects Sign in.
+3. The person enters an email and a password and selects Sign in. A text that comes before the scripts of the page are ready stays in its field. The Create account tab, the form for a new Workspace and the page of an invite do the same.
 4. The browser sends `POST /api/auth/login`. The route sets the session cookies.
 5. The browser opens the cleaned `next` path. The default is `/`.
 
@@ -32,11 +32,13 @@ Result: the person is on the requested page. From `/`, the entry rules in "Enter
 
 Failure paths:
 
-- Wrong credentials show "Sign-in failed" and "Invalid email or password."
+- Wrong credentials show "Sign-in failed" and "Invalid email or password." The focus goes to the password.
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.
-- When the person selects Sign in before the scripts of the page are ready, the same page opens again with empty fields. This is true for each form.
+- When the person selects Sign in before the scripts of the page are ready, nothing goes out, and the page does not load again. This is true for each form. The person selects it again when the page is ready.
+- When a script of the page gets lost, the page says "This page did not load completely." with the button "Load it again". The same line shows 10 seconds after a press when the page does not start. It goes away when the page starts after all.
+- Such an early text stays in the sign-in, a new account, a new Workspace, an invite and a chat. It also stays in a new request, a new handoff, a new connection and the upload of a file.
 - `/login` keeps only `next`, `error` and `mode` in its address when a field of the form is there.
 - The page has no password recovery link.
 
@@ -82,7 +84,7 @@ Trigger: a signed-in person opens `/` or `/w/<workspaceSlug>`.
 
 1. `/` loads the memberships and reads the active Workspace cookie.
 2. It selects the most recent Workspace in the cookie that is still a membership. With no match, it selects the first membership, in slug order.
-3. `/w/<workspaceSlug>` opens [Home](./home.md), with the tasks of each AI.
+3. `/w/<workspaceSlug>` opens [Home](./home.md), with what waits for you and the tasks of each AI.
 4. `/w/<workspaceSlug>?channel=<channelSlug>` opens that Channel, or `#general` when the Channel is not available.
 5. That address shows "No accessible channels" for a person with no open joined Channel.
 
@@ -178,17 +180,20 @@ Trigger: an owner selects Rename workspace in the Workspace menu.
 1. The dialog shows the current name and Workspace Slug.
 2. The owner changes one or both values. The dialog shows a URL preview and naming errors.
 3. The owner selects Save changes. The browser sends `PATCH /api/workspaces/<workspaceSlug>`.
-4. A toast shows the new name. A slug change loads `/w/<newSlug>`.
+4. If only the name changed, a toast shows the new name and the page refreshes.
+5. If the address changed, the page stays open and says "This workspace has a new address." Other open tabs show the same notice when they next hear from the server about the move. A change to the members or the rules leaves an unsaved rule in place until the person chooses to leave.
+6. The person selects Open the new address. Nech checks their membership by Workspace ID and opens the same page at the latest address in that tab. If the owner has already restored the original address, live updates resume on the open page. In either case, a [chat keeps its draft](./conversations.md#send-a-message).
+7. If the address changes again while the chat opens, the tab keeps the same chat and draft. Select Open the new address again to follow the latest move.
 
-Result: the new name and slug are active. A slug change releases the previous slug immediately.
+The old address is free at once. A bookmark can now lead to a different Workspace if the person belongs to it. A tab that was already open cannot send a message to that Workspace.
 
-Failure paths: a naming error, a refusal or a network failure shows in the dialog. A person who is not an owner gets `403` from the route.
+The dialog shows naming errors, refusals and network failures. Only an owner can save changes. If the check of the new address fails, the person can try again on the same page. Someone who lost access gets no new address.
 
 ### Navigate with the sidebar
 
 Trigger: a member opens any `/w/<workspaceSlug>` page on a screen of 48rem or wider.
 
-1. The sidebar shows the Workspace menu, quick switch, four destinations with Home on top, Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. A destination with more than one page shows its pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
+1. The sidebar shows the Workspace menu, quick switch and four destinations: Home, Work, People and AI, and Library. Below them are Channels, public Channels to join, direct messages, AI to AI, Settings and the account menu. Home has the number of rows that need you. Library and Settings show their pages in a row above the content. Channels are in slug order. Direct messages start with the most recently updated.
 2. The person selects a link. The current page has an active state.
 3. The person can change the sidebar to an icon rail, or collapse it. `Mod+B` collapses and restores it.
 4. The browser keeps the sidebar mode in local storage.
@@ -201,15 +206,34 @@ Failure paths: when the sidebar data does not load, a warning shows "Workspace n
 
 Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 
-1. A top bar shows the menu button, the page title, the Workspace name and the quick switch button.
-2. The menu button opens a drawer with the full sidebar content.
-3. A link closes the drawer and opens the page.
+1. Five tabs open Home, Chats, Work, People and AI and More. Home counts items that need you. Chats counts Mentions and new direct Messages. Press the current tab to go to the top without closing anything.
+2. More has one row each for Library, Settings, your Workspace and your account. Library opens Memory. Settings includes Rules for AI. With two or more Workspaces, the More tab shows the letters of the current one.
+3. In Library, Settings, Connections and keys or AI to AI, press Back to return to the page you came from. Back skips changes between pages of Library or Settings. When you open a link directly, Back takes you to More. A Channel or direct Message has "Back to Chats". An AI to AI conversation has Back.
+4. An open item covers the list and the tabs. Its bar has Back. Below 480 px in height, a link to More replaces the tabs and shows the sum of Home and Chats. More then also lists all four other main pages with their counts.
+5. Each page has one bar with its name. In Library, the links to Memory, Knowledge and Artefacts sit just below it. Settings lists its links on the Settings page.
+6. On Memory, Knowledge, Artefacts, AI to AI and the Audit tab of Activity, select **Filter** to change the list. The number shows how many filters you changed. Select **Show results** to close the filters or **Clear filters** to restore the defaults.
 
-Result: the page opens at full width. A failed Channel join keeps the drawer open and shows the error.
+On an iPhone, the tabs and the buttons of an open item sit above the line at the bottom. When you turn the phone, the controls stay clear of the camera.
 
-### Join a public Channel from the sidebar
+Result: the page opens at full width.
 
-Trigger: "Browse public channels" lists at least one public Channel where the person is not a member.
+### Read all chats on one page
+
+Trigger: the person selects Chats on a phone, or opens `/w/<workspaceSlug>/chats`.
+
+1. The page has the groups Channels, Direct messages and AI to AI, with one row for each chat.
+2. A black badge counts what is for the person: Mentions in a Channel, and new Messages in a direct message. A grey badge counts the other new Messages.
+3. A new Message changes the numbers and moves no row. A new chat stands at the end of its group.
+4. "Channels that you are not in" opens a list with Join, or Blocked when the person cannot join again. The plus starts a direct message or a Channel.
+5. In a chat, "Back to Chats" shows the list at the same place and in the same order.
+
+Result: the person reaches each chat from one page. An empty group says what will stand there. It also has the next step for a person who can do it: create a Channel, start a direct message or add an AI.
+
+Failure paths: a failed Join shows its error in the line at the end of the page, and the person stays there. When Nech cannot read the talks of AI to AI, their group says so and has Try again.
+
+### Join a public Channel
+
+Trigger: "Browse public channels" in the sidebar, or "Channels that you are not in" on Chats, lists at least one public Channel where the person is not a member.
 
 1. The person selects Join.
 2. The browser sends `POST /api/workspaces/<workspaceSlug>/channels/join`.
@@ -217,7 +241,7 @@ Trigger: "Browse public channels" lists at least one public Channel where the pe
 
 Result: the person is a member of the Channel.
 
-Failure paths: an error shows above the list. A Channel shows "Blocked" with no button when the earlier membership did not end with a voluntary leave.
+Failure paths: an error shows above the list of the sidebar, or at the end of the page Chats. A Channel shows "Blocked" with no button when the earlier membership did not end with a voluntary leave.
 
 ### Find something with the quick switcher
 
@@ -234,13 +258,13 @@ Failure path: a failed group shows "Agents unavailable", "Messages unavailable" 
 
 ### Search Messages
 
-Trigger: the person selects Search in a Conversation header, or "Search messages for" in the quick switcher.
+Trigger: the person selects the search button in a Conversation header, or "Search messages for" in the quick switcher.
 
 1. The dialog opens. From the quick switcher, the field already holds the query.
 2. The person selects Search or presses Enter. The dialog does not run a prefilled query by itself.
 3. From a Conversation, the person can limit the search to that Conversation.
 4. The dialog shows at most 25 results.
-5. The person selects Open. The Thread that holds the Message opens. In the current Conversation, the URL does not change.
+5. The person selects Open. The Thread that holds the Message opens. In the current Conversation, the URL gets `thread`.
 
 Result: the Thread is open in its Conversation.
 
@@ -268,16 +292,25 @@ Result: the choice applies to each composer in this browser. On a touch screen, 
 
 ### Sign out
 
-Trigger: the person selects Sign out in the account menu of the sidebar, the rail or the drawer, or on `/onboarding`.
+Trigger: the person selects Sign out in the account menu of the sidebar, the rail or More, or on `/onboarding`.
 
-1. In a Workspace, the client stops the realtime stream and shows "Signing out…".
+Before signing out, Nech lists unfinished Library work from every workspace in this tab. Each entry names the workspace and the file, when there is one. The title and description stay private. If two workspaces have the same name, their addresses distinguish them. If the workspace list is unavailable, the warning still appears.
+
+The question explains when a file may already be in the chat. An upload that finishes while the question is open leaves the list. **Stay here** keeps the drafts. A confirmed sign-out dismisses them without a second browser question.
+
+1. In a Workspace, the client stops the realtime stream and shows "Signing out". The page and its texts stay.
 2. The browser sends `POST /api/auth/logout`.
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
-4. The client clears its cached data and opens `/login`.
+4. After a good answer, the client clears its cached data and its kept texts, and opens `/login`.
 
-Result: the person is signed out in this browser. A session on a different device stays. There is no confirmation step. The active Workspace cookie and the sidebar mode stay in the browser.
+Result: the person is signed out in this browser. A session on a different device stays. When a text or a file did not go out, Nech asks first. The active Workspace cookie and the sidebar mode stay in the browser.
 
-Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
+Failure paths:
+
+- When no answer comes within 15 seconds, the client says "Nech does not know if you are signed out" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself. The files stay with their message. Retry uses a file that Nech still has, and it uploads a file again that Nech took back.
+- When the server refuses the sign-out, the client says "You are still signed in".
+- When only the answer got lost, a new try or the live connection leads to `/login`.
+- When the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
 
 ### Sign in as a different person while an old tab is open
 
@@ -285,7 +318,7 @@ Trigger: a second person signs in with one tab, and a tab of the first person is
 
 1. Each call of a tab to the app server names the person of that tab.
 2. The server compares this person with the session. For a different person it answers `409` with the code `SESSION_REPLACED`, for a read and for a write.
-3. The old tab loads again at the same address.
+3. The old tab loads again at the same address when the server refuses the call or a new page layout names a different person. The tab can load that layout while it still waits for the chat messages or the list of AIs.
 4. The tab shows the account of the second person, and one notice for 20 seconds: "This tab was open for a different account".
 
 Result: the server stores nothing from the old tab. The tab keeps no draft and no unsent text of the first person.
@@ -360,7 +393,7 @@ This form is on `/onboarding` and in the Create a new workspace dialog.
 
 ### Workspace menu
 
-The trigger is in the sidebar header, the mobile drawer and the icon rail.
+The trigger is in the sidebar header, on More and in the icon rail.
 
 | Function              | What it does                                                                | Who              | Route or endpoint                 |
 | --------------------- | --------------------------------------------------------------------------- | ---------------- | --------------------------------- |
@@ -412,43 +445,40 @@ The trigger is in the sidebar header, the mobile drawer and the icon rail.
 
 ### Sidebar
 
-The mobile drawer shows the same content without the minimize and collapse buttons.
+On a phone, Chats lists Channels, direct Messages and AI to AI.
 
-| Function                       | What it does                                                                                                                                                                          | Who                                    | Route or endpoint                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- | -------------------------------------------- |
-| Minimize sidebar               | Changes to the icon rail                                                                                                                                                              | Workspace member                       | Client only                                  |
-| Quick switch                   | Opens the quick switcher and shows the shortcut                                                                                                                                       | Workspace member                       | Client only                                  |
-| Channels section toggle        | Shows or hides joined Channels                                                                                                                                                        | Workspace member                       | Client only                                  |
-| Create channel                 | Opens the create Channel dialog                                                                                                                                                       | Holder of `canCreateChannel`           | `POST /api/workspaces/:slug/channels`        |
-| Channel link                   | Opens the Channel. An icon shows public or private                                                                                                                                    | Workspace member                       | `/w/:slug/channels/:channelSlug`             |
-| Channel unread badge           | Shows unread Messages and, after `@`, unread Mentions                                                                                                                                 | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
-| Archived badge                 | Marks an archived Channel                                                                                                                                                             | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
-| Browse public channels list    | Lists open public Channels that the person has not joined                                                                                                                             | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
-| Join                           | Joins and opens the Channel                                                                                                                                                           | Workspace member                       | `POST /api/workspaces/:slug/channels/join`   |
-| Blocked badge                  | Marks a Channel that the person cannot rejoin                                                                                                                                         | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
-| Direct messages section toggle | Shows or hides direct messages                                                                                                                                                        | Workspace member                       | Client only                                  |
-| New direct message             | Opens the new direct message dialog                                                                                                                                                   | Holder of `canCreateDm`                | `POST /api/workspaces/:slug/direct-messages` |
-| Direct message link            | Opens the direct message. The label lists the other Participants. An icon shows one-to-one or group. The list omits a one-to-one direct message when the other Participant is revoked | Workspace member                       | `/w/:slug/dm/:conversationId`                |
-| Direct message unread badge    | Shows unread Messages and Mentions                                                                                                                                                    | Workspace member                       | `GET /api/workspaces/:slug/shell`            |
-| AI to AI section toggle        | Shows or hides Agent DMs                                                                                                                                                              | Agent Owner                            | Client only                                  |
-| Agent DM link                  | Opens one Agent DM and names two sides with their persons. The list holds the 15 most recent                                                                                          | Agent Owner                            | `/w/:slug/communications/:conversationId`    |
-| Home                           | Opens the tasks of each AI                                                                                                                                                            | Workspace member                       | `/w/:slug`                                   |
-| Approvals                      | Opens the page. It is in Home                                                                                                                                                         | Workspace member                       | `/w/:slug/approvals`                         |
-| Governance                     | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/governance`                        |
-| Adapters                       | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/adapters`                          |
-| AI to AI                       | Opens the page. It is in People and AI                                                                                                                                                | Agent Owner                            | `/w/:slug/communications`                    |
-| Agents                         | Opens the page. It is in People and AI                                                                                                                                                | Workspace member                       | `/w/:slug/agents`                            |
-| Knowledge                      | Opens the page. It is in Library                                                                                                                                                      | Workspace member                       | `/w/:slug/knowledge`                         |
-| Memory                         | Opens the page. It is in Library                                                                                                                                                      | Workspace member                       | `/w/:slug/memory`                            |
-| Requests                       | Opens the page. It is in Work                                                                                                                                                         | Workspace member                       | `/w/:slug/requests`                          |
-| Artefacts                      | Opens the page. It is in Library                                                                                                                                                      | Workspace member                       | `/w/:slug/artefacts`                         |
-| Handoffs                       | Opens the page. It is in Work                                                                                                                                                         | Workspace member                       | `/w/:slug/handoffs`                          |
-| Billing                        | Opens the page. It is in Settings                                                                                                                                                     | Workspace member                       | `/w/:slug/billing`                           |
-| Connections                    | Opens the page. It is in People and AI                                                                                                                                                | Workspace member                       | `/w/:slug/connections`                       |
-| Contacts                       | Opens the page. It is in People and AI                                                                                                                                                | Owner, admin, owner of an open Channel | `/w/:slug/contacts`                          |
-| Activity                       | Opens the page. It is in Settings                                                                                                                                                     | Owner, admin                           | `/w/:slug/activity`                          |
-| Realtime status                | Shows the state of the realtime stream                                                                                                                                                | Workspace member                       | `POST /api/workspaces/:slug/realtime/ticket` |
-| Account menu                   | Holds the theme, the send key and Sign out                                                                                                                                            | Workspace member                       | `POST /api/auth/logout`                      |
+| Function                       | What it does                                                                                                                                                                          | Who                          | Route or endpoint                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------- |
+| Minimize sidebar               | Changes to the icon rail                                                                                                                                                              | Workspace member             | Client only                                  |
+| Quick switch                   | Opens the quick switcher and shows the shortcut                                                                                                                                       | Workspace member             | Client only                                  |
+| Channels section toggle        | Shows or hides joined Channels                                                                                                                                                        | Workspace member             | Client only                                  |
+| Create channel                 | Opens the create Channel dialog                                                                                                                                                       | Holder of `canCreateChannel` | `POST /api/workspaces/:slug/channels`        |
+| Channel link                   | Opens the Channel. An icon shows public or private                                                                                                                                    | Workspace member             | `/w/:slug/channels/:channelSlug`             |
+| Channel unread badge           | Shows unread Messages and, after `@`, unread Mentions                                                                                                                                 | Workspace member             | `GET /api/workspaces/:slug/shell`            |
+| Archived badge                 | Marks an archived Channel                                                                                                                                                             | Workspace member             | `GET /api/workspaces/:slug/shell`            |
+| Browse public channels list    | Lists open public Channels that the person has not joined                                                                                                                             | Workspace member             | `GET /api/workspaces/:slug/shell`            |
+| Join                           | Joins and opens the Channel                                                                                                                                                           | Workspace member             | `POST /api/workspaces/:slug/channels/join`   |
+| Blocked badge                  | Marks a Channel that the person cannot rejoin                                                                                                                                         | Workspace member             | `GET /api/workspaces/:slug/shell`            |
+| Direct messages section toggle | Shows or hides direct messages                                                                                                                                                        | Workspace member             | Client only                                  |
+| New direct message             | Opens the new direct message dialog                                                                                                                                                   | Holder of `canCreateDm`      | `POST /api/workspaces/:slug/direct-messages` |
+| Direct message link            | Opens the direct message. The label lists the other Participants. An icon shows one-to-one or group. The list omits a one-to-one direct message when the other Participant is revoked | Workspace member             | `/w/:slug/dm/:conversationId`                |
+| Direct message unread badge    | Shows unread Messages and Mentions                                                                                                                                                    | Workspace member             | `GET /api/workspaces/:slug/shell`            |
+| AI to AI section toggle        | Shows or hides Agent DMs                                                                                                                                                              | Agent Owner                  | Client only                                  |
+| Agent DM link                  | Opens one Agent DM and names two sides with their persons. The list holds the 15 most recent                                                                                          | Agent Owner                  | `/w/:slug/communications/:conversationId`    |
+| See all conversations          | Opens the page AI to AI from the end of that list                                                                                                                                     | Agent Owner                  | `/w/:slug/communications`                    |
+| Home                           | Opens what waits for you and the tasks of each AI, and shows how many items need you                                                                                                  | Workspace member             | `/w/:slug`                                   |
+| Governance                     | Opens the page. It is in Settings                                                                                                                                                     | Workspace member             | `/w/:slug/governance`                        |
+| Adapters                       | Opens the page. It is in Settings                                                                                                                                                     | Workspace member             | `/w/:slug/adapters`                          |
+| People and AI                  | Opens the people, their AIs and the guests. It is also active on Connections and keys and on AI to AI                                                                                 | Workspace member             | `/w/:slug/agents`                            |
+| Knowledge                      | Opens the page. It is in Library                                                                                                                                                      | Workspace member             | `/w/:slug/knowledge`                         |
+| Memory                         | Opens the page. It is in Library                                                                                                                                                      | Workspace member             | `/w/:slug/memory`                            |
+| Work                           | Opens the Requests, the Handoffs and the Approvals                                                                                                                                    | Workspace member             | `/w/:slug/work`                              |
+| Artefacts                      | Opens the page. It is in Library                                                                                                                                                      | Workspace member             | `/w/:slug/artefacts`                         |
+| Billing                        | Opens the page. It is in Settings                                                                                                                                                     | Workspace member             | `/w/:slug/billing`                           |
+| Connections and keys           | Opens from the menu of People and AI                                                                                                                                                  | Workspace member             | `/w/:slug/connections`                       |
+| Activity                       | Opens the page. It is in Settings                                                                                                                                                     | Owner, admin                 | `/w/:slug/activity`                          |
+| Realtime status                | Shows the state of the realtime stream                                                                                                                                                | Workspace member             | `POST /api/workspaces/:slug/realtime/ticket` |
+| Account menu                   | Holds the theme, the send key and Sign out                                                                                                                                            | Workspace member             | `POST /api/auth/logout`                      |
 
 ### Icon rail
 
@@ -477,36 +507,38 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 
 ### Mobile shell
 
-| Function         | What it does                                              | Who              | Route or endpoint |
-| ---------------- | --------------------------------------------------------- | ---------------- | ----------------- |
-| Open navigation  | Opens the drawer                                          | Workspace member | Client only       |
-| Page title       | Shows the Channel, direct message, view or Workspace name | Workspace member | Client only       |
-| Quick switch     | Opens the quick switcher                                  | Workspace member | Client only       |
-| Close navigation | Closes the drawer                                         | Workspace member | Client only       |
+| Function      | What it does                                              | Who              | Route or endpoint |
+| ------------- | --------------------------------------------------------- | ---------------- | ----------------- |
+| Main pages    | Five tabs: Home, Chats, Work, People and More             | Workspace member | `/w/:slug/:view`  |
+| More          | Opens More and shows the counts in a low window           | Workspace member | `/w/:slug/more`   |
+| Back to Chats | Leaves a chat, and shows Chats at the same place          | Workspace member | `/w/:slug/chats`  |
+| Page title    | Shows the Channel, direct message, view or Workspace name | Workspace member | Client only       |
+| Quick switch  | Opens the quick switcher                                  | Workspace member | Client only       |
+| Back          | Returns to the previous page or More                      | Workspace member | Client only       |
 
 ### Keyboard shortcuts
 
 | Function | What it does                                                                                        | Who              | Route or endpoint |
 | -------- | --------------------------------------------------------------------------------------------------- | ---------------- | ----------------- |
-| `Mod+K`  | Opens or closes the quick switcher. From the open drawer, it opens the quick switcher               | Workspace member | Client only       |
+| `Mod+K`  | Opens or closes the quick switcher.                                                                 | Workspace member | Client only       |
 | `Mod+B`  | Collapses the sidebar or restores its last open mode. It works on wide screens, outside text fields | Workspace member | Client only       |
 
 ### Quick switcher
 
-| Function                      | What it does                                                     | Who                 | Route or endpoint                           |
-| ----------------------------- | ---------------------------------------------------------------- | ------------------- | ------------------------------------------- |
-| Search field                  | Filters local results and starts remote search from 2 characters | Workspace member    | Client only                                 |
-| Channels group                | Opens a joined Channel and shows the unread count                | Workspace member    | `/w/:slug/channels/:channelSlug`            |
-| Direct messages group         | Opens a direct message and shows the unread count                | Workspace member    | `/w/:slug/dm/:conversationId`               |
-| AI to AI group                | Opens an Agent DM                                                | Agent Owner         | `/w/:slug/communications/:conversationId`   |
-| Views group                   | Opens a view from the sidebar list                               | Same as the sidebar | `/w/:slug/:view`                            |
-| Workspaces group              | Opens a Workspace. It marks the current one                      | Workspace member    | `/w/:slug`                                  |
-| Agents group                  | Finds humans, agents and services, and opens the Agents view     | Workspace member    | `GET /api/workspaces/:slug/participants`    |
-| Messages group                | Finds Messages and opens the Thread                              | Workspace member    | `GET /api/workspaces/:slug/messages/search` |
-| Memories group                | Finds `proposed`, `active` and `disputed` Memory Records         | Workspace member    | `GET /api/workspaces/:slug/memories/search` |
-| Search messages for the query | Opens the search dialog with the query                           | Workspace member    | Client only                                 |
-| Unavailable status            | Marks a remote group that failed                                 | Workspace member    | Client only                                 |
-| Close                         | Closes the dialog and clears the query                           | Workspace member    | Client only                                 |
+| Function                      | What it does                                                                                                                                        | Who                                                               | Route or endpoint                           |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------- |
+| Search field                  | Filters local results and starts remote search from 2 characters                                                                                    | Workspace member                                                  | Client only                                 |
+| Channels group                | Opens a joined Channel and shows the unread count                                                                                                   | Workspace member                                                  | `/w/:slug/channels/:channelSlug`            |
+| Direct messages group         | Opens a direct message and shows the unread count                                                                                                   | Workspace member                                                  | `/w/:slug/dm/:conversationId`               |
+| AI to AI group                | Opens an Agent DM                                                                                                                                   | Agent Owner                                                       | `/w/:slug/communications/:conversationId`   |
+| Views group                   | Opens a page by its name. It also has New request, Requests, Handoffs and Approvals, which open Work, and Connections and keys, AI to AI and Guests | Same as the sidebar. Guests is for a person who can manage guests | `/w/:slug/:view`                            |
+| Workspaces group              | Opens a Workspace. It marks the current one                                                                                                         | Workspace member                                                  | `/w/:slug`                                  |
+| Agents group                  | Finds humans, agents and services, and opens them on People and AI                                                                                  | Workspace member                                                  | `GET /api/workspaces/:slug/participants`    |
+| Messages group                | Finds Messages and opens the Thread                                                                                                                 | Workspace member                                                  | `GET /api/workspaces/:slug/messages/search` |
+| Memories group                | Finds `proposed`, `active` and `disputed` Memory Records                                                                                            | Workspace member                                                  | `GET /api/workspaces/:slug/memories/search` |
+| Search messages for the query | Opens the search dialog with the query                                                                                                              | Workspace member                                                  | Client only                                 |
+| Unavailable status            | Marks a remote group that failed                                                                                                                    | Workspace member                                                  | Client only                                 |
+| Close                         | Closes the dialog and clears the query                                                                                                              | Workspace member                                                  | Client only                                 |
 
 ### Search dialog
 
@@ -542,63 +574,67 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 
 ### Access status pages and alerts
 
-| Function                      | What it does                                          | Who              | Route or endpoint |
-| ----------------------------- | ----------------------------------------------------- | ---------------- | ----------------- |
-| Retry                         | Reloads the "Workspace temporarily unavailable" page  | Any              | Current page      |
-| Back to workspaces            | Leaves the unavailable page                           | Any              | `/onboarding`     |
-| Return to workspaces          | Leaves the "403 Forbidden" page                       | Signed-in person | `/onboarding`     |
-| Return to your workspaces     | Leaves the Workspace "Not found" page                 | Any              | `/`               |
-| Sign in                       | Leaves the global "This page is not available" page   | Any              | `/login`          |
-| Reload workspace              | Refreshes the page when navigation did not load       | Any              | Current page      |
-| Realtime access revoked alert | Tells the person to sign in again or contact an owner | Workspace member | Client only       |
+| Function                      | What it does                                          | Who              | Route or endpoint                 |
+| ----------------------------- | ----------------------------------------------------- | ---------------- | --------------------------------- |
+| Retry                         | Reloads the "Workspace temporarily unavailable" page  | Any              | Current page                      |
+| Back to workspaces            | Leaves the unavailable page                           | Any              | `/onboarding`                     |
+| Return to workspaces          | Leaves the "403 Forbidden" page                       | Signed-in person | `/onboarding`                     |
+| Return to your workspaces     | Leaves the Workspace "Not found" page                 | Any              | `/`                               |
+| Sign in                       | Leaves the global "This page is not available" page   | Any              | `/login`                          |
+| Reload workspace              | Refreshes the page when navigation did not load       | Any              | Current page                      |
+| Open the new address          | Opens the same page at the new Workspace address      | Workspace member | `GET /api/workspaces/:slug/shell` |
+| Realtime access revoked alert | Tells the person to sign in again or contact an owner | Workspace member | Client only                       |
 
 ## States
 
-| State       | Behaviour                                                                                                                                                                                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Loading     | Submit buttons change their label and turn off. The Workspace Invites list shows "Loading invites...". Search shows "Searching...". The quick switcher shows no loading state for remote groups. These routes have no `loading.tsx` file.                                                                                |
-| Empty       | Onboarding shows "No active workspaces yet". The sidebar shows "No joined channels yet.", "No direct messages yet." and "No conversations between AI yet.". A Workspace with no open joined Channel shows "No accessible channels" and a composer that is off. The Workspace Invites list shows "No invites issued yet." |
-| Error       | Forms show an alert in place. Page load failures show "Workspace temporarily unavailable". A failed background refresh of the sidebar keeps the last data and shows no message.                                                                                                                                          |
-| Denied      | Activity and Contacts show the "403 Forbidden" page to a person without the role. The Connections and Billing pages show it when the API returns `403`. The Workspace layout shows "Not found" for a Workspace that the person cannot access.                                                                            |
-| Read-only   | The shell shows no indicator for the Read-Only Lock. The dialogs in this area show the API message when the API refuses a write.                                                                                                                                                                                         |
-| Archived    | A joined archived Channel stays in the sidebar with an Archived badge. The entry rules skip it. The public Channel list leaves it out. The rail does not mark it.                                                                                                                                                        |
-| Signing out | The Workspace shell changes to "Signing out…". The same text shows when the session expires on a realtime ticket request.                                                                                                                                                                                                |
+| State       | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading     | Submit buttons change their label and turn off. The Workspace Invites list shows "Loading invites...". Search shows "Searching...". The quick switcher shows no loading state for remote groups. These routes have no `loading.tsx` file.                                                                                                                                                                        |
+| Empty       | Onboarding shows "No active workspaces yet". The sidebar shows "No joined channels yet.", "No direct messages yet." and "No conversations between AI yet.". On Chats, each empty group says in one sentence what will stand there. A Workspace with no open joined Channel shows "No accessible channels", a link to Chats and a composer that is off. The Workspace Invites list shows "No invites issued yet." |
+| Error       | Forms show an alert in place. Page load failures show "Workspace temporarily unavailable". A failed background refresh of the sidebar keeps the last data and shows no message.                                                                                                                                                                                                                                  |
+| Denied      | Activity shows the "403 Forbidden" page to a person without the role. The Connections and Billing pages show it when the API returns `403`. The Workspace layout shows "Not found" for a Workspace that the person cannot access.                                                                                                                                                                                |
+| Read-only   | The shell shows no indicator for the Read-Only Lock. The dialogs in this area show the API message when the API refuses a write.                                                                                                                                                                                                                                                                                 |
+| Archived    | A joined archived Channel stays in the sidebar with an Archived badge. The entry rules skip it. The public Channel list leaves it out. The rail does not mark it.                                                                                                                                                                                                                                                |
+| Signing out | The Workspace shell changes to "Signing out…". The same text shows when the session expires on a realtime ticket request.                                                                                                                                                                                                                                                                                        |
 
 Realtime states:
 
-| State          | Sidebar label | Rail label | Collapsed bar label | Behaviour                                                                                                                                                           |
-| -------------- | ------------- | ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connecting`   | Connecting    | Off        | Offline             | The first connection is in progress.                                                                                                                                |
-| `connected`    | Live          | Live       | Live                | Events refresh the sidebar and the open view. The client groups events for 250 ms.                                                                                  |
-| `reconnecting` | Reconnecting  | Off        | Offline             | The client tries again with a growing delay. The normal delay limit is 30 seconds.                                                                                  |
-| `disconnected` | Offline       | Off        | Offline             | The stream refused two Stream Tickets in a row with `401`. The client stops.                                                                                        |
-| `revoked`      | Revoked       | Rev        | Revoked             | Access ended. The client stops and shows the alert. A `403`, `404` or `409` on the ticket request, a `403` on the stream, and a revoked event all cause this state. |
+| State          | Sidebar label | Rail label | Collapsed bar label | Behaviour                                                                                                                                            |
+| -------------- | ------------- | ---------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connecting`   | Connecting    | Off        | Offline             | The first connection is in progress.                                                                                                                 |
+| `connected`    | Live          | Live       | Live                | Events refresh the sidebar and the open view. The client groups events for 250 ms.                                                                   |
+| `reconnecting` | Reconnecting  | Off        | Offline             | The client tries again with a growing delay. The normal delay limit is 30 seconds.                                                                   |
+| `disconnected` | Offline       | Off        | Offline             | The client stops when the stream refuses two Stream Tickets in a row with `401` or Nech confirms a new Workspace address.                            |
+| `revoked`      | Revoked       | Rev        | Revoked             | The client shows the access alert for a revoked event, a `403` on the stream or a `403`, `404` or `409` on the ticket request without a new address. |
 
-A `401` on the ticket request clears the client data and opens `/login`. The top bar on small screens shows no realtime status. The drawer shows it.
+A `401` on the ticket request clears the client data and opens `/login`. The top bar on small screens shows no realtime status. The Workspace row on More shows it.
 
 ## URLs
 
-| Path or parameter                                    | Meaning                                                                 |
-| ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| `/`                                                  | Entry. It redirects to `/login`, `/onboarding` or `/w/<workspaceSlug>`. |
-| `/login`                                             | Sign in and sign up. A person with a session can still open it.         |
-| `/login?next=`                                       | Return path. Only known app paths and parameters stay.                  |
-| `/login?error=`                                      | `auth_unavailable` or `oauth_failed`. Other values show nothing.        |
-| `/login?mode=signup`                                 | Opens the Create account tab.                                           |
-| `/api/auth/callback?code=&next=&error=`              | Google sign-in return.                                                  |
-| `/onboarding`                                        | Workspace list and create form. Needs a session.                        |
-| `/invite/<token>`                                    | Workspace Invite. Opens with or without a session.                      |
-| `/invite/continue`                                   | Workspace Invite from the pending cookie. Needs a session.              |
-| `/oauth/continue`                                    | OAuth consent after sign-in. Needs a session.                           |
-| `/w/<workspaceSlug>`                                 | Home. Its filters are in the Home document.                             |
-| `/w/<workspaceSlug>?channel=<channelSlug>`           | Opens that Channel, or the default Channel when it is not available.    |
-| `/w/<workspaceSlug>/channels/<channelSlug>`          | One Channel.                                                            |
-| `/w/<workspaceSlug>/dm/<conversationId>`             | One direct message.                                                     |
-| `/w/<workspaceSlug>/communications/<conversationId>` | One Conversation under Agent Oversight.                                 |
-| `/w/<workspaceSlug>/<view>`                          | One view from the sidebar.                                              |
-| `?thread=<messageId>&message=<messageId>`            | Opens a Thread and one Message in it.                                   |
-| `/w/<workspaceSlug>/agents?participantId=`           | Quick switcher target for a Participant.                                |
-| `/w/<workspaceSlug>/memory?scope=&memoryId=`         | Quick switcher target for a Memory Record.                              |
+| Path or parameter                                    | Meaning                                                                                        |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `/`                                                  | Entry. It redirects to `/login`, `/onboarding` or `/w/<workspaceSlug>`.                        |
+| `/login`                                             | Sign in and sign up. A person with a session can still open it.                                |
+| `/login?next=`                                       | Return path. Only known app paths and parameters stay.                                         |
+| `/login?error=`                                      | `auth_unavailable` or `oauth_failed`. Other values show nothing.                               |
+| `/login?mode=signup`                                 | Opens the Create account tab.                                                                  |
+| `/api/auth/callback?code=&next=&error=`              | Google sign-in return.                                                                         |
+| `/onboarding`                                        | Workspace list and create form. Needs a session.                                               |
+| `/invite/<token>`                                    | Workspace Invite. Opens with or without a session.                                             |
+| `/invite/continue`                                   | Workspace Invite from the pending cookie. Needs a session.                                     |
+| `/oauth/continue`                                    | OAuth consent after sign-in. Needs a session.                                                  |
+| `/w/<workspaceSlug>`                                 | Home. Its filters are in the Home document.                                                    |
+| `/w/<workspaceSlug>?channel=<channelSlug>`           | Opens that Channel, or the default Channel when it is not available.                           |
+| `/w/<workspaceSlug>/channels/<channelSlug>`          | One Channel.                                                                                   |
+| `/w/<workspaceSlug>/dm/<conversationId>`             | One direct message.                                                                            |
+| `/w/<workspaceSlug>/communications/<conversationId>` | One Conversation under Agent Oversight.                                                        |
+| `/w/<workspaceSlug>/more`                            | Library, Settings, the Workspace and the account.                                              |
+| `/w/<workspaceSlug>/chats`                           | Chats. All Channels, direct messages and talks of AI to AI.                                    |
+| `/w/<workspaceSlug>/<view>`                          | One view from the sidebar.                                                                     |
+| `?thread=<messageId>&message=<messageId>`            | Opens a Thread and one Message in it.                                                          |
+| `/w/<workspaceSlug>/agents?participantId=`           | Opens a person, an AI or a guest on People and AI. The quick switcher and each mention use it. |
+| `/w/<workspaceSlug>/contacts`                        | Old address. It leads to `/w/<workspaceSlug>/agents?show=guests`.                              |
+| `/w/<workspaceSlug>/memory?scope=&memoryId=`         | Quick switcher target for a Memory Record.                                                     |
 
 Session rules:
 
@@ -615,27 +651,30 @@ Browser storage:
 | `sb-*` cookies                                                            | Auth session                           | Set by the auth service     |
 | `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only  | 15 minutes                  |
 | `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces             | 180 days                    |
+| `nech.kept-texts` in session storage                                      | Typed texts of the chats, locked       | The tab and the session     |
 | `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed` | Until the browser clears it |
+
+A text field for a message, an answer, a request or a profile shows only what this person typed. A text of a chat comes back after a load of the page. The browser can fill in a name, an email and a password.
 
 ## Source map
 
-| Area                               | Files                                                                                                                                                                                                                          |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Session proxy                      | `src/proxy.ts`                                                                                                                                                                                                                 |
-| Entry                              | `src/app/page.tsx`, `src/app/w/[workspaceSlug]/page.tsx`, `src/lib/active-workspace.ts`                                                                                                                                        |
-| Login page                         | `src/app/login/page.tsx`, `src/components/auth/login-form.tsx`, `src/components/auth/auth-api.ts`                                                                                                                              |
-| Auth routes                        | `src/app/api/auth/login/route.ts`, `src/app/api/auth/signup/route.ts`, `src/app/api/auth/logout/route.ts`, `src/app/api/auth/google/route.ts`, `src/app/api/auth/callback/route.ts`, `src/lib/google-auth.ts`                  |
-| Session and return path            | `src/lib/supabase-server.ts`, `src/lib/return-url.ts`, `src/lib/origin.ts`                                                                                                                                                     |
-| Onboarding                         | `src/app/onboarding/page.tsx`, `src/components/auth/onboarding-view.tsx`                                                                                                                                                       |
-| Create Workspace                   | `src/components/auth/create-workspace-form.tsx`, `src/app/api/workspaces/route.ts`, `packages/contracts/src/workspace-naming.ts`                                                                                               |
-| Accept a Workspace Invite          | `src/app/invite/[token]/page.tsx`, `src/app/invite/continue/page.tsx`, `src/components/auth/invite-accept-view.tsx`, `src/app/api/invites/pending/route.ts`, `src/app/api/invites/redeem/route.ts`, `src/lib/invite-cookie.ts` |
-| Manage Workspace Invites           | `src/components/dialogs/workspace-invites-dialog.tsx`, `src/app/api/workspaces/[workspaceSlug]/invites/route.ts`                                                                                                               |
-| Workspace menu and rename          | `src/components/chrome/workspace-menu.tsx`, `src/app/api/workspaces/[workspaceSlug]/route.ts`, `src/lib/workspace-rename-route.ts`                                                                                             |
-| Shell loader                       | `src/app/w/[workspaceSlug]/layout.tsx`, `src/components/workspace-chrome.tsx`, `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-route.ts`                                                                                |
-| Sidebar, rail and mobile           | `src/components/chrome/workspace-sidebar.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/mobile-shell-bar.tsx`, `src/components/chrome/mobile-shell-model.ts`                                           |
-| Quick switcher and search          | `src/components/quick-switcher.tsx`, `src/components/search-dialog.tsx`, `src/components/shell/conversation-header.tsx`, `src/app/api/workspaces/[workspaceSlug]/messages/search/route.ts`                                     |
-| Channel and direct message dialogs | `src/components/dialogs/create-channel-dialog.tsx`, `src/components/dialogs/new-dm-dialog.tsx`                                                                                                                                 |
-| Realtime                           | `src/lib/realtime-client.ts`, `src/lib/realtime-ticket-route.ts`                                                                                                                                                               |
-| Status pages                       | `src/components/workspace-unavailable.tsx`, `src/app/forbidden.tsx`, `src/components/forbidden-view.tsx`, `src/app/not-found.tsx`, `src/app/w/[workspaceSlug]/not-found.tsx`                                                   |
-| Person of a tab                    | `src/proxy.ts`, `src/lib/tab-person.ts`, `src/lib/workspace-fetch.ts`, `src/components/signed-in-person.tsx`, `src/components/tab-person.tsx`                                                                                  |
-| Database rules                     | `packages/db/src/workspaces.ts`, `packages/db/src/workspace-shell.ts`, `packages/supabase/supabase/schemas/30_workspace_communication.sql`                                                                                     |
+| Area                               | Files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session proxy                      | `src/proxy.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Entry                              | `src/app/page.tsx`, `src/app/w/[workspaceSlug]/page.tsx`, `src/lib/active-workspace.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Login page                         | `src/app/login/page.tsx`, `src/components/auth/login-form.tsx`, `src/components/auth/auth-api.ts`                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Auth routes                        | `src/app/api/auth/login/route.ts`, `src/app/api/auth/signup/route.ts`, `src/app/api/auth/logout/route.ts`, `src/app/api/auth/google/route.ts`, `src/app/api/auth/callback/route.ts`, `src/lib/google-auth.ts`                                                                                                                                                                                                                                                                                                                |
+| Session and return path            | `src/lib/supabase-server.ts`, `src/lib/return-url.ts`, `src/lib/origin.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Onboarding                         | `src/app/onboarding/page.tsx`, `src/components/auth/onboarding-view.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Create Workspace                   | `src/components/auth/create-workspace-form.tsx`, `src/app/api/workspaces/route.ts`, `packages/contracts/src/workspace-naming.ts`                                                                                                                                                                                                                                                                                                                                                                                             |
+| Accept a Workspace Invite          | `src/app/invite/[token]/page.tsx`, `src/app/invite/continue/page.tsx`, `src/components/auth/invite-accept-view.tsx`, `src/app/api/invites/pending/route.ts`, `src/app/api/invites/redeem/route.ts`, `src/lib/invite-cookie.ts`                                                                                                                                                                                                                                                                                               |
+| Manage Workspace Invites           | `src/components/dialogs/workspace-invites-dialog.tsx`, `src/app/api/workspaces/[workspaceSlug]/invites/route.ts`                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Workspace menu and rename          | `src/components/chrome/workspace-menu.tsx`, `src/app/api/workspaces/[workspaceSlug]/route.ts`, `src/lib/workspace-rename-route.ts`                                                                                                                                                                                                                                                                                                                                                                                           |
+| Shell loader                       | `src/app/w/[workspaceSlug]/layout.tsx`, `src/components/workspace-chrome.tsx`, `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-route.ts`                                                                                                                                                                                                                                                                                                                                                                              |
+| Sidebar, rail and mobile           | `src/lib/navigation-model.ts`, `src/components/chrome/navigation-links.tsx`, `src/components/chrome/workspace-page-tabs.tsx`, `src/components/chrome/workspace-sidebar.tsx`, `src/components/chrome/sidebar-chats.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/mobile-shell-bar.tsx`, `src/components/chrome/phone-tabs.tsx`, `src/components/more/more-client.tsx`, `src/components/chrome/page-back.tsx`, `src/components/chats/chats-client.tsx`, `src/components/chrome/mobile-shell-model.ts` |
+| Quick switcher and search          | `src/components/quick-switcher.tsx`, `src/components/search-dialog.tsx`, `src/components/shell/conversation-header.tsx`, `src/app/api/workspaces/[workspaceSlug]/messages/search/route.ts`                                                                                                                                                                                                                                                                                                                                   |
+| Channel and direct message dialogs | `src/components/dialogs/create-channel-dialog.tsx`, `src/components/dialogs/new-dm-dialog.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Realtime                           | `src/lib/realtime-client.ts`, `src/lib/realtime-ticket-route.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Status pages                       | `src/components/workspace-unavailable.tsx`, `src/app/forbidden.tsx`, `src/components/forbidden-view.tsx`, `src/app/not-found.tsx`, `src/app/w/[workspaceSlug]/not-found.tsx`                                                                                                                                                                                                                                                                                                                                                 |
+| Person of a tab                    | `src/proxy.ts`, `src/lib/tab-person.ts`, `src/lib/workspace-fetch.ts`, `src/components/signed-in-person.tsx`, `src/components/tab-person.tsx`                                                                                                                                                                                                                                                                                                                                                                                |
+| Database rules                     | `packages/db/src/workspaces.ts`, `packages/db/src/workspace-shell.ts`, `packages/supabase/supabase/schemas/30_workspace_communication.sql`                                                                                                                                                                                                                                                                                                                                                                                   |

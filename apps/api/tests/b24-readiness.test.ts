@@ -11,6 +11,7 @@ import {
   finishRequest,
   startDrain,
   cachedStorageProbe,
+  firstPictureProbe,
 } from "../src/readiness";
 
 test("[control:b24-readiness] serves independent liveness and waits for each admission during drain", async () => {
@@ -21,7 +22,12 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
     async () => ++reads === 1,
     () => now,
   );
-  const probes = { db: async () => true, realtime: () => true, storage };
+  const probes = {
+    db: async () => true,
+    realtime: () => true,
+    storage,
+    pictures: async () => true,
+  };
   const health = healthResponse();
   expect([
     health.status,
@@ -34,7 +40,13 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
     200,
     {
       ok: true,
-      checks: { db: true, realtime: true, storage: true, draining: false },
+      checks: {
+        db: true,
+        realtime: true,
+        storage: true,
+        pictures: true,
+        draining: false,
+      },
     },
   ]);
   const first = admitRequest(drain);
@@ -53,7 +65,13 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
     503,
     {
       ok: false,
-      checks: { db: true, realtime: true, storage: true, draining: true },
+      checks: {
+        db: true,
+        realtime: true,
+        storage: true,
+        pictures: true,
+        draining: true,
+      },
     },
     1,
   ]);
@@ -76,11 +94,17 @@ test("[control:b24-readiness] serves independent liveness and waits for each adm
   );
   expect(await failed.json()).toEqual({
     ok: false,
-    checks: { db: false, realtime: true, storage: false, draining: true },
+    checks: {
+      db: false,
+      realtime: true,
+      storage: false,
+      pictures: true,
+      draining: true,
+    },
   });
 });
 
-test("drain refuses new traffic while an admitted response stream is open", async () => {
+test("[control:lost-release] drain refuses new traffic while an admitted response stream is open", async () => {
   const db = createRlsDb({ connectionString: "postgresql://localhost/test" });
   const runtime = createProcessRuntime(createRlsProcessLayer(db));
   const drain = createDrainState();
@@ -97,6 +121,7 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
       db: async () => true,
       realtime: () => true,
       storage: async () => true,
+      pictures: async () => true,
     },
   });
   const body = Promise.withResolvers<void>();
@@ -120,18 +145,29 @@ test("drain refuses new traffic while an admitted response stream is open", asyn
     const drained = startDrain(drain, 5000).then(() => {
       drainedSettled = true;
     });
-    const refused = await app.request("/openapi.json");
-    expect([
-      refused.status,
-      refused.headers.get("Retry-After"),
-      refused.headers.get("Connection"),
-      await refused.json(),
-    ]).toEqual([
-      503,
-      "1",
-      "close",
-      { error: { code: "STORAGE_UNAVAILABLE", message: "server draining" } },
-    ]);
+    for (const [path, message] of [
+      [
+        "/openapi.json",
+        "Nech restarts for a release. Nothing was saved. Try again after 1 second.",
+      ],
+      [
+        "/mcp",
+        "Nech restarts for a release and did not start this call. Send the same call again after 1 second.",
+      ],
+    ] as const) {
+      const refused = await app.request(path);
+      expect([
+        refused.status,
+        refused.headers.get("Retry-After"),
+        refused.headers.get("Connection"),
+        await refused.json(),
+      ]).toEqual([
+        503,
+        "1",
+        "close",
+        { error: { code: "STORAGE_UNAVAILABLE", message } },
+      ]);
+    }
     const health = await app.request("/health");
     expect([health.status, await health.json()]).toEqual([200, { ok: true }]);
     expect((await app.request("/ready")).status).toBe(503);
@@ -168,6 +204,7 @@ test("buffered JSON responses release drain admission even when the caller drops
       db: async () => true,
       realtime: () => true,
       storage: async () => true,
+      pictures: async () => true,
     },
   });
   try {
@@ -197,6 +234,7 @@ test("drain holds admission for a tRPC application/jsonl stream that carries con
       db: async () => true,
       realtime: () => true,
       storage: async () => true,
+      pictures: async () => true,
     },
   });
   const body = Promise.withResolvers<void>();
@@ -237,6 +275,56 @@ test("drain holds admission for a tRPC application/jsonl stream that carries con
   }
 });
 
+test("[control:ready-first-picture] a machine is ready only after its first picture, says one time why not, and draws no second one", async () => {
+  let now = 0;
+  let isDrawn = false;
+  let draws = 0;
+  const lines: string[] = [];
+  const pictures = firstPictureProbe(
+    async () => {
+      draws += 1;
+      if (draws === 2) throw new Error("EAGAIN");
+      return isDrawn
+        ? { ok: true, value: null }
+        : { ok: false, error: "The kernel refused the limits." };
+    },
+    (reason) => lines.push(reason),
+    () => now,
+  );
+  const ready = async () => {
+    const response = await evaluateReadiness(
+      {
+        db: async () => true,
+        realtime: () => true,
+        storage: async () => true,
+        pictures,
+      },
+      createDrainState(),
+    );
+    return [response.status, (await response.json()).checks.pictures];
+  };
+  expect(await ready()).toEqual([503, false]);
+  expect(await ready()).toEqual([503, false]);
+  expect([draws, lines]).toEqual([1, ["The kernel refused the limits."]]);
+  now = 10_000;
+  expect(await ready()).toEqual([503, false]);
+  expect([draws, lines]).toEqual([
+    2,
+    ["The kernel refused the limits.", "The picture process could not start."],
+  ]);
+  now = 15_000;
+  expect(await ready()).toEqual([503, false]);
+  now = 20_000;
+  expect(await ready()).toEqual([503, false]);
+  expect([draws, lines.length]).toEqual([3, 2]);
+  now = 30_000;
+  isDrawn = true;
+  expect(await ready()).toEqual([200, true]);
+  now = 1_000_000;
+  expect(await ready()).toEqual([200, true]);
+  expect(draws).toBe(4);
+});
+
 test("the server probe reads its runtime pool and follows the live listener", async () => {
   const handle = createApiServerFromEnv({
     DATABASE_URL: RUNTIME_URL,
@@ -257,7 +345,13 @@ test("the server probe reads its runtime pool and follows the live listener", as
       "no-store",
       {
         ok: false,
-        checks: { db: true, realtime: false, storage: true, draining: false },
+        checks: {
+          db: true,
+          realtime: false,
+          storage: true,
+          pictures: true,
+          draining: false,
+        },
       },
     ]);
     await handle.startRealtime();
@@ -266,7 +360,13 @@ test("the server probe reads its runtime pool and follows the live listener", as
       "no-store",
       {
         ok: true,
-        checks: { db: true, realtime: true, storage: true, draining: false },
+        checks: {
+          db: true,
+          realtime: true,
+          storage: true,
+          pictures: true,
+          draining: false,
+        },
       },
     ]);
   } finally {

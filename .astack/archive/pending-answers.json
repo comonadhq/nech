@@ -1,0 +1,609 @@
+{
+  "version": 1,
+  "change": "pending-answers",
+  "base": "372758ef31f7ce13048ba034de8adf70fb98e9e2",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/speed-and-release.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/archive/conversation-read-rules.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/pending-answers-links.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/proof/conversation-read-rules.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": ".astack/proof/pending-answers.json",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/a2a.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/mcp-answer-format.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/m5-b14-acceptance.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/m5-b16-cli-acceptance.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-answer-format.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-instructions.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/ai.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/answer-permissions/route.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/route.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agent-profile-card.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/answer-permissions.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/decision-notice.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-text.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers-api.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/b23-navigation.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0059-each-mcp-tool-says-what-it-does.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B01.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "formal/PendingAnswer.cfg",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "formal/PendingAnswer.tla",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/application/src/knowledge.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/answer-waits.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/knowledge.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/pending-answers.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b14-knowledge.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-policy-parity.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/migration-locks.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/pending-answers.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/src/knowledge.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/runtime/tests/b14-knowledge.test-d.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270116000100_pending_answers.sql",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99ze_pending_answers.sql",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "HOLD-OUTSIDE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B01.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingAnswer"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Agent Owner",
+      "External Contact",
+      "History Window",
+      "Knowledge Request",
+      "Pending Answer",
+      "Answer Permission"
+    ],
+    "invariants": [
+      {
+        "name": "No text goes to an outsider before a yes or a permission",
+        "modelRef": "NoTextBeforeAYes"
+      },
+      {
+        "name": "Only the person of the AI decides",
+        "modelRef": "OnlyThePersonDecides"
+      },
+      {
+        "name": "A yes counts only for the text and the readers that the person saw",
+        "modelRef": "AYesCoversWhatThePersonSaw"
+      },
+      {
+        "name": "One question gets one answer",
+        "modelRef": "OneAnswer"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/pending-answers-links.json",
+      "criteria": [
+        "HOLD-OUTSIDE-01",
+        "HOLD-FREE-01",
+        "HOLD-DECIDE-01",
+        "HOLD-PERSON-01",
+        "HOLD-ALWAYS-01",
+        "HOLD-AROUND-01",
+        "HOLD-PAGE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Who counts as an outsider, where the waiting text stands, and how a yes becomes the answer of the AI.",
+    "callersKnow": [
+      "An answer can wait, and then its reply has waitsForPerson and no Message.",
+      "The person sends back the key of what they saw, and a different state refuses the press."
+    ],
+    "deletionTest": "Without the module, each door and each client must know the persons, the readers and the permissions of an answer.",
+    "alternatives": [
+      {
+        "name": "An Approval for each answer",
+        "rejectedBecause": "Each member of the chat reads its parameters before the decision, and the person is often no member."
+      },
+      {
+        "name": "A new state of the question",
+        "rejectedBecause": "An older API and web app refuse the full list when one question has an unknown state."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "answerKnowledgeRequestInTx"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "listPendingAnswersInTx"
+        },
+        "modelAction": "Look"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "endAnswerPermissionInTx"
+        },
+        "modelAction": "EndPermission"
+      }
+    ],
+    "omitted": [
+      "The trigger that refuses a Message in the place of the answer. The database test covers each way.",
+      "The permission for the full Workspace. The test proves that a guest who reads ends its reach.",
+      "The end of a question. The test proves that the waiting text goes away."
+    ]
+  },
+  "model": {
+    "module": "formal/PendingAnswer.tla",
+    "config": "formal/PendingAnswer.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One AI, two persons, two guests and one question at a time. A new question starts only after an answer went out."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NobodyInheritsAText",
+      "NoTextBeforeAYes",
+      "OnlyThePersonDecides",
+      "AYesCoversWhatThePersonSaw",
+      "OneAnswer"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PendingAnswer.tla",
+      "action": "Answer",
+      "original": "answer' = IF Waits THEN \"waiting\" ELSE \"out\"\n  /\\ waitsFor' = IF Waits THEN owner ELSE \"nobody\"\n  /\\ sent' = IF Waits THEN sent ELSE sent + 1\n  /\\ sentTo' = IF Waits THEN sentTo ELSE Audience\n  /\\ sentFor' = IF Waits THEN sentFor ELSE owner",
+      "replacement": "answer' = \"out\"\n  /\\ waitsFor' = \"nobody\"\n  /\\ sent' = sent + 1\n  /\\ sentTo' = Audience\n  /\\ sentFor' = owner",
+      "defect": "N01: An answer that goes out with no question to the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextBeforeAYes"
+      }
+    },
+    {
+      "file": "formal/PendingAnswer.tla",
+      "action": "Refuse",
+      "original": "person = owner",
+      "replacement": "person \\in People",
+      "defect": "N02: A different person who decides",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyThePersonDecides"
+      }
+    },
+    {
+      "file": "formal/PendingAnswer.tla",
+      "action": "Send",
+      "original": "seen[person] = Audience",
+      "replacement": "seen[person] # {}",
+      "defect": "N03: A press that also covers a guest who came later",
+      "expect": {
+        "kind": "invariant",
+        "name": "AYesCoversWhatThePersonSaw"
+      }
+    },
+    {
+      "file": "formal/PendingAnswer.tla",
+      "action": "Send",
+      "original": "answer' = \"out\"\n  /\\ waitsFor' = \"nobody\"",
+      "replacement": "answer' = answer\n  /\\ waitsFor' = waitsFor",
+      "defect": "N04: A second press that sends the answer again",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneAnswer"
+      }
+    },
+    {
+      "file": "formal/PendingAnswer.tla",
+      "action": "GiveAway",
+      "original": "answer' = IF answer = \"waiting\" THEN \"none\" ELSE answer",
+      "replacement": "answer' = answer",
+      "defect": "N05: A new person who inherits the waiting text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyInheritsAText"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the decision, and not the rights of the database.",
+    "The rule covers the answer to a question. The ADR names the texts that stay an instruction."
+  ]
+}

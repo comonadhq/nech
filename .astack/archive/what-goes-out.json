@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "change": "what-goes-out",
+  "base": "7b20401e13e0406ed336012a16b024d9534a649e",
+  "scope": [
+    {
+      "path": ".astack/archive/one-file-address.json",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": ".astack/proof/one-file-address.json",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": ".astack/proof/what-goes-out.json",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": ".astack/reply-is-answer-links.json",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/app/e2e/guest-files.spec.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/ai.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/route.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "SETUP-PAGES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-facts.tsx",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-text.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers-api.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "GOES-OUT-02"
+    },
+    {
+      "path": "apps/app/src/lib/approval-text.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/app/src/lib/read-with-fact.ts",
+      "obligation": "GOES-OUT-05"
+    },
+    {
+      "path": "apps/app/src/lib/what-goes-out.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "SETUP-PAGES-01"
+    },
+    {
+      "path": "apps/app/tests/what-goes-out.test.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B03.md",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "formal/WhatGoesOut.cfg",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "formal/WhatGoesOut.tla",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/db/src/pending-answers.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/db/tests/held-extras.test.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "GOES-OUT-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000450_held_message_extras.sql",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhba_held_message_extras.sql",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "GOES-OUT-04"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "GOES-OUT-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B03.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingMessage"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Agent Owner",
+      "External Contact",
+      "Pending Answer"
+    ],
+    "invariants": [
+      {
+        "name": "Nobody gets a notice behind the card",
+        "modelRef": "NobodyIsToldBehindTheCard"
+      },
+      {
+        "name": "A fresh card names exactly the people who get the notice",
+        "modelRef": "AFreshCardIsExact"
+      },
+      {
+        "name": "The label of the card is the label of the Message",
+        "modelRef": "TheLabelIsTheOneOfTheCard"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/reply-is-answer-links.json",
+      "criteria": [
+        "GOES-OUT-01",
+        "GOES-OUT-02",
+        "GOES-OUT-03",
+        "GOES-OUT-04",
+        "GOES-OUT-05",
+        "SETUP-PAGES-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which people get a notice from the call and from the text, and which of them stay after a change.",
+    "callersKnow": [
+      "readHeldMessageExtrasInTx gives one row for each Message that still waits.",
+      "describeGoesOut gives three sentences or null."
+    ],
+    "deletionTest": "Without the function, the page must read the call of the AI itself and repeat the conditions of the decision.",
+    "alternatives": [
+      {
+        "name": "New columns in the present list",
+        "rejectedBecause": "The API of the last release still calls the present function, and its result type never changes."
+      },
+      {
+        "name": "A press that removes a Mention",
+        "rejectedBecause": "It changes the row before the decision, and a repeated press with a different choice looks the same."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "readHeldMessageExtrasInTx"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/what-goes-out.ts",
+          "symbol": "describeGoesOut"
+        },
+        "modelAction": "Change"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "Send"
+      }
+    ],
+    "omitted": [
+      "A person who joins between the read and the press. The live event loads the card again, and a press before that has the old card.",
+      "The questions of a setup behind many newer ones. A test with five cases holds this rule."
+    ]
+  },
+  "model": {
+    "module": "formal/WhatGoesOut.tla",
+    "config": "formal/WhatGoesOut.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One Message, two people, two labels, each set of members, readers and names, and each order of read, leave, join, change, undo, repeated call and send."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NobodyIsToldBehindTheCard",
+      "AFreshCardIsExact",
+      "TheLabelIsTheOneOfTheCard"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WhatGoesOut.tla",
+      "action": "Read",
+      "original": "  /\\ before' = (named \\cup inText) \\cap CanGetIt\n",
+      "replacement": "  /\\ before' = named \\cap CanGetIt\n",
+      "defect": "N01: A card that leaves out the names inside the text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyIsToldBehindTheCard"
+      }
+    },
+    {
+      "file": "formal/WhatGoesOut.tla",
+      "action": "Change",
+      "original": "  /\\ onCard' = Card(before, afterChange, own)\n",
+      "replacement": "  /\\ onCard' = afterChange\n",
+      "defect": "N02: A card that leaves out the names inside the own text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyIsToldBehindTheCard"
+      }
+    },
+    {
+      "file": "formal/WhatGoesOut.tla",
+      "action": "Read",
+      "original": "  /\\ afterChange' = named \\cap CanGetIt\n",
+      "replacement": "  /\\ afterChange' = named \\cap members\n",
+      "defect": "N04: A card that names a guest who cannot read the place",
+      "expect": {
+        "kind": "invariant",
+        "name": "AFreshCardIsExact"
+      }
+    },
+    {
+      "file": "formal/WhatGoesOut.tla",
+      "action": "CallAgain",
+      "original": "  /\\ label' = label\n",
+      "replacement": "  /\\ label' = other\n",
+      "defect": "N03: A repeated call that changes the label",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLabelIsTheOneOfTheCard"
+      }
+    }
+  ],
+  "limits": [
+    "The function does not ask if a guest has the right messages:read, as the inbox does. Each invitation has this right, and nothing changes the rights of a contact.",
+    "The model does not hold the rights of the database. Its tests hold them.",
+    "The browser controls ran in Chromium only."
+  ]
+}

@@ -1,0 +1,44 @@
+"use client";
+
+import * as React from "react";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { useIsPhone } from "../list-page/use-page-width";
+import { useWorkAddress } from "./use-work-address";
+import { ApprovalsPage } from "./work-approvals";
+import { TasksPage } from "./work-tasks";
+
+function useFocusOnNewView(view: string) {
+  const pageRef = React.useRef<HTMLDivElement>(null);
+  const lastView = React.useRef(view);
+  React.useEffect(() => {
+    if (lastView.current === view) return;
+    lastView.current = view;
+    if (document.activeElement === document.body)
+      pageRef.current
+        ?.querySelector<HTMLElement>("[data-view-switch] [aria-checked=true]")
+        ?.focus();
+  }, [view]);
+  return pageRef;
+}
+
+export function WorkClient({
+  view,
+}: {
+  readonly view: WorkspaceShellView;
+}): React.JSX.Element {
+  const address = useWorkAddress();
+  const [isPhone, measurePage] = useIsPhone();
+  const pageRef = useFocusOnNewView(address.view);
+  const page = { view, address, isPhone };
+  return (
+    <div ref={pageRef} className="h-full">
+      <div ref={measurePage} className="h-full">
+        {address.view === "approvals" ? (
+          <ApprovalsPage {...page} />
+        ) : (
+          <TasksPage {...page} />
+        )}
+      </div>
+    </div>
+  );
+}

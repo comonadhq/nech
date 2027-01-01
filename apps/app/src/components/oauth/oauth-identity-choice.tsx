@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import type * as React from "react";
 import type { ExistingAi } from "../../lib/oauth-consent-model";
 import { useAgentIdentity } from "../agents/agent-identity-preview";
+import { OAuthAiPurpose } from "./oauth-ai-purpose";
 
 export interface NewAi {
   readonly name: string;
@@ -12,10 +13,10 @@ export interface NewAi {
   readonly kind: "agent" | "service";
 }
 
-const ITEM_CLASS =
+export const CHOICE_ITEM_CLASS =
   "group w-full justify-start gap-2.5 border border-transparent px-3 py-2.5 text-left text-sm data-[checked]:border-edge data-[checked]:bg-surface";
 
-function CheckedMark(): React.JSX.Element {
+export function CheckedMark(): React.JSX.Element {
   return (
     <Check
       className="ml-auto h-4 w-4 shrink-0 text-accent opacity-0 group-data-[checked]:opacity-100"
@@ -24,7 +25,7 @@ function CheckedMark(): React.JSX.Element {
   );
 }
 
-function ExistingAiHandle({
+export function ExistingAiHandle({
   ai,
   workspaceSlug,
 }: {
@@ -64,6 +65,8 @@ export function OAuthIdentityChoice({
   onModeChange,
   workspaceSlug,
   submitting,
+  purpose,
+  onPurposeChange,
 }: {
   readonly offered: ExistingAi | null;
   readonly newAi: NewAi;
@@ -71,37 +74,49 @@ export function OAuthIdentityChoice({
   readonly onModeChange: (mode: "create" | "existing") => void;
   readonly workspaceSlug: string;
   readonly submitting: boolean;
+  readonly purpose: string;
+  readonly onPurposeChange: (purpose: string) => void;
 }): React.JSX.Element {
   if (offered === null) return <NewAiIdentity ai={newAi} />;
   return (
-    <SegmentedControl
-      aria-label="AI in Nech"
-      orientation="vertical"
-      className="flex w-full flex-col items-stretch"
-      value={mode}
-      disabled={submitting}
-      onValueChange={(value) => {
-        if (value === "create" || value === "existing") onModeChange(value);
-      }}
-    >
-      <SegmentedControlItem value="existing" className={ITEM_CLASS}>
-        <HarnessIcon harness={offered.provider} className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 break-words">
-          Continue as {offered.name}
-          <ExistingAiHandle ai={offered} workspaceSlug={workspaceSlug} />
-        </span>
-        <CheckedMark />
-      </SegmentedControlItem>
-      <SegmentedControlItem value="create" className={ITEM_CLASS}>
-        <HarnessIcon harness={newAi.provider} className="h-4 w-4 shrink-0" />
-        <span className="min-w-0 break-words">
-          Add as a new {newAi.kind === "service" ? "service" : "AI"}
-          <span className="block break-words text-xs font-normal text-ink-muted">
-            {newAi.name.trim() === "" ? "No name yet" : newAi.name.trim()}
+    <div className="space-y-2.5">
+      <SegmentedControl
+        aria-label="AI in Nech"
+        orientation="vertical"
+        className="flex w-full flex-col items-stretch"
+        value={mode}
+        disabled={submitting}
+        onValueChange={(value) => {
+          if (value === "create" || value === "existing") onModeChange(value);
+        }}
+      >
+        <SegmentedControlItem value="existing" className={CHOICE_ITEM_CLASS}>
+          <HarnessIcon
+            harness={offered.provider}
+            className="h-4 w-4 shrink-0"
+          />
+          <span className="min-w-0 break-words">
+            Continue as {offered.name}
+            <ExistingAiHandle ai={offered} workspaceSlug={workspaceSlug} />
           </span>
-        </span>
-        <CheckedMark />
-      </SegmentedControlItem>
-    </SegmentedControl>
+          <CheckedMark />
+        </SegmentedControlItem>
+        <SegmentedControlItem value="create" className={CHOICE_ITEM_CLASS}>
+          <HarnessIcon harness={newAi.provider} className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">
+            Add as a new {newAi.kind === "service" ? "service" : "AI"}
+          </span>
+          <CheckedMark />
+        </SegmentedControlItem>
+      </SegmentedControl>
+      {mode === "create" ? (
+        <OAuthAiPurpose
+          newAi={newAi}
+          purpose={purpose}
+          onPurposeChange={onPurposeChange}
+          submitting={submitting}
+        />
+      ) : null}
+    </div>
   );
 }

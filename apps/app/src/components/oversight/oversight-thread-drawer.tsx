@@ -128,6 +128,7 @@ export function OversightThreadDrawer({
           stored: live.questions.get(questionRef.knowledgeRequestId) ?? null,
           storedRead: live.read,
           thread: readQuestionThread(questionRef.knowledgeRequestId, {
+            question: root,
             replies,
             hasMore: threadQuery.hasNextPage,
             hasFailed: threadQuery.isError,
@@ -303,7 +304,7 @@ export function OversightThreadDrawer({
         }}
       >
         <DrawerBackdrop />
-        <DrawerContent className="p-0">{body}</DrawerContent>
+        <DrawerContent>{body}</DrawerContent>
       </Drawer>
     );
   }

@@ -14,7 +14,7 @@ export {
   type CreateHeldWakeReleaseRuntimeOptions,
 };
 export const HELD_WAKE_TASK_MAX_DURATION_SECONDS = 60;
-const enqueue: DeliveryNotifier = async ({
+export const enqueueDelivery: DeliveryNotifier = async ({
   workspaceId,
   outboxId,
   idempotencyKey,
@@ -36,7 +36,7 @@ export function createConfiguredHeldWakeReleaseRuntime(
   const db = createWorkerDb(workerDatabaseUrl, options.maxPoolSize ?? 2);
   const runtime = createHeldWakeReleaseRuntime(db, {
     ...options,
-    deliveryNotifier: options.deliveryNotifier ?? enqueue,
+    deliveryNotifier: options.deliveryNotifier ?? enqueueDelivery,
   });
   return {
     runtime,

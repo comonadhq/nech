@@ -1,5 +1,10 @@
 import { expect, type Response } from "@playwright/test";
-import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import {
+  assertZeroAxeViolations,
+  leaveBeforeSessionEnds,
+  test,
+  webOrigin,
+} from "./support/harness";
 
 test.describe("[control:b18-e2e-connect] Connect Page", () => {
   test("keeps the invitation out of HTML, flight data and headers and shows a credential once", async ({
@@ -10,6 +15,7 @@ test.describe("[control:b18-e2e-connect] Connect Page", () => {
     await assertZeroAxeViolations(page, "Inviter channel");
     const { url, token } = await board.invite(page, true);
     expect(new URL(url).origin).toBe(webOrigin);
+    await leaveBeforeSessionEnds(page);
     await page.context().clearCookies();
 
     function tokenCount(value: string) {

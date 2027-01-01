@@ -9,24 +9,28 @@ import { Alert, Tabs, TabsList, TabsPanel, TabsTab } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useRef, useState } from "react";
-import { retentionBound } from "../../lib/compliance-model";
+import type { RetentionValues } from "../../lib/retention-change";
 import { useOptionalQueryClient, useServerSeededQuery } from "../providers";
 import {
   ACTIVITY_TABS,
   createComplianceExport,
   fetchComplianceExports,
+  fetchRetention,
   isActivityTab,
   saveRetentionWindows,
   updateWorkspaceDeletion,
   type ActivityTab,
 } from "./activity-api";
-import { ChannelAuditPanel } from "./channel-audit-panel";
+import { Subpage } from "../chrome/subpage";
+import { ChannelAuditPanel, useAuditFilters } from "./channel-audit-panel";
 import { DeletionTabPanel } from "./deletion-tab-panel";
 import { ExportsTabPanel } from "./exports-tab-panel";
-import { RETENTION_WINDOWS, RetentionTabPanel } from "./retention-tab-panel";
+import { RetentionTabPanel } from "./retention-tab-panel";
+import { useRetentionSave } from "./use-retention-save";
 
 export interface ActivityClientProps {
   readonly workspaceSlug: string;
+  readonly workspaceName: string;
   readonly viewerParticipantId: string;
   readonly retention: GetRetentionResponseDto;
   readonly initialExports:
@@ -37,8 +41,9 @@ export interface ActivityClientProps {
 
 export function ActivityClient({
   workspaceSlug,
+  workspaceName,
   viewerParticipantId,
-  retention,
+  retention: firstRetention,
   initialExports,
   initialTab,
   auditQuery,
@@ -53,11 +58,14 @@ export function ActivityClient({
     : "audit";
   const activeTab: ActivityTab = urlTab ?? fallbackTab;
 
-  const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(RETENTION_WINDOWS.map((k) => [k, String(retention[k])])),
-  );
-  const [deletion, setDeletion] = useState(retention.deletionDueAt);
-  const [confirm, setConfirm] = useState(false);
+  const retentionQuery = useServerSeededQuery<GetRetentionResponseDto>({
+    queryClient,
+    queryKeyPrefix: ["compliance-retention", workspaceSlug],
+    initialData: firstRetention,
+    networkMode: "always",
+    queryFn: ({ signal }) => fetchRetention(workspaceSlug, signal),
+  });
+  const retention = retentionQuery.data ?? firstRetention;
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const exportKeyRef = useRef<string | null>(null);
@@ -68,12 +76,14 @@ export function ActivityClient({
     initialData:
       typeof initialExports === "string" ? undefined : initialExports,
     enabled: initialExports !== "owner_only",
+    networkMode: "always",
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 
   const retentionMutation = useMutation(
     {
-      mutationFn: (values: Readonly<Record<string, number>>) =>
+      networkMode: "always",
+      mutationFn: (values: RetentionValues) =>
         saveRetentionWindows(workspaceSlug, values),
     },
     queryClient,
@@ -94,6 +104,7 @@ export function ActivityClient({
   );
   const deletionMutation = useMutation(
     {
+      networkMode: "always",
       mutationFn: (cancel: boolean) =>
         updateWorkspaceDeletion(workspaceSlug, cancel),
     },
@@ -104,6 +115,7 @@ export function ActivityClient({
     retentionMutation.isPending ||
     exportMutation.isPending ||
     deletionMutation.isPending ||
+    retentionQuery.isFetching ||
     exportsQuery.isFetching;
 
   async function runAction(run: () => Promise<void>) {
@@ -123,26 +135,20 @@ export function ActivityClient({
     });
   }
 
-  async function handleSaveRetention() {
-    await runAction(async () => {
-      const values: Record<string, number> = {};
-      for (const k of RETENTION_WINDOWS) {
-        const bound = retentionBound(retention.bounds[k]);
-        const value = Number(draft[k]);
-        if (
-          !bound ||
-          !Number.isSafeInteger(value) ||
-          value < bound.min ||
-          value > bound.max
-        ) {
-          throw Error("Invalid retention window: " + k);
-        }
-        values[k] = value;
-      }
-      await retentionMutation.mutateAsync(values);
-      setNotice("Retention saved.");
-    });
+  async function readRetention(): Promise<GetRetentionResponseDto> {
+    const { data, isError, error } = await retentionQuery.refetch();
+    if (isError || data === undefined)
+      throw error ?? new Error("Nech cannot read this page now.");
+    return data;
   }
+
+  const change = useRetentionSave({
+    facts: retention,
+    isFresh: !retentionQuery.isRefetchError,
+    readAgain: readRetention,
+    send: (values) => retentionMutation.mutateAsync(values),
+    onSaved: setNotice,
+  });
 
   async function handleCreateExport() {
     await runAction(async () => {
@@ -158,72 +164,97 @@ export function ActivityClient({
     });
   }
 
-  async function handleChangeDeletion() {
+  async function handleChangeDeletion(cancel: boolean) {
     await runAction(async () => {
-      const receipt = await deletionMutation.mutateAsync(Boolean(deletion));
-      setDeletion(receipt.deletionDueAt);
-      setConfirm(false);
+      try {
+        await deletionMutation.mutateAsync(cancel);
+      } catch (failure) {
+        const { deletionDueAt } = await readRetention();
+        if ((deletionDueAt === null) !== cancel) throw failure;
+        return;
+      }
+      await readRetention();
     });
   }
 
+  const audit = useAuditFilters(auditQuery);
   return (
-    <main className="space-y-4 p-4 sm:p-6">
-      <h1 className="text-2xl font-semibold">Activity</h1>
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          if (isActivityTab(value)) void setUrlTab(value);
-        }}
+    <main>
+      <Subpage
+        title="Activity"
+        filters={activeTab === "audit" ? audit.controls : undefined}
       >
-        <TabsList aria-label="Activity views">
-          {["Audit", "Retention", "Exports", "Deletion"].map((label) => (
-            <TabsTab key={label} value={label.toLowerCase()}>
-              {label}
-            </TabsTab>
-          ))}
-        </TabsList>
-        <TabsPanel value="audit">
-          <ChannelAuditPanel
-            workspaceSlug={workspaceSlug}
-            initialQuery={auditQuery}
-          />
-        </TabsPanel>
-        <TabsPanel value="retention">
-          <RetentionTabPanel
-            retention={retention}
-            draft={draft}
-            setDraft={setDraft}
-            busy={busy}
-            onSave={handleSaveRetention}
-          />
-        </TabsPanel>
-        <TabsPanel value="exports">
-          {initialExports === "owner_only" ? (
-            <p>{EXPORT_OWNER_ONLY}</p>
-          ) : (
-            <ExportsTabPanel
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (isActivityTab(value)) void setUrlTab(value);
+          }}
+        >
+          <TabsList look="line" aria-label="Activity views">
+            {["Audit", "Retention", "Exports", "Deletion"].map((label) => (
+              <TabsTab look="line" key={label} value={label.toLowerCase()}>
+                {label}
+              </TabsTab>
+            ))}
+          </TabsList>
+          <TabsPanel value="audit">
+            <ChannelAuditPanel
               workspaceSlug={workspaceSlug}
-              viewerParticipantId={viewerParticipantId}
-              exportsList={exportsQuery.data?.exports ?? null}
-              busy={busy}
-              onCreate={handleCreateExport}
-              onRefresh={refreshExports}
+              filters={audit.filters}
             />
-          )}
-        </TabsPanel>
-        <TabsPanel value="deletion">
-          <DeletionTabPanel
-            deletionDueAt={deletion}
-            viewerIsOwner={retention.viewerIsOwner}
-            confirm={confirm}
-            setConfirm={setConfirm}
-            busy={busy}
-            onChangeDeletion={handleChangeDeletion}
-          />
-        </TabsPanel>
-      </Tabs>
-      {error && <Alert tone="danger">{error}</Alert>}
-      {notice && <Alert tone="info">{notice}</Alert>}
+          </TabsPanel>
+          <TabsPanel value="retention">
+            <RetentionTabPanel
+              retention={retention}
+              change={change}
+              busy={busy}
+              onSave={(mayDelete) =>
+                void runAction(() => change.save(mayDelete))
+              }
+            />
+          </TabsPanel>
+          <TabsPanel value="exports">
+            {initialExports === "owner_only" ? (
+              <p>{EXPORT_OWNER_ONLY}</p>
+            ) : (
+              <ExportsTabPanel
+                workspaceSlug={workspaceSlug}
+                viewerParticipantId={viewerParticipantId}
+                exportsList={exportsQuery.data?.exports ?? null}
+                busy={busy}
+                onCreate={handleCreateExport}
+                onRefresh={refreshExports}
+              />
+            )}
+          </TabsPanel>
+          <TabsPanel value="deletion">
+            <DeletionTabPanel
+              workspaceName={workspaceName}
+              deletionDueAt={retention.deletionDueAt}
+              viewerIsOwner={retention.viewerIsOwner}
+              viewerParticipantId={viewerParticipantId}
+              exports={
+                exportsQuery.isFetching
+                  ? "loads"
+                  : exportsQuery.isError
+                    ? "unknown"
+                    : (exportsQuery.data?.exports ?? "unknown")
+              }
+              onAsk={() => void exportsQuery.refetch()}
+              isUnknown={retentionQuery.isRefetchError}
+              busy={deletionMutation.isPending || retentionQuery.isFetching}
+              onChangeDeletion={handleChangeDeletion}
+              onLookAgain={() =>
+                void runAction(async () => {
+                  await readRetention();
+                })
+              }
+            />
+          </TabsPanel>
+        </Tabs>
+        {error && <Alert tone="danger">{error}</Alert>}
+        {notice && <Alert tone="info">{notice}</Alert>}
+      </Subpage>
     </main>
   );
 }

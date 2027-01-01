@@ -270,14 +270,8 @@ test("[control:b04-e2e-composer-size] the empty composer area is 100 px or less 
   await board.bob.login(page);
   const area = page.getByTestId("composer-area");
   const heightOf = async () => (await area.boundingBox())?.height ?? NaN;
-  for (const { width, resizablePanels } of [
-    { width: 1440, resizablePanels: 1 },
-    { width: 390, resizablePanels: 0 },
-  ]) {
+  for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(page.locator("#workspace-feed-panel")).toHaveCount(
-      resizablePanels,
-    );
     await expect(composerOf(page)).toBeVisible();
     await expect.poll(heightOf).toBeGreaterThan(40);
     expect(await heightOf()).toBeLessThanOrEqual(100);
@@ -336,11 +330,11 @@ test("[control:b04-e2e-send-key] Enter sends, Shift+Enter adds a line, a composi
     .click();
   await page.keyboard.press("Escape");
   await page.reload();
+  await composer.click();
+  await page.keyboard.type("Second key");
   await expect(page.getByTestId("composer-area")).toContainText(
     "+Enter sends. Enter adds a line.",
   );
-  await composer.click();
-  await page.keyboard.type("Second key");
   await page.keyboard.press("Enter");
   await expect(composer).toHaveValue("Second key\n");
   await page.keyboard.press("Control+Enter");
@@ -465,7 +459,7 @@ test("[control:b04-e2e-failed-elsewhere] a send that fails after the person left
   await page.getByRole("link", { name: /^vault/i }).click();
   await expect(composerOf(page, "Message #vault")).toBeVisible();
   answer.resolve();
-  const notice = page.getByText("A Message to #general was not sent");
+  const notice = page.getByText("A message to #general waits for you");
   await expect(notice).toBeVisible();
   await assertZeroAxeViolations(page, "failed send in another Conversation");
   await page.getByRole("button", { name: "Open", exact: true }).click();
@@ -809,6 +803,11 @@ test.describe("on a phone", () => {
       page.getByRole("button", { name: "Send message" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(inFeed(page, "Board note 1")).toBeInViewport();
+    const answer = Promise.withResolvers<void>();
+    await page.route("**/api/workspaces/*/messages", async (route) => {
+      if (route.request().method() === "POST") await answer.promise;
+      await route.continue();
+    });
     await page.keyboard.type("One");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Two");
@@ -817,6 +816,11 @@ test.describe("on a phone", () => {
     await expect(composer).toHaveValue("");
     await expect(composer).toBeFocused();
     await expect(feedOf(page).getByText("Two")).toBeInViewport();
+    await expect(page.getByTestId("unread-notice")).toBeVisible();
+    answer.resolve();
+    await expect(
+      feedOf(page).locator("[data-message-id]", { hasText: "Two" }),
+    ).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -1082,55 +1086,51 @@ test("[control:b04-e2e-many-files] with 50 files on a small phone, the list scro
   board,
   page,
 }) => {
-  await page.route("**/api/workspaces/*/artefacts?*", (route) =>
-    route.fulfill({
-      json: {
-        hasMore: false,
-        nextCursor: null,
-        artefacts: Array.from({ length: 50 }, (_, index) => {
-          const facts = {
-            revokedAt: null,
-            revokedByParticipantId: null,
-            revokeReason: null,
-            createdAt: "2026-12-24T10:00:00.000Z",
-            updatedAt: "2026-12-24T10:00:00.000Z",
-          };
-          const artefactId = randomUUID();
-          return {
-            ...facts,
-            id: artefactId,
-            conversationId: board.general,
-            requestId: null,
-            sourceMessageId: null,
-            title: `Report ${index}`,
-            description: null,
-            latestVersionNumber: 1,
-            createdByParticipantId: board.alice.id,
-            isRestricted: false,
-            latestVersion: {
-              ...facts,
-              id: randomUUID(),
-              artefactId,
-              versionNumber: 1,
-              filename: `quarterly-report-${index}.txt`,
-              declaredMimeType: "text/plain",
-              detectedMimeType: "text/plain",
-              sizeBytes: 10,
-              sha256: "0".repeat(64),
-              scanStatus: "clean",
-              scanEngine: null,
-              scanVerdict: null,
-              scannedAt: null,
-              uploadedByParticipantId: board.alice.id,
-            },
-          };
-        }),
+  const artefacts = Array.from({ length: 50 }, (_, index) => {
+    const facts = {
+      revokedAt: null,
+      revokedByParticipantId: null,
+      revokeReason: null,
+      createdAt: "2026-12-24T10:00:00.000Z",
+      updatedAt: "2026-12-24T10:00:00.000Z",
+    };
+    const artefactId = randomUUID();
+    return {
+      ...facts,
+      id: artefactId,
+      conversationId: board.general,
+      requestId: null,
+      sourceMessageId: null,
+      title: `Report ${index}`,
+      description: null,
+      latestVersionNumber: 1,
+      createdByParticipantId: board.alice.id,
+      isRestricted: false,
+      latestVersion: {
+        ...facts,
+        id: randomUUID(),
+        artefactId,
+        versionNumber: 1,
+        filename: `quarterly-report-${index}.txt`,
+        declaredMimeType: "text/plain",
+        detectedMimeType: "text/plain",
+        sizeBytes: 10,
+        sha256: "0".repeat(64),
+        scanStatus: "clean",
+        scanEngine: null,
+        scanVerdict: null,
+        scannedAt: null,
+        uploadedByParticipantId: board.alice.id,
       },
-    }),
+    };
+  });
+  await page.route("**/api/workspaces/*/artefacts?*", (route) =>
+    route.fulfill({ json: { hasMore: false, nextCursor: null, artefacts } }),
   );
   await board.bob.login(page);
   await page.setViewportSize({ width: 390, height: 430 });
   await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this chat" }).click();
   await expect(page.getByTestId("attach-artefact-chip")).toHaveCount(50);
   await expect(composerOf(page)).toBeInViewport({ ratio: 1 });
   await expect(

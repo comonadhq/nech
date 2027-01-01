@@ -1,106 +1,44 @@
 import {
-  RESERVED_MENTION_HANDLES,
+  isDataBlock,
+  removeHiddenCharacters,
+  WAITING_STATUSES,
+  REPORT_TAGS,
   WORKFLOW_STATUS_TAGS,
 } from "@nech/contracts";
 import type * as Dto from "@nech/contracts";
 import { isParticipantScopeDto } from "./connections-model";
+import {
+  array,
+  bool,
+  exact,
+  handle,
+  id,
+  integer,
+  nonBlank,
+  nonNegative,
+  nullable,
+  oneOf,
+  optional,
+  parser,
+  positive,
+  sequence,
+  string,
+  tag,
+  timestamp,
+  type Guard,
+} from "./dto-guards";
 import {
   isMemoryKind,
   isMemoryStatus,
   isRedactionReason,
   parseRequestSummary,
 } from "./m4-client-model";
-import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
 import {
   parseConversationMessage,
   type WebConversationMessage,
 } from "./workspace-shell-model";
 
-type Guard<T> = (value: unknown) => value is T;
-
-function exact<T extends object>(fields: {
-  readonly [K in keyof T]-?: Guard<T[K]>;
-}): Guard<T> {
-  return (value): value is T => {
-    if (!isRecord(value)) return false;
-    for (const key of Object.keys(value)) {
-      if (!Object.hasOwn(fields, key) || value[key] === undefined) return false;
-    }
-    for (const key in fields) {
-      if (!fields[key](Object.hasOwn(value, key) ? value[key] : undefined))
-        return false;
-    }
-    return true;
-  };
-}
-
-function parser<T>(check: Guard<T>) {
-  return (raw: unknown): T | undefined => (check(raw) ? raw : undefined);
-}
-
-function optional<T>(check: Guard<T>): Guard<T | undefined> {
-  return (value): value is T | undefined => value === undefined || check(value);
-}
-
-function nullable<T>(check: Guard<T>): Guard<T | null> {
-  return (value): value is T | null => value === null || check(value);
-}
-
-function array<T>(
-  check: Guard<T>,
-  max = Infinity,
-  min = 0,
-): Guard<readonly T[]> {
-  return (value): value is readonly T[] =>
-    Array.isArray(value) &&
-    value.length >= min &&
-    value.length <= max &&
-    value.every(check);
-}
-
-function oneOf<const T extends string | boolean>(
-  ...choices: readonly T[]
-): Guard<T> {
-  return (value): value is T => choices.some((choice) => choice === value);
-}
-
-function integer(min: number, max = 2147483647): Guard<number> {
-  return (value): value is number =>
-    typeof value === "number" &&
-    Number.isSafeInteger(value) &&
-    value >= min &&
-    value <= max;
-}
-
-function nonBlank(max: number): Guard<string> {
-  return (value): value is string =>
-    typeof value === "string" &&
-    value.trim() !== "" &&
-    Array.from(value).length <= max;
-}
-
-const string: Guard<string> = (value): value is string =>
-  typeof value === "string";
-const bool = oneOf(true, false);
-const id: Guard<string> = (value): value is string =>
-  string(value) && UUID_PATTERN.test(value);
-const sequence: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^[1-9]\d{0,18}$/.test(value) &&
-  BigInt(value) <= 9223372036854775807n;
-const timestamp: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(value) &&
-  Number.isFinite(Date.parse(value));
-const handle: Guard<string> = (value): value is string =>
-  string(value) &&
-  /^[a-z0-9][a-z0-9_-]{0,30}[a-z0-9]$/.test(value) &&
-  !RESERVED_MENTION_HANDLES.includes(value);
-const tag: Guard<string> = (value): value is string =>
-  string(value) && /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/.test(value);
-const nonNegative = integer(0);
-const positive = integer(1);
 const idempotencyKey = nonBlank(256);
 const note = optional(nonBlank(2000));
 const page = { hasMore: bool, nextCursor: nullable(nonBlank(512)) };
@@ -150,6 +88,14 @@ function queryParser<T extends ListInput>(check: Guard<T>) {
         if (!/^[1-9]\d*$/.test(raw)) return undefined;
         fields[key] = Number(raw);
       } else if (
+        key === "includeWaiting" ||
+        key === "includeHeld" ||
+        key === "includeSteps" ||
+        key === "includeFact"
+      ) {
+        if (raw !== "true") return undefined;
+        fields[key] = true;
+      } else if (
         [
           "kinds",
           "statuses",
@@ -195,22 +141,79 @@ const reportAi = {
   ownerParticipantId: nullable(id),
   ownerDisplayName: nullable(string),
 };
-const reportConversation = {
+export const reportConversation = {
   conversationId: id,
   kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
   channelSlug: nullable(string),
   channelName: nullable(string),
   archived: bool,
 };
+const waitingItem = exact<Dto.WaitingItemDto>({
+  itemId: id,
+  kind: oneOf("approval", "request", "handoff", "knowledge_request"),
+  status: oneOf(...WAITING_STATUSES),
+  side: oneOf("asker", "asked"),
+  title: string,
+  about: nullable(string),
+  from: exact<Dto.WaitingItemDto["from"]>({
+    ...reportAi,
+    kind: oneOf("human", "agent", "service", "external_contact"),
+  }),
+  conversation: exact<Dto.WaitingItemDto["conversation"]>(reportConversation),
+  originMessageId: nullable(id),
+  newestAt: timestamp,
+  closesAt: nullable(timestamp),
+  isPeerGone: bool,
+  question: nullable(string),
+  answer: nullable(string),
+  isAnswerCut: bool,
+});
+const heldText = exact<Dto.HeldTextDto>({
+  heldTextId: id,
+  form: oneOf("answer", "message"),
+  ai: exact<Dto.HeldTextDto["ai"]>(reportAi),
+  asker: exact<Dto.HeldTextDto["asker"]>({
+    ...reportAi,
+    kind: oneOf("human", "agent", "service", "external_contact"),
+  }),
+  conversation: exact<Dto.HeldTextDto["conversation"]>(reportConversation),
+  title: nullable(string),
+  originMessageId: nullable(id),
+  newestAt: timestamp,
+  closesAt: timestamp,
+});
 export const parseListAgentReportsInput = queryParser(
   exact<Dto.ListAgentReportsInputDto>({
     audience: optional(oneOf("mine", "all")),
+    includeWaiting: optional(oneOf(true)),
+    includeHeld: optional(oneOf(true)),
+    includeSteps: optional(oneOf(true)),
     aiParticipantId: optional(id),
     conversationId: optional(id),
     stage: optional(oneOf(...WORKFLOW_STATUS_TAGS)),
     ...paging,
   }),
 );
+type ReportHistoryDto = NonNullable<Dto.AgentReportDto["history"]>;
+const reportHistory = exact<ReportHistoryDto>({
+  steps: array(
+    exact<ReportHistoryDto["steps"][number]>({
+      tag: oneOf(...REPORT_TAGS),
+      name: nullable(string),
+      rounds: nonNegative,
+      firstAt: timestamp,
+      lastAt: timestamp,
+    }),
+  ),
+  silences: array(
+    exact<ReportHistoryDto["silences"][number]>({
+      from: timestamp,
+      to: timestamp,
+    }),
+  ),
+  lastFromAiAt: nullable(timestamp),
+  isComplete: bool,
+});
 export const parseListAgentReportsResponse = parser(
   exact<Dto.ListAgentReportsResponseDto>({
     observedAt: timestamp,
@@ -234,8 +237,12 @@ export const parseListAgentReportsResponse = parser(
         nextActionIsLabelled: bool,
         startedAt: timestamp,
         newestAt: timestamp,
+        history: optional(reportHistory),
       }),
     ),
+    waiting: optional(array(waitingItem)),
+    held: optional(array(heldText)),
+    isReadOnly: optional(bool),
     counts: exact<Dto.ListAgentReportsResponseDto["counts"]>({
       needs_you: nonNegative,
       in_progress: nonNegative,
@@ -288,6 +295,13 @@ export const parseRenameAgentBody = parser(
     expectedRevision: nonNegative,
   }),
 );
+export const parseDescribeAgentBody = parser(
+  exact<Omit<Dto.DescribeAgentInputDto, "participantId">>({
+    description: nullable(nonBlank(500)),
+    knowledgeDomains: array(tag, 32),
+    expectedRevision: nonNegative,
+  }),
+);
 export const parseGetParticipantResponse = parser(
   exact<Dto.GetParticipantResponseDto>({ participant }),
 );
@@ -298,6 +312,13 @@ export const parseGetSelfProfileResponse = parser(
     principalKind: oneOf("human", "machine", "external-contact"),
     scopes: array(isParticipantScopeDto),
     credentialExpiresAt: nullable(timestamp),
+    sandbox: optional(
+      exact<NonNullable<Dto.GetSelfProfileResponseDto["sandbox"]>>({
+        label: nullable(string),
+        allowedConversationIds: array(id),
+        expiresAt: timestamp,
+      }),
+    ),
   }),
 );
 
@@ -325,6 +346,10 @@ function arraysDiffer(
   );
 }
 
+function cleanDescription(description: string | null): string | null {
+  return description === null ? null : removeHiddenCharacters(description);
+}
+
 export function buildProfilePatch(
   observed: Dto.ParticipantProfileDto,
   edited: Dto.ParticipantProfileDto,
@@ -334,7 +359,7 @@ export function buildProfilePatch(
     expectedRevision: observed.profileRevision,
     ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
     ...(observed.description !== edited.description
-      ? { description: edited.description }
+      ? { description: cleanDescription(edited.description) }
       : {}),
     ...(arraysDiffer(observed.capabilities, edited.capabilities)
       ? { capabilities: edited.capabilities }
@@ -358,7 +383,7 @@ export function buildAdminProfilePatch(
     expectedRevision: observed.profileRevision,
     ...(observed.handle !== edited.handle ? { handle: edited.handle } : {}),
     ...(observed.description !== edited.description
-      ? { description: edited.description }
+      ? { description: cleanDescription(edited.description) }
       : {}),
     ...(arraysDiffer(observed.capabilities, edited.capabilities)
       ? { capabilities: edited.capabilities }
@@ -451,6 +476,7 @@ export function toSavedProfileResponse({
 
 export const parseListMessagesInput = queryParser(
   exact<Dto.ListMessagesInputDto>({
+    label: optional(nonBlank(161)),
     conversationId: id,
     beforeSequence: optional(sequence),
     limit: paging.limit,
@@ -667,6 +693,7 @@ const answerSource = (value: unknown) =>
   answerMessage(value) ||
   answerArtefact(value);
 
+const isTrue = (value: unknown): value is true => value === true;
 const knowledgeStatus = oneOf("open", "responded", "cancelled", "expired");
 const outcome = oneOf(
   "answered",
@@ -676,7 +703,42 @@ const outcome = oneOf(
   "declined",
 );
 const persistence = oneOf("none", "thread", "personal", "shared");
+type FactState = NonNullable<Dto.MemoryRecordDto["fact"]>;
+type SimilarFact = NonNullable<
+  Dto.KnowledgeRequestSummaryDto["similarFacts"]
+>[number];
+const factState = {
+  endsAt: nullable(timestamp),
+  answerMessageId: nullable(id),
+  saidByDisplayName: nullable(string),
+  confirmedByDisplayName: nullable(string),
+  doesNotAgreeWith: nullable(
+    exact<NonNullable<FactState["doesNotAgreeWith"]>>({
+      memoryId: nullable(id),
+      text: nullable(string),
+      reason: string,
+    }),
+  ),
+};
+const similarFacts = optional(
+  array(
+    exact<SimilarFact>({
+      ...factState,
+      memoryId: id,
+      question: string,
+      answer: string,
+      isAnswerCut: optional(oneOf(true)),
+      isSaidToBeWrong: optional(oneOf(true)),
+      saidByParticipantId: id,
+      keptAt: timestamp,
+      confirmedByParticipantId: nullable(id),
+      confirmedAt: nullable(timestamp),
+    }),
+  ),
+);
+const nextStep = optional(string);
 const knowledgeSummary = exact<Dto.KnowledgeRequestSummaryDto>({
+  similarFacts,
   id,
   conversationId: id,
   correlationId: id,
@@ -697,6 +759,7 @@ const knowledgeSummary = exact<Dto.KnowledgeRequestSummaryDto>({
   updatedAt: timestamp,
   expiresAt: timestamp,
   expiryTrigger: nullable(oneOf("lazy", "sweep")),
+  waitsForPerson: optional(isTrue),
 });
 export const parseKnowledgeRequestSummary = parser(knowledgeSummary);
 export const parseAskKnowledgeInput = parser(
@@ -719,6 +782,7 @@ export const parseAskKnowledgeResponse = parser(
     sequence,
     request: knowledgeSummary,
     replayed: bool,
+    nextStep,
   }),
 );
 export const parseListKnowledgeRequestsInput = queryParser(
@@ -735,10 +799,15 @@ export const parseListKnowledgeRequestsResponse = parser(
   exact<Dto.ListKnowledgeRequestsResponseDto>({
     ...page,
     requests: array(knowledgeSummary),
+    nextStep,
   }),
 );
 export const parseGetKnowledgeRequestInput = parser(
-  exact<Dto.GetKnowledgeRequestInputDto>({ knowledgeRequestId: id }),
+  exact<Dto.GetKnowledgeRequestInputDto>({
+    knowledgeRequestId: id,
+    includeFact: optional(bool),
+    includeLaterReply: optional(bool),
+  }),
 );
 const answer = exact<KnowledgeAnswer>({
   id,
@@ -751,10 +820,19 @@ const answer = exact<KnowledgeAnswer>({
   outcome,
   sources: array(answerSource, 20),
   uncertainties: array(string, 10),
+  personDecision: optional(
+    exact<NonNullable<KnowledgeAnswer["personDecision"]>>({
+      decision: oneOf("sent", "changed", "refused"),
+      displayName: nullable(string),
+    }),
+  ),
+  laterReplyMessageId: optional(id),
 });
 const knowledgeDetail = exact<Dto.GetKnowledgeRequestResponseDto>({
   request: knowledgeSummary,
   response: nullable(answer),
+  citedFacts: similarFacts,
+  nextStep,
 });
 export function parseGetKnowledgeRequestResponse(
   raw: unknown,
@@ -821,14 +899,23 @@ export function buildKnowledgeAnswerBody(
 export const parseAnswerKnowledgeResponse = parser(
   exact<Dto.AnswerKnowledgeResponseDto>({
     knowledgeRequestId: id,
-    responseId: id,
-    messageId: id,
-    sequence,
+    responseId: nullable(id),
+    messageId: nullable(id),
+    sequence: nullable(sequence),
     outcome,
     status: knowledgeStatus,
     replayed: bool,
     asOfAt: nullable(timestamp),
     createdAt: timestamp,
+    waitsForPerson: optional(isTrue),
+    keptFact: optional(
+      exact<NonNullable<Dto.AnswerKnowledgeResponseDto["keptFact"]>>({
+        memoryId: id,
+        endsAt: nullable(timestamp),
+      }),
+    ),
+    similarFacts,
+    nextStep,
   }),
 );
 export const parseCancelKnowledgeRequestResponse = parser(
@@ -839,6 +926,198 @@ export const parseCancelKnowledgeRequestResponse = parser(
     status: knowledgeStatus,
     replayed: bool,
     terminalAt: timestamp,
+  }),
+);
+
+type PendingAnswer = Dto.ListPendingAnswersResponseDto["items"][number];
+type PendingMessage = NonNullable<
+  Dto.ListPendingAnswersResponseDto["messages"]
+>[number];
+type AnswerSource = PendingAnswer["sources"][number];
+type AnswerPermission = Dto.ListAnswerPermissionsResponseDto["items"][number];
+
+const answerParty = {
+  participantId: id,
+  displayName: string,
+  kind: oneOf("human", "agent", "service", "external_contact"),
+  primaryProvider: nullable(string),
+  ownerDisplayName: nullable(string),
+};
+const answerReader = exact<PendingAnswer["asker"]>({
+  ...answerParty,
+  side: oneOf("mine", "member", "outside"),
+});
+type GoesOut = NonNullable<PendingMessage["goesOut"]>;
+const namedPeople = exact<GoesOut["mentions"]>({
+  people: array(answerReader),
+  moreCount: nonNegative,
+});
+const answerChat = exact<PendingAnswer["chat"]>({
+  conversationId: id,
+  kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
+  channelSlug: nullable(string),
+  channelName: nullable(string),
+});
+const alsoWrote = optional(
+  nullable(
+    exact<NonNullable<PendingAnswer["alsoWrote"]>>({
+      agent: exact<PendingAnswer["agent"]>(answerParty),
+      messageId: id,
+      threadRootMessageId: nullable(id),
+      chat: answerChat,
+    }),
+  ),
+);
+const answerUrlSource = exact<Extract<AnswerSource, { kind: "url" }>>({
+  kind: oneOf("url"),
+  url: string,
+});
+const answerMessageSource = exact<Extract<AnswerSource, { kind: "message" }>>({
+  kind: oneOf("message"),
+  messageId: id,
+  senderDisplayName: nullable(string),
+  postedAt: nullable(timestamp),
+  quote: nullable(string),
+  isHiddenFromReaders: bool,
+});
+const answerFileSource = exact<
+  Extract<AnswerSource, { kind: "artefact_version" }>
+>({
+  kind: oneOf("artefact_version"),
+  artefactVersionId: id,
+  filename: nullable(string),
+  isHiddenFromReaders: bool,
+});
+export const parseListPendingAnswersResponse = parser(
+  exact<Dto.ListPendingAnswersResponseDto>({
+    items: array(
+      exact<PendingAnswer>({
+        id,
+        knowledgeRequestId: id,
+        chat: answerChat,
+        agent: exact<PendingAnswer["agent"]>(answerParty),
+        asker: answerReader,
+        question: string,
+        purpose: string,
+        askedAt: timestamp,
+        expiresAt: timestamp,
+        outcome: oneOf("answered", "partial"),
+        answer: string,
+        note: nullable(string),
+        uncertainties: array(string),
+        asOfAt: timestamp,
+        sources: array(
+          (value): value is AnswerSource =>
+            answerUrlSource(value) ||
+            answerMessageSource(value) ||
+            answerFileSource(value),
+        ),
+        readers: array(answerReader),
+        moreReaderCount: optional(nonNegative),
+        alsoWrote,
+        mayPermitWorkspace: bool,
+        blockedBy: nullable(oneOf("chat_archived", "agent_left", "asker_left")),
+        seenKey: string,
+        waitsSince: timestamp,
+      }),
+    ),
+    messages: optional(
+      array(
+        exact<PendingMessage>({
+          id,
+          chat: answerChat,
+          agent: exact<PendingMessage["agent"]>(answerParty),
+          asker: answerReader,
+          reason: oneOf(
+            "answers",
+            "thread",
+            "mentions",
+            "next",
+            "question",
+            "no_answer",
+          ),
+          askerText: nullable(string),
+          askerTextAt: nullable(timestamp),
+          answer: string,
+          dataBlocks: optional(array(isDataBlock)),
+          filenames: array(string),
+          expiresAt: timestamp,
+          newerTextAt: nullable(timestamp),
+          readers: array(answerReader),
+          moreReaderCount: optional(nonNegative),
+          alsoWrote,
+          goesOut: optional(
+            exact<GoesOut>({
+              senderHarness: nullable(string),
+              mentions: namedPeople,
+              mentionsAfterChange: namedPeople,
+              isAlsoInChannel: bool,
+            }),
+          ),
+          mayPermitWorkspace: bool,
+          blockedBy: nullable(
+            oneOf(
+              "chat_archived",
+              "agent_left",
+              "asker_left",
+              "file_gone",
+              "thread_gone",
+            ),
+          ),
+          seenKey: string,
+          waitsSince: timestamp,
+        }),
+      ),
+    ),
+    hasMore: bool,
+  }),
+);
+export const parseDecidePendingAnswerInput = parser(
+  exact<Dto.DecidePendingAnswerInputDto>({
+    pendingAnswerId: id,
+    decision: oneOf("send", "refuse"),
+    answer: optional(string),
+    always: optional(oneOf("chat", "workspace")),
+    seenKey: string,
+    idempotencyKey: string,
+  }),
+);
+export const parseDecidePendingAnswerResponse = parser(
+  exact<Dto.DecidePendingAnswerResponseDto>({
+    knowledgeRequestId: nullable(id),
+    status: oneOf("sent", "changed", "refused"),
+    messageId: nullable(id),
+    decidedAt: timestamp,
+    replayed: bool,
+  }),
+);
+export const parseListAnswerPermissionsResponse = parser(
+  exact<Dto.ListAnswerPermissionsResponseDto>({
+    items: array(
+      exact<AnswerPermission>({
+        id,
+        agentParticipantId: id,
+        audience: oneOf("members", "guest"),
+        chat: nullable(answerChat),
+        guest: nullable(
+          exact<NonNullable<AnswerPermission["guest"]>>(answerParty),
+        ),
+        chatMembers: array(
+          exact<AnswerPermission["chatMembers"][number]>(answerParty),
+        ),
+        chatMemberCount: nonNegative,
+        grantedAt: timestamp,
+      }),
+    ),
+  }),
+);
+export const parseEndAnswerPermissionInput = parser(
+  exact<Dto.EndAnswerPermissionInputDto>({ permissionId: id }),
+);
+export const parseEndAnswerPermissionResponse = parser(
+  exact<Dto.EndAnswerPermissionResponseDto>({
+    permissionId: id,
+    endedAt: timestamp,
   }),
 );
 
@@ -901,6 +1180,7 @@ const record = exact<Dto.MemoryRecordDto>({
   createdAt: timestamp,
   updatedAt: timestamp,
   terminalAt: nullable(timestamp),
+  fact: optional(exact<FactState>(factState)),
 });
 export const parseMemoryRecord = parser(record);
 const snapshot = exact<Dto.MemoryVersionSnapshotDto>({
@@ -957,13 +1237,14 @@ const memoryFilters = {
   ...paging,
   scope: optional(scope),
   conversationId: optional(id),
+  includeFact: optional(bool),
   statuses: array(isMemoryStatus, 5, 1),
   kinds: optional(array(isMemoryKind, 5, 1)),
   tags: optional(array(tag, 16, 1)),
   knowledgeDomains: optional(array(tag, 8, 1)),
 };
 export const parseGetMemoryInput = parser(
-  exact<Dto.GetMemoryInputDto>({ memoryId: id }),
+  exact<Dto.GetMemoryInputDto>({ memoryId: id, includeFact: optional(bool) }),
 );
 export const parseListMemoriesInput = queryParser(
   exact<Dto.ListMemoriesInputDto>(memoryFilters),

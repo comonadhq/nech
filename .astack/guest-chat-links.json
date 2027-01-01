@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B23.md"],
+  "tests": [
+    "apps/app/e2e/guest-way-back.spec.ts",
+    "apps/app/tests/connect-page.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GUEST-BACK-01",
+      "controls": [
+        "guest-way-back",
+        "guest-chat-here-lost",
+        "guest-chat-here-cookie"
+      ]
+    },
+    {
+      "criterion": "GUEST-BACK-02",
+      "controls": ["guest-second-link", "guest-chat-here-second"]
+    },
+    {
+      "criterion": "GUEST-BACK-03",
+      "controls": ["guest-lost-join"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b13-client-choice",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/connect-page.test.ts."
+    },
+    {
+      "control": "b13-app-guide",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/connect-page.test.ts."
+    },
+    {
+      "control": "b13-lost-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/connect-page.test.ts."
+    }
+  ]
+}

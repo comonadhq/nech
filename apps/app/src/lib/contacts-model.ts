@@ -29,34 +29,89 @@ export function canOpenContactsView(view: WorkspaceShellView): boolean {
     view.channels.some((c) => c.viewerRole === "owner" && c.archivedAt === null)
   );
 }
+export function managedChannelIds(
+  channels: WorkspaceShellView["channels"],
+  canManageWorkspace: boolean,
+): ReadonlySet<string> {
+  return new Set(
+    channels
+      .filter(
+        (channel) =>
+          channel.viewerRole === "owner" ||
+          (canManageWorkspace && channel.kind === "public_channel"),
+      )
+      .map((channel) => channel.conversationId),
+  );
+}
 export function managedConversationIds(
   view: WorkspaceShellView,
 ): ReadonlySet<string> {
-  const ids = new Set<string>();
-  for (const channel of view.channels) {
-    if (
-      channel.viewerRole === "owner" ||
-      (view.viewer.canManageWorkspace && channel.kind === "public_channel")
-    )
-      ids.add(channel.conversationId);
-  }
-  if (view.viewer.canManageWorkspace)
-    for (const channel of view.discoverableChannels)
-      ids.add(channel.conversationId);
-  return ids;
+  const { canManageWorkspace } = view.viewer;
+  return new Set([
+    ...managedChannelIds(view.channels, canManageWorkspace),
+    ...(canManageWorkspace
+      ? view.discoverableChannels.map((channel) => channel.conversationId)
+      : []),
+  ]);
 }
+function managesHomeChannel(
+  view: WorkspaceShellView,
+  contact: ContactRow,
+): boolean {
+  return (
+    contact.conversationId !== null &&
+    managedConversationIds(view).has(contact.conversationId)
+  );
+}
+function isInArchivedChannel(
+  { channels }: WorkspaceShellView,
+  { conversationId }: ContactRow,
+): boolean {
+  return channels.some(
+    (channel) =>
+      channel.conversationId === conversationId && channel.archivedAt !== null,
+  );
+}
+export function needsManagerOfEachChannel(
+  view: WorkspaceShellView,
+  contact: ContactRow,
+): boolean {
+  return (
+    contact.status !== "revoked" &&
+    contact.canReplaceCredential === false &&
+    managesHomeChannel(view, contact)
+  );
+}
+const STATUS_AFTER = {
+  approve: "active",
+  block: "blocked",
+  unblock: "active",
+  revoke: "revoked",
+} as const;
+export type LastingAction = keyof typeof STATUS_AFTER;
+
+export const isLasting = (action: ContactAction): action is LastingAction =>
+  Object.hasOwn(STATUS_AFTER, action);
+
+export const isInStateAfter = (
+  action: LastingAction,
+  { status }: Pick<ContactRow, "status">,
+): boolean => status === STATUS_AFTER[action];
+
 export function contactActionsFor(
   view: WorkspaceShellView,
   contact: ContactRow,
 ): ReadonlySet<ContactAction> {
   const actions = new Set<ContactAction>();
   if (contact.status === "revoked") return actions;
-  const manages =
-    contact.conversationId !== null &&
-    managedConversationIds(view).has(contact.conversationId);
+  const manages = managesHomeChannel(view, contact);
   if (manages) {
-    if (contact.status === "pending_approval") actions.add("approve");
-    actions.add("rotate");
+    if (
+      contact.status === "pending_approval" &&
+      !isInArchivedChannel(view, contact)
+    )
+      actions.add("approve");
+    if (contact.canReplaceCredential !== false) actions.add("rotate");
   }
   if (manages || view.viewer.canManageWorkspace) {
     actions.add("revoke");
@@ -164,6 +219,7 @@ export function parseInvitationInput(
     pinnedThreadRootId,
     topic,
     requireApproval,
+    aisAnswerAlone,
     note,
     credentialTtlSeconds,
     expiresInSeconds,
@@ -179,6 +235,7 @@ export function parseInvitationInput(
     (scopes !== undefined && !isGrantScopes(scopes)) ||
     (historyMode !== undefined && !isHistoryMode(historyMode)) ||
     (requireApproval !== undefined && typeof requireApproval !== "boolean") ||
+    (aisAnswerAlone !== undefined && typeof aisAnswerAlone !== "boolean") ||
     (note !== undefined &&
       (typeof note !== "string" ||
         note.length === 0 ||
@@ -237,6 +294,7 @@ export function parseInvitationInput(
     ...(pinnedThreadRootId === undefined ? {} : { pinnedThreadRootId }),
     ...(topic === undefined ? {} : { topic }),
     ...(requireApproval === undefined ? {} : { requireApproval }),
+    ...(aisAnswerAlone === undefined ? {} : { aisAnswerAlone }),
     ...(note === undefined ? {} : { note }),
     ...(credentialTtlSeconds === undefined ? {} : { credentialTtlSeconds }),
     ...(expiresInSeconds === undefined ? {} : { expiresInSeconds }),
@@ -263,6 +321,7 @@ export function parseLimitsInput(
 function parseContact(raw: unknown): ContactRow | undefined {
   if (!isRecord(raw)) return;
   const {
+    canReplaceCredential,
     conversationId,
     createdAt,
     displayName,
@@ -271,6 +330,7 @@ function parseContact(raw: unknown): ContactRow | undefined {
     handle,
     historyMode,
     id,
+    leftAt,
     participantId,
     status,
   } = raw;
@@ -289,10 +349,15 @@ function parseContact(raw: unknown): ContactRow | undefined {
     typeof id !== "string" ||
     typeof participantId !== "string" ||
     !contactStatus(status) ||
+    (canReplaceCredential !== undefined &&
+      typeof canReplaceCredential !== "boolean") ||
+    (leftAt !== undefined && !nullableText(leftAt)) ||
     scopes === undefined
   )
     return;
   return {
+    ...(canReplaceCredential === undefined ? {} : { canReplaceCredential }),
+    ...(leftAt === undefined ? {} : { leftAt }),
     conversationId,
     createdAt,
     displayName,

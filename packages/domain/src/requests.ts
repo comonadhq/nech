@@ -759,7 +759,14 @@ export const RequestLeaseWireSchema = Schema.Struct({
   expiresAt: Schema.NullOr(IsoUtcTimestampSchema),
 });
 
+const dependencyFields = {
+  dependsOnRequestIds: Schema.Array(UuidStringSchema),
+  waitingOnRequestIds: Schema.Array(UuidStringSchema),
+  ready: Schema.Boolean,
+};
+
 export const RequestSummarySchema = Schema.Struct({
+  ...dependencyFields,
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   requesterParticipantId: UuidStringSchema,
@@ -781,6 +788,7 @@ export const RequestSummarySchema = Schema.Struct({
 });
 
 export const RequestDetailSchema = Schema.Struct({
+  ...dependencyFields,
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
   requesterParticipantId: UuidStringSchema,
@@ -830,8 +838,10 @@ export const RequestResponseWireSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
 });
 
-export const CreateRequestInputSchema = Schema.Struct({
-  conversationId: UuidStringSchema,
+const requestFields = {
+  dependsOnRequestIds: Schema.optionalKey(
+    Schema.Array(UuidStringSchema).check(Schema.isMaxLength(20)),
+  ),
   assigneeParticipantId: Schema.optionalKey(UuidStringSchema),
   claimable: Schema.optionalKey(Schema.Boolean),
   requiredCapabilities: Schema.optionalKey(
@@ -843,6 +853,44 @@ export const CreateRequestInputSchema = Schema.Struct({
   body: RequestBodySchema,
   input: Schema.optionalKey(JsonObjectSchema),
   requiresReview: Schema.optionalKey(Schema.Boolean),
+};
+const stepKey = Schema.String.check(
+  Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}$/),
+);
+const BatchRequestItemSchema = Schema.Struct({
+  ...requestFields,
+  stepKey,
+  ttlSeconds: Schema.optionalKey(RequestTtlSecondsSchema),
+  dependsOnStepKeys: Schema.optionalKey(
+    Schema.Array(stepKey).check(Schema.isMaxLength(20)),
+  ),
+});
+export const CreateRequestBatchInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  threadRootMessageId: Schema.optionalKey(UuidStringSchema),
+  idempotencyKey: RequestIdempotencyKeySchema,
+  items: Schema.Array(BatchRequestItemSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(20),
+  ),
+});
+export const CreateRequestBatchResponseSchema = Schema.Struct({
+  requests: Schema.Array(RequestSummarySchema),
+  replayed: Schema.Boolean,
+});
+export type BatchRequestItem = Schema.Schema.Type<
+  typeof BatchRequestItemSchema
+>;
+export type CreateRequestBatchInput = Schema.Schema.Type<
+  typeof CreateRequestBatchInputSchema
+>;
+export type CreateRequestBatchResponse = Schema.Schema.Type<
+  typeof CreateRequestBatchResponseSchema
+>;
+
+export const CreateRequestInputSchema = Schema.Struct({
+  ...requestFields,
+  conversationId: UuidStringSchema,
   expiresInSeconds: Schema.optionalKey(RequestTtlSecondsSchema),
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
   causationMessageId: Schema.optionalKey(UuidStringSchema),
@@ -857,6 +905,7 @@ export const CreateRequestResponseSchema = Schema.Struct({
 });
 
 export const ListRequestsInputSchema = Schema.Struct({
+  readyOnly: Schema.optionalKey(Schema.Boolean),
   role: Schema.optionalKey(RequestListRoleSchema),
   status: Schema.optionalKey(RequestListStatusFilterSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
@@ -1204,6 +1253,7 @@ export type CreateRequestAssignmentCommand =
     };
 
 export interface CreateRequestCommand {
+  readonly dependsOnRequestIds: readonly RequestId[];
   readonly _tag: "CreateRequestCommand";
   readonly conversationId: ConversationId;
   readonly assignment: CreateRequestAssignmentCommand;
@@ -1220,7 +1270,14 @@ export interface CreateRequestCommand {
   readonly idempotencyKey: IdempotencyKey;
 }
 
+export interface RequestPlanStep extends CreateRequestCommand {
+  readonly position: number;
+  readonly stepKey: string;
+  readonly dependsOnStepKeys: readonly string[];
+}
+
 export interface ListRequestsQuery {
+  readonly readyOnly: boolean;
   readonly _tag: "ListRequestsQuery";
   readonly role: RequestListRole;
   readonly status: RequestListStatusFilter | undefined;
@@ -1263,6 +1320,9 @@ export interface AdminCancelRequestCommand {
 }
 
 export interface RequestSummarySnapshot {
+  readonly dependsOnRequestIds: readonly RequestId[];
+  readonly waitingOnRequestIds: readonly RequestId[];
+  readonly ready: boolean;
   readonly id: RequestId;
   readonly conversationId: ConversationId;
   readonly requesterParticipantId: ParticipantId;
@@ -1515,8 +1575,20 @@ export function parseCreateRequestCommand(
     if (!parsed.ok) return failInvalid("invalid causationMessageId");
     causationMessageId = parsed.value;
   }
+  const dependsOnRequestIds: RequestId[] = [];
+  for (const value of input.dependsOnRequestIds ?? []) {
+    const id = parseRequestId(value.toLowerCase());
+    if (
+      !id.ok ||
+      dependsOnRequestIds.includes(id.value) ||
+      dependsOnRequestIds.length >= 20
+    )
+      return failInvalid("Choose up to 20 different prerequisite requests.");
+    dependsOnRequestIds.push(id.value);
+  }
   return Effect.succeed({
     _tag: "CreateRequestCommand",
+    dependsOnRequestIds,
     conversationId: conversationId.value,
     assignment,
     assigneeParticipantId,
@@ -1530,6 +1602,62 @@ export function parseCreateRequestCommand(
     threadRootMessageId,
     causationMessageId,
     idempotencyKey: idempotencyKey.value,
+  });
+}
+
+export function parseCreateRequestBatchCommand(
+  input: CreateRequestBatchInput,
+): Effect.Effect<readonly RequestPlanStep[], InvalidInput> {
+  return Effect.gen(function* () {
+    if (input.items.length < 1 || input.items.length > 20)
+      return yield* failInvalid("A plan needs 1 to 20 steps.");
+    const remaining = new Map<string, RequestPlanStep>();
+    for (const [position, item] of input.items.entries()) {
+      const { stepKey, dependsOnStepKeys = [], ttlSeconds, ...fields } = item;
+      if (remaining.has(stepKey))
+        return yield* failInvalid("Give each step a different key.");
+      if (
+        new Set(dependsOnStepKeys).size !== dependsOnStepKeys.length ||
+        dependsOnStepKeys.length + (item.dependsOnRequestIds?.length ?? 0) > 20
+      )
+        return yield* failInvalid(
+          "Choose up to 20 different prerequisites per step.",
+        );
+      const command = yield* parseCreateRequestCommand({
+        ...fields,
+        conversationId: input.conversationId,
+        idempotencyKey: input.idempotencyKey,
+        ...(input.threadRootMessageId === undefined
+          ? {}
+          : { threadRootMessageId: input.threadRootMessageId }),
+        ...(ttlSeconds === undefined ? {} : { expiresInSeconds: ttlSeconds }),
+      });
+      remaining.set(stepKey, {
+        ...command,
+        position,
+        stepKey,
+        dependsOnStepKeys,
+      });
+    }
+    for (const step of remaining.values()) {
+      if (step.dependsOnStepKeys.some((key) => !remaining.has(key)))
+        return yield* failInvalid(
+          "A prerequisite step is missing from this plan.",
+        );
+    }
+    const ordered: RequestPlanStep[] = [];
+    while (remaining.size > 0) {
+      const ready = [...remaining.values()].filter((step) =>
+        step.dependsOnStepKeys.every((key) => !remaining.has(key)),
+      );
+      if (ready.length === 0)
+        return yield* failInvalid("These steps form a cycle.");
+      for (const step of ready) {
+        ordered.push(step);
+        remaining.delete(step.stepKey);
+      }
+    }
+    return ordered;
   });
 }
 
@@ -1559,6 +1687,7 @@ export function parseListRequestsQuery(
   }
   return Effect.succeed({
     _tag: "ListRequestsQuery",
+    readyOnly: input.readyOnly ?? false,
     role,
     status: input.status,
     conversationId,
@@ -1958,6 +2087,9 @@ export function toRequestSummaryWireRecord(
 ): RequestSummaryWire {
   return {
     id: summary.id,
+    ready: summary.ready,
+    dependsOnRequestIds: summary.dependsOnRequestIds,
+    waitingOnRequestIds: summary.waitingOnRequestIds,
     conversationId: summary.conversationId,
     requesterParticipantId: summary.requesterParticipantId,
     assigneeParticipantId: summary.assigneeParticipantId,

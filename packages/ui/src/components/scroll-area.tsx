@@ -7,7 +7,7 @@ import {
   ScrollAreaThumb as UiScrollAreaThumb,
   ScrollAreaViewport as UiScrollAreaViewport,
 } from "@ui-sdk/react/scroll-area";
-import * as React from "react";
+import type * as React from "react";
 import { cn } from "../lib/cn";
 
 type UiScrollAreaProps = React.ComponentProps<typeof UiScrollArea>;
@@ -26,19 +26,6 @@ export interface ScrollAreaProps
   readonly "data-testid"?: string | undefined;
 }
 
-const subscribeNoop = (): (() => void) => () => {};
-const getServerCanObserveResize = (): boolean => false;
-const getClientCanObserveResize = (): boolean =>
-  typeof globalThis.ResizeObserver === "function";
-
-export function useCanObserveResize(): boolean {
-  return React.useSyncExternalStore(
-    subscribeNoop,
-    getClientCanObserveResize,
-    getServerCanObserveResize,
-  );
-}
-
 export function ScrollArea({
   className,
   children,
@@ -50,34 +37,12 @@ export function ScrollArea({
   type,
   ...domProps
 }: ScrollAreaProps): React.ReactElement | null {
-  const canObserve = useCanObserveResize();
   const rootClass = cn(
     "relative flex min-h-0 min-w-0 flex-col overflow-hidden",
     className,
   );
   const viewportClass =
     "min-h-0 w-full flex-auto overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring";
-
-  if (!canObserve) {
-    return (
-      <div
-        {...domProps}
-        {...(id !== undefined ? { id } : {})}
-        data-slot="scroll-area"
-        className={rootClass}
-      >
-        <div
-          data-slot="scroll-area-viewport"
-          tabIndex={0}
-          className={viewportClass}
-        >
-          <div data-slot="scroll-area-content" className="w-full min-w-0">
-            {children}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <UiScrollArea

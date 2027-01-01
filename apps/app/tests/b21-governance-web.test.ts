@@ -1,11 +1,12 @@
 import { test, expect } from "bun:test";
 import { Schema } from "effect";
 import { QuietWindowSchema, decideWake, TOP_POLICY } from "@nech/domain";
+import { managedChannelIds } from "../src/lib/contacts-model";
 import * as m from "../src/lib/governance-model";
 const target = { scope: "workspace" } as const;
 const draft = {
   kind: "editing",
-  baseVersion: 0,
+  base: m.NO_POLICY,
   rules: { paused: true, maxHopDepth: 3 },
   quiet: { kind: "window", start: "22:00", end: "06:00" },
 } as const;
@@ -14,75 +15,124 @@ function input(state: m.PolicyDraftState) {
   if (!result.ok) throw Error("Missing policy");
   return result.value;
 }
-test("[control:b21-web-policy-model] refresh keeps the draft and reload uses only the banner version", () => {
-  for (const role of ["owner", "admin", "member"] as const)
-    for (const managed of [false, true])
-      for (const dm of [false, true]) {
-        const viewer = {
-          role,
-          managedConversationIds: new Set(managed ? ["c"] : []),
-          directConversationIds: new Set(dm ? ["c"] : []),
-        };
-        for (const t of [
-          target,
-          { scope: "participant", participantId: "p" },
-          { scope: "channel", conversationId: "c" },
-          { scope: "request", requestId: "r" },
-        ] as const) {
-          const allowed =
-            role !== "member" ||
-            (managed &&
-              !dm &&
-              (t.scope === "channel" || t.scope === "request"));
-          expect(m.canEditPolicy(viewer, t, "c")).toBe(allowed);
-          expect(
-            m.openPolicyDraft(
-              { kind: "viewing", serverVersion: 0 },
-              viewer,
-              t,
-              "c",
-            ).kind,
-          ).toBe(allowed ? "editing" : "viewing");
-        }
-      }
-  let successes = 0;
-  function save(state: m.PolicyDraftState, server: number, expected: number) {
-    const sent = input(state);
-    expect(sent.expectedVersion).toBe(expected);
-    const conflict = sent.expectedVersion !== server;
-    if (!conflict) successes++;
-    return m.onPolicySaveResult(state, conflict ? 409 : 200, server);
+const byWorkspace = "Only a workspace owner or admin can change this rule.";
+const byChannel =
+  "Only a person who manages this channel can change this rule.";
+test("[control:policy-page-editors] the page offers a Policy to the same persons as the server and names them", () => {
+  const channel = (
+    conversationId: string,
+    kind: "public_channel" | "private_channel",
+    viewerRole: "owner" | "member",
+  ) => ({
+    groupPath: null,
+    conversationId,
+    kind,
+    viewerRole,
+    slug: conversationId,
+    name: conversationId,
+    purpose: "",
+    lastSequence: "0",
+    lastReadSequence: "0",
+    unreadCount: 0,
+    unreadMentionCount: 0,
+    instructionVersion: 0,
+    archivedAt: null,
+  });
+  const channels = [
+    channel("own-private", "private_channel", "owner"),
+    channel("joined-private", "private_channel", "member"),
+    channel("own-public", "public_channel", "owner"),
+    channel("joined-public", "public_channel", "member"),
+  ];
+  for (const role of ["owner", "admin", "member"] as const) {
+    const manages = role !== "member";
+    const viewer = {
+      role,
+      managedConversationIds: managedChannelIds(channels, manages),
+      channelIds: new Set(channels.map((c) => c.conversationId)),
+    };
+    const cases: readonly (readonly [
+      Parameters<typeof m.canEditPolicy>[1],
+      string | null,
+      boolean,
+      string,
+    ])[] = [
+      [target, "own-private", manages, byWorkspace],
+      [
+        { scope: "participant", participantId: "p" },
+        "own-private",
+        manages,
+        byWorkspace,
+      ],
+      [{ scope: "request", requestId: "r" }, "direct", manages, byWorkspace],
+      [{ scope: "request", requestId: "r" }, null, manages, byWorkspace],
+      ...(
+        [
+          ["own-private", true],
+          ["joined-private", false],
+          ["own-public", true],
+          ["joined-public", manages],
+        ] as const
+      ).flatMap(
+        ([conversationId, allowed]) =>
+          [
+            [
+              { scope: "channel", conversationId },
+              conversationId,
+              allowed,
+              byChannel,
+            ],
+            [
+              { scope: "request", requestId: "r" },
+              conversationId,
+              allowed,
+              byChannel,
+            ],
+          ] as const,
+      ),
+    ];
+    for (const [t, conversationId, allowed, editors] of cases) {
+      const label = `${role} ${t.scope} ${conversationId}`;
+      expect(m.canEditPolicy(viewer, t, conversationId), label).toBe(allowed);
+      expect(m.describePolicyEditors(viewer, t, conversationId), label).toBe(
+        editors,
+      );
+      expect(
+        m.openPolicyDraft(
+          { kind: "viewing", saved: m.NO_POLICY },
+          viewer,
+          t,
+          conversationId,
+        ).kind,
+        label,
+      ).toBe(allowed ? "editing" : "viewing");
+    }
   }
-  for (const refresh of [false, true]) {
-    const authored = { ...draft, baseVersion: 1 };
-    const state = refresh ? m.onPolicyRefresh(authored, 2) : authored;
-    expect(state).toEqual(authored);
-    expect(save(state, 2, 1)).toEqual({
-      ...authored,
-      kind: "conflict",
-      serverVersion: 2,
-    });
-  }
-  const banner = save(draft, 1, 0);
-  expect(banner).toEqual({ ...draft, kind: "conflict", serverVersion: 1 });
-  const refreshed = m.onPolicyRefresh(banner, 2);
-  expect(refreshed).toEqual(banner);
-  const retry = m.rebasePolicyDraft(refreshed);
-  expect(retry).toEqual({ ...draft, baseVersion: 1 });
-  const next = save(retry, 2, 1);
-  expect(next).toEqual({
-    ...draft,
+});
+test("[control:b21-web-policy-model] a refresh keeps the draft, a conflict keeps both forms, and Discard leads to the newest one", () => {
+  const [first, second, third] = [1, 2, 3].map((version) => ({
+    version,
+    rules: { maxHopDepth: 10 - version },
+  }));
+  if (!first || !second || !third) throw Error("Expected three versions");
+  const authored = { ...draft, base: first };
+  expect(m.onPolicyRefresh(authored, second)).toEqual(authored);
+  expect(input(authored).expectedVersion).toBe(1);
+  const conflict = m.onPolicyConflict(authored, second);
+  expect(conflict).toEqual({
+    ...authored,
     kind: "conflict",
-    baseVersion: 1,
-    serverVersion: 2,
+    newest: second,
+    choices: {},
   });
-  expect(successes).toBe(0);
-  expect(m.discardPolicyDraft(next)).toEqual({
+  expect(m.onPolicyRefresh(conflict, third)).toEqual(conflict);
+  const viewing = m.discardPolicyDraft(conflict);
+  expect(viewing).toEqual({ kind: "viewing", saved: second });
+  expect(m.onPolicyRefresh(viewing, first)).toEqual(viewing);
+  expect(m.onPolicyRefresh(viewing, third)).toEqual({
     kind: "viewing",
-    serverVersion: 2,
+    saved: third,
   });
-  expect(save(m.rebasePolicyDraft(next), 2, 2).kind).toBe("viewing");
-  expect(successes).toBe(1);
 });
 test("[control:b21-web-quiet-window] UTC minutes and overnight wake boundaries", () => {
   for (let i = 0; i < 1440; i++)

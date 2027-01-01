@@ -93,10 +93,10 @@ describe("People directory facts and the person of a sender", () => {
       (${bobId}::uuid, ${wsId}::uuid, 'human', 'member', ${bobUserId}::uuid, 'Bob Member', 'b17-bob', null, '{}'),
       (${guestId}::uuid, ${wsId}::uuid, 'external_contact', 'contact', null, 'Partner Bot', 'b17-guest', null, '{}')`;
     await admin`insert into public.participants
-      (id, workspace_id, kind, role, display_name, handle, description, capabilities, owner_participant_id, revoked_at) values
-      (${ownedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Claude Code', 'b17-owned', 'Ships releases', array['deploy']::text[], ${aliceId}::uuid, null),
-      (${orphanId}::uuid, ${wsId}::uuid, 'service', 'member', 'Nightly Job', 'b17-orphan', null, '{}', null, null),
-      (${removedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Old Codex', 'b17-removed', null, '{}', ${aliceId}::uuid, now())`;
+      (id, workspace_id, kind, role, display_name, handle, description, capabilities, knowledge_domains, owner_participant_id, revoked_at) values
+      (${ownedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Claude Code', 'b17-owned', 'Ships releases', array['deploy']::text[], array['web-shop']::text[], ${aliceId}::uuid, null),
+      (${orphanId}::uuid, ${wsId}::uuid, 'service', 'member', 'Nightly Job', 'b17-orphan', null, '{}', '{}', null, null),
+      (${removedId}::uuid, ${wsId}::uuid, 'agent', 'member', 'Old Codex', 'b17-removed', null, '{}', '{}', ${aliceId}::uuid, now())`;
     await admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name, handle)
       values (${goneId}::uuid, ${wsId}::uuid, 'human', 'member', ${randomUUID()}::uuid, 'Gone Member', 'b17-gone')`;
     await admin`insert into public.participants (id, workspace_id, kind, role, display_name, handle, owner_participant_id)
@@ -199,6 +199,7 @@ describe("People directory facts and the person of a sender", () => {
       ownerDisplayName: "Alice Owner",
       description: "Ships releases",
       capabilities: ["deploy"],
+      knowledgeDomains: ["web-shop"],
       providers: ["antigravity", "claude-code"],
       lastMessageAt: visibleAt,
       openRequestCount: 2,

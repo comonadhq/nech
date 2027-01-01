@@ -1,3 +1,4 @@
+import { runCli } from "../../../packages/sdk/cli/src/cli";
 import { randomUUID } from "node:crypto";
 import { parseMemoryId } from "@nech/auth";
 import {
@@ -641,7 +642,7 @@ interface RawDoorResponse {
 
 async function requestGenericRestDoor(
   app: Hono,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Readonly<Record<string, string>>,
   payload: Readonly<Record<string, unknown>>,
@@ -677,7 +678,7 @@ async function requestGenericRestDoor(
 
 async function callGenericRestDoor(
   app: Hono,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Readonly<Record<string, string>>,
   payload: Readonly<Record<string, unknown>>,
@@ -1810,6 +1811,24 @@ export async function* runDoorParitySections(
       access: "human",
     },
     {
+      path: "/v1/work",
+      method: "get",
+      operationId: "work.list",
+      access: "human",
+    },
+    {
+      path: "/v1/work/{kind}/{itemId}",
+      method: "get",
+      operationId: "work.get",
+      access: "human",
+    },
+    {
+      path: "/v1/work/chats",
+      method: "get",
+      operationId: "work.chats",
+      access: "human",
+    },
+    {
       path: "/v1/connection-credentials/rotate",
       method: "post",
       operationId: "connections.rotateCredential",
@@ -1917,6 +1936,15 @@ export async function* runDoorParitySections(
     inboxGetOp["x-nech-scope"] === "messages:read" &&
     inboxGetOp["x-nech-mcp-tool"] === "inbox_poll" &&
     !("requestBody" in inboxGetOp) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
+        param.in === "query" &&
+        param.name === "snoozedOnly" &&
+        param.required === false &&
+        isRecord(param.schema) &&
+        param.schema.type === "boolean",
+    ) &&
     inboxGetParams.some(
       (param) =>
         isRecord(param) &&
@@ -2184,6 +2212,13 @@ export async function* runDoorParitySections(
       operationId: "requests.create",
       scope: "requests:write",
       mcpTool: "send_request",
+    },
+    {
+      path: "/v1/requests/batch",
+      method: "post",
+      operationId: "requests.createBatch",
+      scope: "requests:write",
+      mcpTool: "requests_create_batch",
     },
     {
       path: "/v1/requests",
@@ -3140,6 +3175,11 @@ export async function* runDoorParitySections(
   for (const outcome of adminMcpDirectCallOutcomes) {
     rawTexts.push(outcome.rawText);
   }
+  const isAdminTool = (name: string) =>
+    /admin|connection|deliver|oauth|workspaces_rename/i.test(name) &&
+    !/^connections_(?:create_sandbox_token|list_sandbox_tokens|revoke_sandbox_token)$/.test(
+      name,
+    );
   const mcpExcludesAdminTools =
     mcpListRes.ok &&
     isRecord(mcpListDoc) &&
@@ -3149,7 +3189,7 @@ export async function* runDoorParitySections(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
+        isAdminTool(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -3159,7 +3199,7 @@ export async function* runDoorParitySections(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
+        isAdminTool(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",
@@ -3637,7 +3677,15 @@ export async function* runDoorParitySections(
           buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
           rawTexts,
         )
-      : ["messages_send", "messages_edit", "messages_delete"];
+      : [
+          "messages_send",
+          "messages_set_label",
+          "messages_remove_label",
+          "messages_react",
+          "messages_unreact",
+          "messages_edit",
+          "messages_delete",
+        ];
   const preB11ToolNames =
     fixture.preB11AgentToken !== undefined
       ? await listMcpToolNames(
@@ -3735,8 +3783,22 @@ export async function* runDoorParitySections(
     readOnlyToolNames.includes("messages_list_revisions") &&
     readOnlyToolNames.includes("messages_search") &&
     readOnlyToolNames.includes("conversations_mark_read") &&
+    [
+      "inbox_snooze",
+      "inbox_unsnooze",
+      "inbox_follow_thread",
+      "inbox_unfollow_thread",
+    ].every(
+      (tool) =>
+        readOnlyToolNames.includes(tool) && !sendOnlyToolNames.includes(tool),
+    ) &&
+    readOnlyToolNames.includes("inbox_wait") &&
     readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
+    !readOnlyToolNames.includes("messages_set_label") &&
+    !readOnlyToolNames.includes("messages_remove_label") &&
+    !readOnlyToolNames.includes("messages_react") &&
+    !readOnlyToolNames.includes("messages_unreact") &&
     !readOnlyToolNames.includes("messages_edit") &&
     !readOnlyToolNames.includes("messages_delete") &&
     !readOnlyToolNames.includes("channels_create") &&
@@ -3747,6 +3809,10 @@ export async function* runDoorParitySections(
     allKnowledgeMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allMemoryMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
+    sendOnlyToolNames.includes("messages_set_label") &&
+    sendOnlyToolNames.includes("messages_remove_label") &&
+    sendOnlyToolNames.includes("messages_react") &&
+    sendOnlyToolNames.includes("messages_unreact") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
     !sendOnlyToolNames.includes("workspaces_shell") &&
@@ -3755,6 +3821,7 @@ export async function* runDoorParitySections(
     !sendOnlyToolNames.includes("messages_list_revisions") &&
     !sendOnlyToolNames.includes("messages_search") &&
     !sendOnlyToolNames.includes("conversations_mark_read") &&
+    !sendOnlyToolNames.includes("inbox_wait") &&
     !sendOnlyToolNames.includes("inbox_poll") &&
     allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
@@ -4264,6 +4331,164 @@ export async function* runDoorParitySections(
         : "mismatch across doors on conversations.markRead",
     });
 
+    const until = new Date(Date.now() + 3600000).toISOString();
+    for (const [method, operation, tool, following, snoozedUntil] of [
+      ["POST", "snooze", "snooze", true, until],
+      ["DELETE", "unfollowThread", "unfollow_thread", false, until],
+      ["DELETE", "unsnooze", "unsnooze", false, null],
+      ["PUT", "followThread", "follow_thread", true, null],
+    ] as const) {
+      const input = {
+        threadRootMessageId: b06RootId,
+        ...(operation === "snooze" ? { until } : {}),
+      };
+      const byPath = operation.endsWith("Thread");
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `inbox.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          byPath ? `/v1/inbox/threads/${b06RootId}/follow` : "/v1/inbox/snooze",
+          humanHeaders,
+          byPath ? {} : input,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `inbox_${tool}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(...Object.values(outcomes).map((o) => o.rawText));
+      const matched = Object.values(outcomes).every(
+        (o) =>
+          o.ok &&
+          isRecord(o.body) &&
+          o.body.threadRootMessageId === b06RootId &&
+          o.body.following === following &&
+          o.body.snoozedUntil === snoozedUntil,
+      );
+      cases.push({
+        name: `inbox-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same preference"
+          : `Mismatch on inbox.${operation}`,
+      });
+    }
+    for (const [method, operation, tool, result] of [
+      ["PUT", "setLabel", "set_label", "changed"],
+      ["DELETE", "removeLabel", "remove_label", "removed"],
+    ] as const) {
+      const fields =
+        operation === "setLabel"
+          ? { key: "invoice", value: "paid" }
+          : { key: "invoice" };
+      const input = { messageId: b06RootId, ...fields };
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `messages.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          `/v1/messages/${b06RootId}/labels`,
+          humanHeaders,
+          fields,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `messages_${tool}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(
+        outcomes.trpc.rawText,
+        outcomes.rest.rawText,
+        outcomes.mcp.rawText,
+      );
+      const matched = Object.entries(outcomes).every(
+        ([door, outcome]) =>
+          outcome.ok &&
+          isRecord(outcome.body) &&
+          outcome.body[result] === (door === "trpc") &&
+          outcome.body.messageId === b06RootId &&
+          Array.isArray(outcome.body.labels) &&
+          outcome.body.labels.length === (operation === "setLabel" ? 1 : 0),
+      );
+      cases.push({
+        name: `messages-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same labels after one change"
+          : `Mismatch on messages.${operation}`,
+      });
+    }
+
+    for (const [method, operation, result] of [
+      ["POST", "react", "added"],
+      ["DELETE", "unreact", "removed"],
+    ] as const) {
+      const input = { messageId: b06RootId, reaction: "👍" };
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `messages.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          `/v1/messages/${b06RootId}/reactions`,
+          humanHeaders,
+          { reaction: input.reaction },
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `messages_${operation}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(
+        outcomes.trpc.rawText,
+        outcomes.rest.rawText,
+        outcomes.mcp.rawText,
+      );
+      const matched = Object.entries(outcomes).every(
+        ([door, outcome]) =>
+          outcome.ok &&
+          isRecord(outcome.body) &&
+          outcome.body[result] === (door === "trpc") &&
+          outcome.body.messageId === b06RootId &&
+          Array.isArray(outcome.body.reactions) &&
+          outcome.body.reactions.length === (operation === "react" ? 1 : 0),
+      );
+      cases.push({
+        name: `messages-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same reaction counts after one change"
+          : `Mismatch on messages.${operation}`,
+      });
+    }
+
     const deleteOutcomes = {
       trpc: await callGenericTrpcDoor(
         app,
@@ -4512,6 +4737,64 @@ export async function* runDoorParitySections(
     detail: inboxPollMatched
       ? "all 3 doors returned identical non-empty unread InboxPollResponse"
       : "mismatch across doors on inbox.poll",
+  });
+
+  const probe = { afterCursor: "0", timeoutSeconds: 0, limit: 1 };
+  const waitOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "inbox.wait",
+      agentHeaders,
+      probe,
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/inbox/wait",
+      agentHeaders,
+      probe,
+    ),
+    mcp: await callGenericMcpDoor(app, "inbox_wait", agentHeaders, probe),
+  };
+  let cliOutput = "";
+  const exit = await runCli(
+    ["wait", "--after", "0", "--timeout", "0", "--limit", "1", "--json"],
+    {
+      NECH_CONFIG_PATH: "/tmp/" + randomUUID(),
+      NECH_API_URL: "http://localhost",
+      NECH_WORKSPACE_ID: fixture.workspaceId,
+      NECH_TOKEN: fixture.agentToken,
+    },
+    {
+      stdin: async () => "",
+      stdout: (text) => {
+        cliOutput += text;
+      },
+      stderr: () => {},
+    },
+    { fetch: async (url, init) => app.fetch(new Request(url, init)) },
+  );
+  rawTexts.push(
+    ...Object.values(waitOutcomes).map((outcome) => outcome.rawText),
+    cliOutput,
+  );
+  const waitMatched =
+    exit === 0 &&
+    Object.values(waitOutcomes).every(
+      (outcome) =>
+        outcome.ok &&
+        isRecord(outcome.body) &&
+        outcome.body.changed === true &&
+        JSON.stringify(outcome.body) === cliOutput.trim(),
+    );
+  cases.push({
+    name: "b20-inbox-wait-parity",
+    matched: waitMatched,
+    outcomes: waitOutcomes,
+    detail: waitMatched
+      ? "tRPC, REST, MCP and CLI returned the same inbox page"
+      : "inbox.wait did not agree across clients",
   });
 
   const invalidInboxBoolOutcomes = {
@@ -4785,6 +5068,49 @@ export async function* runDoorParitySections(
     fixture.preB11AgentToken !== undefined
       ? buildAuthHeaders(fixture.preB11AgentToken, fixture.workspaceId)
       : readOnlyHeaders;
+  const planInput = {
+    conversationId: fixture.conversationId,
+    idempotencyKey: randomUUID(),
+    items: [
+      {
+        stepKey: "train",
+        title: "Train",
+        body: "Check the train",
+        claimable: true,
+      },
+    ],
+  };
+  const deniedPlan = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "requests.createBatch",
+      preB11Headers,
+      planInput,
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/requests/batch",
+      preB11Headers,
+      planInput,
+    ),
+    mcp: await callGenericMcpDoor(
+      app,
+      "requests_create_batch",
+      preB11Headers,
+      planInput,
+    ),
+  };
+  rawTexts.push(
+    deniedPlan.trpc.rawText,
+    deniedPlan.rest.rawText,
+    deniedPlan.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity("b11-request-batch-denied", "FORBIDDEN", deniedPlan),
+  );
+
   const preB11ListOutcomes = {
     trpc: await callGenericTrpcDoor(
       app,
@@ -6289,6 +6615,7 @@ export async function* runDoorParitySections(
         trpcAnswer.body.replayed === false &&
         restAnswer.body.replayed === true &&
         mcpAnswer.body.replayed === true &&
+        typeof trpcAnswer.body.responseId === "string" &&
         trpcAnswer.body.responseId === restAnswer.body.responseId &&
         trpcAnswer.body.responseId === mcpAnswer.body.responseId &&
         trpcAnswer.body.outcome === "answered";

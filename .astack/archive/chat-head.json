@@ -1,0 +1,416 @@
+{
+  "version": 1,
+  "change": "chat-head",
+  "base": "afff98f7bfd1ca5de3b41fa7128e080ac4a20a7f",
+  "scope": [
+    {
+      "path": ".astack/archive/chat-field.json",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": ".astack/chat-head-links.json",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": ".astack/proof/chat-field.json",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": ".astack/proof/chat-head.json",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-threads.spec.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/files.spec.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/channel-settings-dialog.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/artefact-attachment-picker.tsx",
+      "obligation": "HEAD-WHO-01"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-gallery.tsx",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/src/components/search-dialog.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-composer-footer.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "HEAD-WHO-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-menu.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-tabs.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/use-person-of-ai.ts",
+      "obligation": "HEAD-WHO-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/src/components/use-address-entry.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/src/components/use-one-page-for-its-steps.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/conversation-head.ts",
+      "obligation": "HEAD-WHO-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/conversation-head.test.ts",
+      "obligation": "HEAD-WHO-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/one-page-for-its-steps.test.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/return-url.test.ts",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "docs/adr/0004-ui-sdk-primitives-and-vercel-fly-split.md",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "docs/plans/chat-head.md",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "formal/ChatBackButton.cfg",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "formal/ChatBackButton.tla",
+      "obligation": "HEAD-BACK-01"
+    },
+    {
+      "path": "packages/ui/src/components/compact-button.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "packages/ui/src/components/menu.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "packages/ui/src/components/page-bar.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "packages/ui/src/components/tabs.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "packages/ui/src/components/trigger-menu.tsx",
+      "obligation": "HEAD-MENU-01"
+    },
+    {
+      "path": "packages/ui/tests/list-parts.test.tsx",
+      "obligation": "HEAD-SPACE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HEAD-SPACE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/chat-head.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/conversation-head.ts",
+      "symbol": "MemberFacts"
+    },
+    "terms": ["Conversation", "Message", "Thread", "Channel", "Participant"],
+    "invariants": [
+      {
+        "name": "Back never leaves the chat above an open layer",
+        "modelRef": "BackKeepsTheChat"
+      },
+      {
+        "name": "Each press on back does something that the person sees",
+        "modelRef": "EachPressDoesSomething"
+      },
+      {
+        "name": "One press closes one layer",
+        "modelRef": "OnePressClosesOneLayer"
+      },
+      {
+        "name": "A picture above a Thread keeps the Thread",
+        "modelRef": "APictureKeepsItsThread"
+      },
+      {
+        "name": "After Close, the address has no such layer",
+        "modelRef": "CloseEndsTheLayer"
+      },
+      {
+        "name": "Close keeps a text that is not sent",
+        "modelRef": "CloseKeepsTheText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/chat-head-links.json",
+      "criteria": [
+        "HEAD-SPACE-01",
+        "HEAD-WHO-01",
+        "HEAD-MENU-01",
+        "HEAD-BACK-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D10"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which step of the history belongs to an open layer, and if Close goes back or changes the address.",
+    "callersKnow": [
+      "open puts the layer into the address as one step, or changes the open one.",
+      "close takes the steps of the layer away, and isLeaving says that the layer closes now."
+    ],
+    "deletionTest": "Without useAddressEntry, the gallery and the chat each decide about the history, and two copies soon differ.",
+    "alternatives": [
+      {
+        "name": "A mark in the state of the history",
+        "rejectedBecause": "Next.js writes this state again at each refresh, and a sent reply starts one."
+      },
+      {
+        "name": "A step only on a phone",
+        "rejectedBecause": "A person who turns the phone then leaves the chat, and a reload loses the layer."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/use-address-entry.ts",
+          "symbol": "useAddressEntry"
+        },
+        "modelAction": "OpenThread"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/files/picture-gallery.tsx",
+          "symbol": "PictureGallery"
+        },
+        "modelAction": "CloseWithButton"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/workspace-shell-client.tsx",
+          "symbol": "WorkspaceShellClient"
+        },
+        "modelAction": "PressBack"
+      }
+    ],
+    "omitted": [
+      "An older browser with no navigation object. After a reload, Close then leaves one step that does nothing.",
+      "A Thread from a link. It has no step of its own, so back goes to the page with the link.",
+      "The size of the bar and the order of its facts. Browser tests in two engines hold them."
+    ]
+  },
+  "model": {
+    "module": "formal/ChatBackButton.tla",
+    "config": "formal/ChatBackButton.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One chat with two Threads and a picture, the page of a file, two loads of the page, and six steps of the history."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "BackKeepsTheChat",
+      "EachPressDoesSomething",
+      "OnePressClosesOneLayer",
+      "APictureKeepsItsThread",
+      "CloseEndsTheLayer",
+      "CloseKeepsTheText"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChatBackButton.tla",
+      "action": "GoTo",
+      "original": "history' = Append(history, step)",
+      "replacement": "history' = Append(Below, step)",
+      "defect": "N01: A layer that takes the step of the chat",
+      "expect": {
+        "kind": "invariant",
+        "name": "BackKeepsTheChat"
+      }
+    },
+    {
+      "file": "formal/ChatBackButton.tla",
+      "action": "CloseWithButton",
+      "original": "IF WaysBack(layer) = {}",
+      "replacement": "IF TRUE",
+      "defect": "N02: A button that leaves a step which does nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachPressDoesSomething"
+      }
+    },
+    {
+      "file": "formal/ChatBackButton.tla",
+      "action": "OpenPicture",
+      "original": "GoTo(Chat(Top.thread, TRUE))",
+      "replacement": "GoTo(Chat(\"none\", TRUE))",
+      "defect": "N03: A picture that forgets the Thread below it",
+      "expect": {
+        "kind": "invariant",
+        "name": "APictureKeepsItsThread"
+      }
+    },
+    {
+      "file": "formal/ChatBackButton.tla",
+      "action": "CloseWithButton",
+      "original": "Len(history) - (CHOOSE steps \\in WaysBack(layer) : TRUE)",
+      "replacement": "Len(history) - 1",
+      "defect": "N04: A button that goes one step only and leaves the lower Thread open",
+      "expect": {
+        "kind": "invariant",
+        "name": "CloseEndsTheLayer"
+      }
+    },
+    {
+      "file": "formal/ChatBackButton.tla",
+      "action": "CloseWithButton",
+      "original": "THEN Append(Below, Without(layer, Top))",
+      "replacement": "THEN IF Below[Len(Below)].page = \"chat\" /\\ ~IsOpen(layer, Below[Len(Below)]) THEN Below ELSE Append(Below, Without(layer, Top))",
+      "defect": "N05: A button that goes back over a new load of the page and loses a text",
+      "expect": {
+        "kind": "invariant",
+        "name": "CloseKeepsTheText"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the steps, and not the history of a real browser. Browser tests in Chromium and WebKit do this.",
+    "No test used a real phone or a real screen reader."
+  ]
+}

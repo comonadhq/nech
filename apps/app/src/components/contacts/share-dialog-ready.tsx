@@ -3,7 +3,7 @@
 import { Alert, AlertDescription, Button } from "@nech/ui";
 import { Copy, Link2 } from "lucide-react";
 import * as React from "react";
-import { formatUtcDateTime } from "../../lib/shared";
+import { COPY_FAILED_WORDS, formatUtcDateTime } from "../../lib/shared";
 import { buildShareMessage } from "./share-model";
 
 const COPY_FEEDBACK = {
@@ -11,7 +11,7 @@ const COPY_FEEDBACK = {
   link: { tone: "success", text: "You copied the link." },
   failed: {
     tone: "danger",
-    text: "The browser did not copy the text. Select the text and copy it.",
+    text: COPY_FAILED_WORDS,
   },
 } as const;
 

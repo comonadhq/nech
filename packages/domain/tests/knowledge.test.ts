@@ -324,7 +324,7 @@ describe("B14 Knowledge Requests & Responses domain rules", () => {
     expect(askCmd.domains).toEqual(["infra", "release"]);
     expect(askCmd.sourcesRequested).toBe(true);
     expect(askCmd.followUpAllowed).toBe(true);
-    expect(askCmd.persistencePreference).toBe("none");
+    expect(askCmd.persistencePreference).toBe("thread");
 
     const selfAsk = Effect.runSyncExit(
       parseAskKnowledgeCommand(

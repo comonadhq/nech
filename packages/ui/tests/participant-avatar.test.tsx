@@ -32,6 +32,26 @@ describe("ParticipantAvatar dual-layer rendering and guest masking", () => {
     expect(guestHtml).toContain("ÁJ");
   });
 
+  test("each person in a list has the same clear ground, and a large circle keeps its colour", () => {
+    const groundOf = (displayName: string, size: "sign" | "row" | "md") =>
+      renderToStaticMarkup(
+        <ParticipantAvatar
+          displayName={displayName}
+          participantId={displayName}
+          senderKind="human"
+          size={size}
+        />,
+      ).match(/ (bg-[a-z-]+)/)?.[1];
+    const people = ["Maya Ortiz", "Tom Reed", "Priya Shah", "Dana Reed"];
+    for (const size of ["sign", "row"] as const)
+      expect(people.map((name) => groundOf(name, size))).toEqual(
+        people.map(() => "bg-person"),
+      );
+    expect(people.map((name) => groundOf(name, "md"))).not.toContain(
+      "bg-person",
+    );
+  });
+
   test("[control:ce-avatar-external] renders circular neutral Globe for external contacts", () => {
     const html = renderToStaticMarkup(
       <ParticipantAvatar

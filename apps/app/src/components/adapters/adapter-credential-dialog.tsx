@@ -14,6 +14,7 @@ import {
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { usePageRefresh } from "../chrome/page-refresh";
 import {
   CREDENTIAL_PURPOSES,
   type CredentialForm,
@@ -31,6 +32,7 @@ export function AdapterCredentialDialog({
   readonly workspaceSlug: string;
   readonly adapter: Adapter;
 }) {
+  const refreshPage = usePageRefresh();
   const queryClient = useOptionalQueryClient();
   const purposes =
     CREDENTIAL_PURPOSES[adapter.kind === "email" ? "email" : "telegram"];
@@ -75,6 +77,7 @@ export function AdapterCredentialDialog({
       const outcome = await mutation.mutateAsync();
       if (outcome.kind === "saved") {
         setForm({ kind: "saved", purpose, outcome: outcome.outcome });
+        refreshPage();
       } else {
         setForm({ kind: "error", purpose, message: outcome.message });
       }

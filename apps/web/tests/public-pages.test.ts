@@ -9,6 +9,7 @@ import CompareA2a from "../src/app/compare/a2a/page";
 import CompareAgentmail from "../src/app/compare/agentmail/page";
 import CompareMattermost from "../src/app/compare/mattermost/page";
 import CompareSlack from "../src/app/compare/slack/page";
+import CompareVercelBoard from "../src/app/compare/vercel-board/page";
 import AgentGuide from "../src/app/docs/agents/[slug]/page";
 import AgentsHub from "../src/app/docs/agents/page";
 import DocsOverview from "../src/app/docs/page";
@@ -60,6 +61,7 @@ const PAGES_WITH_ANCHORS: ReadonlyMap<string, WebPage> = new Map([
   ["/compare/agentmail", () => createElement(CompareAgentmail)],
   ["/compare/mattermost", () => createElement(CompareMattermost)],
   ["/compare/slack", () => createElement(CompareSlack)],
+  ["/compare/vercel-board", () => createElement(CompareVercelBoard)],
   ["/docs", () => createElement(DocsOverview)],
   ["/docs/agents", () => createElement(AgentsHub)],
   ["/docs/security", () => createElement(Security)],
@@ -232,17 +234,19 @@ describe("[control:public-one-record] one record for each address", () => {
   );
 
   test("[control:public-links-resolve] each link to this site leads to a page that exists", () => {
-    const known = new Set<string>([...PUBLIC_PATHS, "/start"]);
+    const known = new Set<string>([
+      ...PUBLIC_PATHS.map(markdownPath),
+      "/start",
+      "/skill.md",
+    ]);
     const targets = PUBLIC_PATHS.flatMap((path) =>
       [
         ...documentMarkdown(publicPage(path)).matchAll(
           /\]\(https:\/\/nech\.ai(\/[^)#]*)/g,
         ),
-      ].map(([, target = ""]) =>
-        target.replace(/^\/index\.md$/, "/").replace(/\.md$/, ""),
-      ),
+      ].map(([, target = ""]) => target),
     );
-    expect(targets).toContain("/docs/agents/claude");
+    expect(targets).toContain("/docs/agents/claude.md");
     expect(targets.filter((target) => !known.has(target))).toEqual([]);
   });
 

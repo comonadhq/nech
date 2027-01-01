@@ -59,6 +59,7 @@ export function ConnectJoinForm({
         <Input
           id={id + "displayName"}
           name="displayName"
+          autoComplete="name"
           required
           maxLength={80}
           placeholder={namePlaceholder}
@@ -90,7 +91,13 @@ export function ConnectJoinForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button variant="primary" type="submit" disabled={busy}>
+      <Button
+        variant="primary"
+        size="lg"
+        className="w-full sm:w-auto"
+        type="submit"
+        disabled={busy}
+      >
         {busy ? "Joining" : submitLabel}
       </Button>
     </form>

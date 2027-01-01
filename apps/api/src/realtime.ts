@@ -265,6 +265,7 @@ function notificationIds(event: RealtimeNotification): RealtimeObjectIds {
     case "auth.credential":
     case "auth.connection":
     case "auth.contact":
+    case "pending_message.updated":
     case "revoke_all":
       return empty;
     default: {
@@ -443,6 +444,7 @@ export function matchesAuthNotification(
     case "handoff.updated":
     case "knowledge_request.updated":
     case "memory.updated":
+    case "pending_message.updated":
       return false;
     default:
       return event satisfies never;
@@ -572,15 +574,21 @@ export function createRealtimeBroker(
     }
   };
 
-  const revokeStream = (sub: StreamSubscription): void => {
+  const revokeStream = (
+    sub: StreamSubscription,
+    reason: "expired" | "revoked" = "revoked",
+  ): void => {
     if (sub.state === "revoked" || sub.state === "closed") return;
     sub.state = "revoked";
-    closeStream(sub, formatSseFrame("revoked", { reason: "revoked" }));
+    closeStream(sub, formatSseFrame("revoked", { reason }));
   };
 
   const expireStream = (sub: StreamSubscription): void => {
     if (sub.closeOnExpiryAsRevoked) {
-      revokeStream(sub);
+      revokeStream(
+        sub,
+        sub.principal.kind === "external-contact" ? "expired" : "revoked",
+      );
       return;
     }
     closeStream(sub, "retry: 1000\n\n");
@@ -945,6 +953,21 @@ export function createRealtimeBroker(
               );
             }
             break;
+          case "pending_message.updated":
+            if (
+              evt.p === sub.participantId &&
+              verified.value.canReadKnowledge
+            ) {
+              collectFrame(
+                formatSseFrame("pending_message.updated", {
+                  workspaceId: evt.w,
+                  participantId: evt.p,
+                }),
+                null,
+                "knowledge:read",
+              );
+            }
+            break;
           case "membership.changed":
             if (canAccessConversation(evt.c)) {
               collectFrame(
@@ -1282,6 +1305,19 @@ export function createRealtimeBroker(
       return;
     }
 
+    if (event.t === "pending_message.updated") {
+      for (const sub of wsSubs) {
+        if (
+          sub.participantId === event.p &&
+          sub.scopedConversationId === null
+        ) {
+          pushPendingNotification(sub, event);
+          scheduleCoalescedFlush(sub);
+        }
+      }
+      return;
+    }
+
     if (event.t === "read_cursor.updated") {
       for (const sub of wsSubs) {
         if (
@@ -1561,6 +1597,17 @@ export function createRealtimeBroker(
         );
       }
       principal = auth.value;
+      if (
+        principal.kind === "machine" &&
+        principal.sandbox &&
+        parsedQueryConv.value === null
+      )
+        return jsonErrorResponse(
+          403,
+          "FORBIDDEN",
+          "Choose a sandbox conversation",
+          corsHeaders(),
+        );
       effectiveConversationId = parsedQueryConv.value;
       const maxExpiryMs = nowFn().getTime() + maxStreamLifetimeMs;
       if (
@@ -1957,6 +2004,7 @@ export function createRealtimeBroker(
       if (shuttingDown) return;
       shuttingDown = true;
       listenerReady = false;
+      for (const observer of observers) observer.onClose?.();
       const shutdownFrame = formatSseFrame("shutdown", { reason: "shutdown" });
       for (const sub of Array.from(activeStreams.values())) {
         closeStream(sub, shutdownFrame);

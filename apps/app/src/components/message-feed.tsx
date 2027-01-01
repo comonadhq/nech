@@ -11,21 +11,26 @@ import {
 } from "../lib/message-feed-model";
 import {
   countRetried,
+  isBehindFiles,
   EMPTY_OUTBOX,
   nextFailedKey,
   type Outbox,
 } from "../lib/outbox";
+import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed, type UnreadMessage } from "../lib/read-position";
+import { whoReads, type Readers } from "../lib/readers";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
 import { FeedDayDivider, FeedNewLine } from "./feed/message-card-header";
-import { UnsentMessage } from "./feed/unsent-message";
+import type { ChosenFile } from "../lib/chosen-files";
+import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
 import { useFeedHistory } from "./feed/use-feed-history";
 import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
-import { COMPOSER_INPUT_ID, type ActiveMemberOption } from "./message-composer";
+import { PictureGallery } from "./files/picture-gallery";
+import { COMPOSER_INPUT_ID } from "./message-composer";
 
 export { ArtefactAttachmentPicker, MessageCard };
 
@@ -43,33 +48,40 @@ type FeedPlace =
 export interface MessageFeedProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
-  readonly activeLabel: string;
-  readonly members: readonly ActiveMemberOption[];
+  readonly readers: Readers;
+  readonly canWrite: boolean;
   readonly reading: Reading;
   readonly outbox?: Outbox | undefined;
   readonly activeThreadRootId?: string | null;
   readonly refreshTick?: number | undefined;
   readonly onOpenThread: (rootMessageId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
+  readonly onFilterLabel?: ((label: string) => void) | undefined;
   readonly onMutated: () => Promise<void>;
   readonly onRetryUnsent?: ((key: string) => void) | undefined;
   readonly onDeleteUnsent?: ((key: string) => void) | undefined;
+  readonly onStopUnsent?: ((key: string) => void) | undefined;
+  readonly onSendWithout?:
+    ((key: string, files: readonly ChosenFile[]) => void) | undefined;
 }
 
 export function MessageFeed({
   workspaceSlug,
   view,
-  activeLabel,
-  members,
+  readers,
+  canWrite,
   reading,
   outbox = EMPTY_OUTBOX,
   activeThreadRootId = null,
   refreshTick,
   onOpenThread,
   onOpenRevisions,
+  onFilterLabel,
   onMutated,
   onRetryUnsent,
   onDeleteUnsent,
+  onStopUnsent,
+  onSendWithout,
 }: MessageFeedProps): React.JSX.Element {
   const [place, setPlace] = React.useState<FeedPlace>(() => ({
     kind: "seeking",
@@ -112,15 +124,16 @@ export function MessageFeed({
       });
     }
   }
-  const { contentRef, showMessage, showEnd, focusView } = useMessageScroll({
-    isReady: place.kind === "ready",
-    isUnseen: reading.isUnseen,
-    onSeen: reading.reportSeen,
-    onViewChange: (next) => {
-      isAtEndRef.current = next.isAtEnd;
-      reading.reportView(next);
-    },
-  });
+  const { contentRef, showMessage, showEnd, focusView, keepPlaceOfPerson } =
+    useMessageScroll({
+      isReady: place.kind === "ready",
+      isUnseen: reading.isUnseen,
+      onSeen: reading.reportSeen,
+      onViewChange: (next) => {
+        isAtEndRef.current = next.isAtEnd;
+        reading.reportView(next);
+      },
+    });
 
   const oldest = orderedMessages[0];
   const mustLoadOlder =
@@ -144,18 +157,26 @@ export function MessageFeed({
 
   React.useLayoutEffect(() => {
     if (place.kind !== "seeking" || mustLoadOlder) return;
-    const { target } = place;
-    if (target === null) {
-      showEnd();
-    } else {
-      const shown =
-        orderedMessages.find(
-          (message) => BigInt(message.sequence) >= BigInt(target.sequence),
-        ) ?? orderedMessages.at(-1);
-      if (shown !== undefined) showMessage(shown.id);
+    const first = firstPlaceOf({
+      messages: orderedMessages,
+      target: place.target,
+      hasOlder: false,
+    });
+    if (keepPlaceOfPerson()) {
+      setPlace({ kind: "ready" });
+      return;
     }
+    if (first.kind === "message") showMessage(first.messageId);
+    else showEnd();
     setPlace({ kind: "ready" });
-  }, [mustLoadOlder, orderedMessages, place, showEnd, showMessage]);
+  }, [
+    keepPlaceOfPerson,
+    mustLoadOlder,
+    orderedMessages,
+    place,
+    showEnd,
+    showMessage,
+  ]);
 
   const writtenCount = React.useRef(outbox.length);
   React.useLayoutEffect(() => {
@@ -164,31 +185,19 @@ export function MessageFeed({
   }, [outbox.length, showEnd]);
 
   const isTouch = useIsTouchScreen();
-  const keepFocus = (unsentKey: string | null): void => {
-    requestAnimationFrame(() => {
-      const nextButton =
-        unsentKey === null
-          ? null
-          : document.querySelector<HTMLElement>(
-              `[data-unsent-key="${CSS.escape(unsentKey)}"] button`,
-            );
-      if (nextButton !== null) nextButton.focus();
-      else if (isTouch) focusView();
-      else document.getElementById(COMPOSER_INPUT_ID)?.focus();
-    });
-  };
+  const keepFocus = (key: string | null): void =>
+    focusAfterUnsent({ key, inputId: COMPOSER_INPUT_ID, isTouch, focusView });
 
   if (orderedMessages.length === 0 && outbox.length === 0) {
     return (
       <div ref={contentRef} className="w-full max-w-4xl">
         <div className="mx-auto w-full rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
-          <h2 className="text-base font-semibold text-ink">
-            Start the conversation in {activeLabel}
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            Messages posted here are persisted atomically through the Nech API
-            with monotonic sequence numbers.
-          </p>
+          <h2 className="text-base font-semibold text-ink">No messages yet</h2>
+          {canWrite ? (
+            <p className="mt-1 text-sm text-ink-muted">
+              Write the first one. {whoReads(readers)}
+            </p>
+          ) : null}
         </div>
       </div>
     );
@@ -228,69 +237,84 @@ export function MessageFeed({
           </Button>
         </div>
       ) : null}
-      <ol
-        data-testid="message-feed"
-        data-place={place.kind}
-        aria-label="Conversation messages"
-        aria-busy={place.kind === "seeking"}
-        className="space-y-0.5"
+      <PictureGallery
+        messages={orderedMessages}
+        hasMoreMessages={history.hasOlder}
+        surface={{ kind: "workspace", workspaceSlug }}
+        timeContext={timeContext}
       >
-        {feedRows.map((row) => {
-          switch (row.kind) {
-            case "day_divider":
-              return (
-                <FeedDayDivider
-                  key={`day-${row.dayKey}`}
-                  dayKey={row.dayKey}
-                  label={row.label}
-                />
-              );
-            case "new_line":
-              return <FeedNewLine key="new-line" />;
-            case "message":
-              return (
-                <MessageCard
-                  key={row.message.id}
-                  workspaceSlug={workspaceSlug}
-                  view={view}
-                  message={row.message}
-                  members={members}
-                  activeThreadRootId={activeThreadRootId}
-                  grouped={row.grouped}
-                  timeContext={timeContext}
-                  unreadReplyCount={
-                    reading.unreadThreads.get(row.message.id)?.count
-                  }
-                  onOpenThread={onOpenThread}
-                  onOpenRevisions={onOpenRevisions}
-                  onMutated={handleMutated}
-                />
-              );
-            case "unsent": {
-              const key = row.entry.submission.idempotencyKey;
-              return (
-                <UnsentMessage
-                  key={key}
-                  entry={row.entry}
-                  retriedCount={countRetried(outbox, key)}
-                  onRetry={() => {
-                    onRetryUnsent?.(key);
-                    keepFocus(null);
-                  }}
-                  onDelete={() => {
-                    onDeleteUnsent?.(key);
-                    keepFocus(nextFailedKey(outbox, key));
-                  }}
-                />
-              );
+        <ol
+          data-testid="message-feed"
+          data-place={place.kind}
+          aria-label="Conversation messages"
+          aria-busy={place.kind === "seeking"}
+          className="space-y-0.5"
+        >
+          {feedRows.map((row) => {
+            switch (row.kind) {
+              case "day_divider":
+                return (
+                  <FeedDayDivider
+                    key={`day-${row.dayKey}`}
+                    dayKey={row.dayKey}
+                    label={row.label}
+                  />
+                );
+              case "new_line":
+                return <FeedNewLine key="new-line" />;
+              case "message":
+                return (
+                  <MessageCard
+                    key={row.message.id}
+                    workspaceSlug={workspaceSlug}
+                    view={view}
+                    onFilterLabel={onFilterLabel}
+                    message={row.message}
+                    members={readers.members}
+                    activeThreadRootId={activeThreadRootId}
+                    grouped={row.grouped}
+                    timeContext={timeContext}
+                    unreadReplyCount={
+                      reading.unreadThreads.get(row.message.id)?.count
+                    }
+                    onOpenThread={onOpenThread}
+                    onOpenRevisions={onOpenRevisions}
+                    onMutated={handleMutated}
+                  />
+                );
+              case "unsent": {
+                const key = row.entry.submission.idempotencyKey;
+                return (
+                  <UnsentMessage
+                    key={key}
+                    entry={row.entry}
+                    retriedCount={countRetried(outbox, key)}
+                    isBehindFiles={isBehindFiles(outbox, row.entry)}
+                    onRetry={() => {
+                      onRetryUnsent?.(key);
+                      keepFocus(null);
+                    }}
+                    onDelete={() => {
+                      onDeleteUnsent?.(key);
+                      keepFocus(nextFailedKey(outbox, key));
+                    }}
+                    onStop={() => onStopUnsent?.(key)}
+                    onStopLeaves={() => keepFocus(key)}
+                    onSendWithout={(files) => {
+                      onSendWithout?.(key, files);
+                      keepFocus(null);
+                    }}
+                  />
+                );
+              }
+              default: {
+                const unhandled: never = row;
+                return unhandled;
+              }
             }
-            default: {
-              const unhandled: never = row;
-              return unhandled;
-            }
-          }
-        })}
-      </ol>
+          })}
+        </ol>
+      </PictureGallery>
       {place.kind === "ready" && !isAtEnd ? (
         <div className="pointer-events-none sticky bottom-2 z-10 -mt-8 flex h-8 justify-center">
           <Button

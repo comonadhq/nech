@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "change": "channel-sync",
+  "base": "01dfd28e0ab2527e02ca7525065683a3730a8dbd",
+  "scope": [
+    {
+      "path": ".astack/archive/card-borders.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/channel-sync-links.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/proof/card-borders.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/proof/channel-sync.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/src/channel-sync.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/channel-sync.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/route.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/worker/src/channel-sync.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "apps/worker/src/index.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "apps/worker/tests/channel-sync.test.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "docs/adr/0088-guardrailed-external-channel-sync.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "docs/plans/channel-sync.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "formal/ChannelSync.cfg",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "formal/ChannelSync.tla",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/auth/src/secret-cipher.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/db/src/channel-sync.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/src/schema/channel-sync.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b08-connections.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/channel-sync.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/src/channel-sync.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/src/message-keys.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/domain/tests/requests.test.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/protocols/src/channel-sync.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/protocols/src/index.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/protocols/tests/channel-sync.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/runtime/src/channel-sync.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/runtime/src/egress.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "SYNC-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/channel-sync.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270210000100_channel_sync.sql",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270210000200_channel_sync_validate.sql",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzj_channel_sync.sql",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzj_channel_sync_validate.sql",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "SYNC-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/channel-sync.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/channel-sync.ts",
+      "symbol": "ChannelSyncWrite"
+    },
+    "terms": ["Channel", "Message", "Delivery", "Agent Owner"],
+    "invariants": [
+      {
+        "name": "A private Message stays inside.",
+        "modelRef": "Internal"
+      },
+      {
+        "name": "A Message from outside has no Delivery.",
+        "modelRef": "NoEcho"
+      },
+      {
+        "name": "An AI waits for a person in hold mode.",
+        "modelRef": "HumanApproval"
+      },
+      {
+        "name": "The Message was live when the worker sent it.",
+        "modelRef": "LiveAtSend"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/channel-sync-links.json",
+      "criteria": ["SYNC-01", "SYNC-02", "SYNC-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The database checks the sender, destination and Message before each Delivery.",
+    "callersKnow": ["Set syncExternal to false to keep a Message in Nech."],
+    "deletionTest": "Without the final check a worker could send a deleted Message.",
+    "alternatives": [
+      {
+        "name": "Check only at the time of the post",
+        "rejectedBecause": "A person may delete the Message before the worker starts."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/protocols/src/channel-sync.ts",
+          "symbol": "verifyChannelEvent"
+        },
+        "modelAction": "Post"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/channel-sync.ts",
+          "symbol": "writeChannelSyncInTx"
+        },
+        "modelAction": "Decide"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/channel-sync.ts",
+          "symbol": "deliverChannelSync"
+        },
+        "modelAction": "Finish"
+      }
+    ],
+    "omitted": [
+      "The tests check signatures, access rights, duplicate events and retries."
+    ]
+  },
+  "model": {
+    "module": "formal/ChannelSync.tla",
+    "config": "formal/ChannelSync.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One Message, three kinds of sender, three modes and both choices for permission to send."
+    ],
+    "fairness": [],
+    "invariants": ["Internal", "NoEcho", "HumanApproval", "LiveAtSend"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "~external",
+      "replacement": "FALSE",
+      "defect": "N01: Ignore the private flag.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Internal"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "sender = \"inbound\"",
+      "replacement": "FALSE",
+      "defect": "N02: Send a reply back to its source.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoEcho"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "mode = \"hold\"",
+      "replacement": "FALSE",
+      "defect": "N03: Allow an AI to send without permission.",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanApproval"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Finish",
+      "original": "IF live THEN",
+      "replacement": "IF TRUE THEN",
+      "defect": "N04: Send after deletion.",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveAtSend"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats the final check and send as one step. It omits network failures after the provider accepts a Message."
+  ]
+}

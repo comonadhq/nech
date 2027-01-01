@@ -655,6 +655,7 @@ export interface SendConfiguredStorageOptions {
   readonly totalTimeoutMs?: number | undefined;
   readonly maxResponseBytes?: number | undefined;
   readonly ca?: string | Buffer | readonly (string | Buffer)[] | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 function hasControlChar(value: string): boolean {
@@ -1145,6 +1146,7 @@ export async function runConfiguredStorageRequest(
 ): Promise<Result<PinnedHttpResponse, EgressFailure>> {
   const exit = await Effect.runPromiseExit(
     sendConfiguredStorageRequest(origin, request, options),
+    options?.signal === undefined ? undefined : { signal: options.signal },
   );
   if (Exit.isSuccess(exit)) {
     return { ok: true, value: exit.value };
@@ -1162,10 +1164,16 @@ export async function runConfiguredStorageRequest(
 }
 export const MAX_PROVIDER_RESPONSE_BYTES = 524_288;
 export type ProviderOrigin =
+  | "https://slack.com"
+  | "https://api.github.com"
+  | "https://api.linear.app"
   | "https://api.resend.com"
   | "https://api.telegram.org"
   | "https://api.stripe.com";
 const PROVIDER_ORIGINS: ReadonlySet<string> = new Set<ProviderOrigin>([
+  "https://slack.com",
+  "https://api.github.com",
+  "https://api.linear.app",
   "https://api.resend.com",
   "https://api.telegram.org",
   "https://api.stripe.com",

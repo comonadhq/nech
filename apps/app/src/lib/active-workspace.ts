@@ -6,6 +6,17 @@ import {
 } from "./return-url";
 
 export const EXPECTED_WORKSPACE_ID_HEADER = "x-nech-expected-workspace-id";
+export const MOVED_HEADER = "x-nech-new-workspace-slug";
+
+export function newSlug(
+  memberships: readonly HumanWorkspaceMembershipDto[],
+  id: string | null | undefined,
+  slug: string,
+) {
+  const current = memberships.find((m) => m.workspaceId === id)?.workspaceSlug;
+  return current !== slug ? current : undefined;
+}
+
 export const ACTIVE_WORKSPACE_COOKIE_HTTPS = "__Host-nech_active_workspace";
 export const ACTIVE_WORKSPACE_COOKIE_HTTP = "nech_active_workspace";
 export const ACTIVE_WORKSPACE_COOKIE_VERSION = "v1";

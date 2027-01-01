@@ -1,5 +1,4 @@
 import {
-  computeSha256Hex,
   type ArtefactId,
   type ArtefactVersionId,
   type ParticipantPrincipal,
@@ -7,7 +6,6 @@ import {
 import {
   encodeOversightConversationCursor,
   Forbidden,
-  MAX_ARTEFACT_STORAGE_BYTES,
   OversightGetConversationResponseSchema,
   OversightListConversationsResponseSchema,
   OversightListEntitiesResponseSchema,
@@ -47,6 +45,7 @@ import {
   type DownloadedArtefactPayload,
 } from "./artefacts";
 import { ParticipantInvocation } from "./messaging";
+import { openStoredFile } from "./stored-file";
 
 export type OversightTxFailure =
   | Forbidden
@@ -379,47 +378,7 @@ export const OversightServiceLive: Layer.Layer<
           const resolved = yield* runOversight((repo) =>
             repo.resolveDownload(input),
           );
-          const fetched = yield* objectStore
-            .getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_STORAGE_BYTES,
-            )
-            .pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "ObjectNotFound":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is missing",
-                    });
-                  case "ObjectTooLarge":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob exceeds download cap",
-                    });
-                  case "ObjectAlreadyExists":
-                  case "StorageUnavailable":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is unavailable",
-                    });
-                  default: {
-                    const unhandled: never = error;
-                    return unhandled;
-                  }
-                }
-              }),
-            );
-
-          if (
-            fetched.bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(fetched.bytes) !== resolved.sha256
-          ) {
-            return yield* Effect.fail(
-              new StorageUnavailable({
-                reason: "stored artefact integrity verification failed",
-              }),
-            );
-          }
-
+          const body = yield* openStoredFile(objectStore, resolved);
           return {
             artefactId: resolved.artefactId,
             versionId: resolved.versionId,
@@ -428,7 +387,7 @@ export const OversightServiceLive: Layer.Layer<
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
-            bytes: fetched.bytes,
+            body,
           };
         }),
     };

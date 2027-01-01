@@ -1,0 +1,699 @@
+{
+  "version": 1,
+  "change": "message-files",
+  "base": "821f17284e9f214db11b451fc1525ebc19509ae0",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/SKILL.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/pairs.md",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": ".astack/archive/held-texts-on-home.json",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": ".astack/message-files-links.json",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": ".astack/proof/held-texts-on-home.json",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": ".astack/proof/message-files.json",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/api/tests/message-files.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/delete-files.spec.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/e2e/delete-twice.spec.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/e2e/held-on-home.spec.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/support/ai.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/messages/route.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/deletion/route.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/route.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/artefacts/page.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/use-artefacts-data.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-model.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/delete-files-buttons.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/delete-files-dialog.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-actions.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-files.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-message-deletion.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/home/held-text-detail.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-detail.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-facts.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/conversation-name.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/m4-artefacts-client.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-model.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/thread-memory-actions.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/work/handoff-package.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/message-deletion.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/src/lib/outbox.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/pending-send.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-message.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/shared-files.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/delete-files-dialog.test.tsx",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/message-deletion-call.test.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/tests/message-deletion-route.test.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/tests/message-deletion.test.ts",
+      "obligation": "MESSAGE-FILES-02"
+    },
+    {
+      "path": "apps/app/tests/message-without-text.test.tsx",
+      "obligation": "MESSAGE-FILES-05"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/handoffs.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/0013-portable-handoffs-zip-exports-and-m4-ui.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/0015-memory-records-conflicts-search-and-internal-ai.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/0070-files-follow-their-message.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/plans/message-files.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "formal/FileSend.cfg",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "formal/FileSend.tla",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "formal/MessageFiles.cfg",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "formal/MessageFiles.tla",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/contracts/src/agent-report.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-preview.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/message-files.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/src/oversight.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b06-messaging.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/message-files-doors.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/message-files-fixture.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/message-files.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/rows.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/domain/src/handoffs.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/domain/tests/message-files.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/runtime/tests/b06-messaging.test-d.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "MESSAGE-FILES-05"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270117000300_message_files.sql",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zfb_message_files.sql",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "MESSAGE-FILES-03"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "MESSAGE-FILES-04"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "tests/migration-old-rows.test.ts",
+      "obligation": "MESSAGE-FILES-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "MESSAGE-FILES-04"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/message-files.md",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "DeletedFileSnapshot"
+    },
+    "terms": ["Message", "Artefact", "Conversation", "Approval"],
+    "invariants": [
+      {
+        "name": "A file that something uses stays open",
+        "modelRef": "UsedFileStaysOpen"
+      },
+      {
+        "name": "A file closes only when the caller asked for it and uploaded it",
+        "modelRef": "FileGoesOnlyWhenAsked"
+      },
+      {
+        "name": "No file stays behind when each of its messages is gone and each person asked for it",
+        "modelRef": "NoFileStaysBehind"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/message-files-links.json",
+      "criteria": [
+        "MESSAGE-FILES-01",
+        "MESSAGE-FILES-02",
+        "MESSAGE-FILES-03",
+        "MESSAGE-FILES-04",
+        "MESSAGE-FILES-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which rows of Nech use a file, and in which order the database locks them.",
+    "callersKnow": [
+      "A deletion takes the wish of the person about the files, and gives each file with gone or the reason why it stays."
+    ],
+    "deletionTest": "Without the function, the app and each AI must find the uses of a file and close it with a second call.",
+    "alternatives": [
+      {
+        "name": "Two calls, one for the message and one for each file",
+        "rejectedBecause": "A lost second call leaves a file that no message shows."
+      },
+      {
+        "name": "The files of each deleted message go without a question",
+        "rejectedBecause": "An old tab and an old list of tools do not know the rule, and a person loses a file with no word."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "deleteMessageInTx"
+        },
+        "modelAction": "DeleteMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "previewMessageDeletionInTx"
+        },
+        "modelAction": "ReadUses"
+      }
+    ],
+    "omitted": [
+      "The rights to delete a message. They did not change.",
+      "The kinds of uses. The model has one, and the database tests have each of them in two sessions."
+    ]
+  },
+  "model": {
+    "module": "formal/MessageFiles.tla",
+    "config": "formal/MessageFiles.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two messages with one file, one other use, and each order of locks, reads and writes."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "UsedFileStaysOpen",
+      "FileGoesOnlyWhenAsked",
+      "NoFileStaysBehind"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/MessageFiles.tla",
+      "action": "ReadUses",
+      "original": "seen' = [seen EXCEPT ![m] = uses \\ {m}]",
+      "replacement": "seen' = [seen EXCEPT ![m] = {}]",
+      "defect": "N01: A deletion that does not look at the uses of the file",
+      "expect": {
+        "kind": "invariant",
+        "name": "UsedFileStaysOpen"
+      }
+    },
+    {
+      "file": "formal/MessageFiles.tla",
+      "action": "LockFile",
+      "original": "lock' = s",
+      "replacement": "lock' = None",
+      "defect": "N02: A lock that does not hold until the end",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFileStaysBehind"
+      }
+    },
+    {
+      "file": "formal/MessageFiles.tla",
+      "action": "UseFile",
+      "original": "uses' = IF file = \"open\" THEN uses \\cup {Fact} ELSE uses",
+      "replacement": "uses' = uses \\cup {Fact}",
+      "defect": "N03: A new use that does not look if the file is closed",
+      "expect": {
+        "kind": "invariant",
+        "name": "UsedFileStaysOpen"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real PostgreSQL. The tests with two sessions hold the locks of each use.",
+    "The model of sending has the rule that a message has a text or a file. formal/FileSend.tla is outside this record, and TLC checks it by hand."
+  ]
+}

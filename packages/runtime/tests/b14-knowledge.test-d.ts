@@ -25,6 +25,7 @@ import {
   sweepExpiredRequests,
   transitionRequest,
   type KnowledgeRepository,
+  type AnswerKnowledgeReceipt,
   type KnowledgeServiceShape,
   type KnowledgeSweepEnvironment,
   type KnowledgeSweepUnitOfWork,
@@ -61,6 +62,7 @@ import {
   updateParticipantProfile as dbUpdateParticipantProfile,
   type AdminUpdateParticipantProfileInputRecord,
   type AnsweredKnowledgeRecord,
+  type WaitingAnswerRecord,
   type AnswerKnowledgeInputRecord,
   type AskedKnowledgeRecord,
   type AskKnowledgeInputRecord,
@@ -92,7 +94,6 @@ import {
   redactKnowledgeSources,
   type AnswerKnowledgeCommand,
   type AnswerKnowledgeInput,
-  type AnsweredKnowledgeSnapshot,
   type AskKnowledgeCommand,
   type AskedKnowledgeSnapshot,
   type CancelKnowledgeRequestCommand,
@@ -172,7 +173,7 @@ export type AnswerKnowledgeServiceWitness = AssertAssignable<
   (
     command: AnswerKnowledgeCommand,
   ) => Effect.Effect<
-    AnsweredKnowledgeSnapshot,
+    AnswerKnowledgeReceipt,
     KnowledgeOperationFailure,
     ParticipantInvocation
   >,
@@ -342,6 +343,7 @@ export type DbAnswerKnowledgeWitness = AssertAssignable<
   ) => Promise<
     Result<
       | { readonly _tag: "Answered"; readonly value: AnsweredKnowledgeRecord }
+      | { readonly _tag: "WaitsForPerson"; readonly value: WaitingAnswerRecord }
       | {
           readonly _tag: "Expired";
           readonly knowledgeRequestId: KnowledgeRequestId;

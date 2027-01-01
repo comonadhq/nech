@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { downloadArtefactBinary } from "../../../../../../../lib/api-client";
+import {
+  HELD_TEXT_QUERY_NAME,
+  parseHeldTextQuery,
+} from "../../../../../../../lib/held-text-query";
 import { UUID_PATTERN } from "../../../../../../../lib/return-url";
 import {
   jsonError,
@@ -30,10 +34,13 @@ export async function GET(
   }
 
   for (const key of request.nextUrl.searchParams.keys()) {
-    if (key !== "version") {
+    if (key !== "version" && key !== HELD_TEXT_QUERY_NAME) {
       return jsonError(400, "INVALID_INPUT", "unknown query parameter");
     }
   }
+
+  const held = parseHeldTextQuery(request.nextUrl.searchParams);
+  if (!held.ok) return jsonError(400, "INVALID_INPUT", held.message);
 
   let versionNumber: number | undefined;
   const rawVersion = request.nextUrl.searchParams.get("version");
@@ -64,7 +71,7 @@ export async function GET(
     ctx.workspaceId,
     artefactId,
     versionNumber,
-    { signal: request.signal },
+    { signal: request.signal, pendingAnswerId: held.pendingAnswerId },
   );
   if (!downloaded.ok) {
     return jsonError(

@@ -276,6 +276,223 @@ async function targets(worker: postgres.Sql, f: ConnectFixture, id: string) {
   });
 }
 
+async function person(
+  f: ConnectFixture,
+  role: "admin" | "member",
+  channelRole?: "owner" | "member",
+) {
+  const id = randomUUID(),
+    user = randomUUID();
+  await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name) values(${id},${f.ws},'human',${role},${user},'Person')`;
+  if (channelRole !== undefined)
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${f.ws},${f.channel},${id},${channelRole})`;
+  return { id, jwt: signHumanTestJwt(user) };
+}
+async function publicChannel(f: ConnectFixture) {
+  const id = randomUUID();
+  await f.admin`insert into public.conversations(id,workspace_id,kind) values(${id},${f.ws},'public_channel')`;
+  await f.admin`insert into public.channels(conversation_id,workspace_id,slug,name) values(${id},${f.ws},${"open-" + id},'Open')`;
+  return id;
+}
+async function storedPolicies(f: ConnectFixture) {
+  const rows =
+    await f.admin`select scope,version,wake_mode,paused,blocked_actions,updated_by_participant_id from public.policies where workspace_id=${f.ws} order by scope`;
+  const [events] =
+    await f.admin`select count(*)::int n from public.audit_events where workspace_id=${f.ws} and event_type='policy.updated'`;
+  return { rows: [...rows], events: events?.n };
+}
+const channelRefusal = {
+  error: {
+    code: "FORBIDDEN",
+    message:
+      "Only a person who manages this Channel can change its Policy or the Policy of its Requests. Only an owner or admin of the Workspace can change each other Policy.",
+  },
+};
+
+test("[control:policy-channel-owner] the owner of a private Channel decides its Policy and the Policy of its Requests", () =>
+  withConnect(async (f) => {
+    const worker = postgres(WORKER_RUNTIME_URL, { prepare: false });
+    try {
+      const keeper = await person(f, "member", "owner");
+      const outside = await person(f, "admin");
+      const inside = await person(f, "admin", "member");
+      const bot = await agent(f, true);
+      const channel = { scope: "channel", conversationId: f.channel };
+      const request = await createRequest(f, keeper.jwt, bot.id);
+      const work = { scope: "request", requestId: request.id };
+      for (const admin of [outside, inside])
+        for (const target of [channel, work])
+          for (const version of [0, 7])
+            expect(
+              await policy(
+                f,
+                target,
+                { wakeMode: "all_messages" },
+                version,
+                admin.jwt,
+                403,
+              ),
+            ).toEqual(channelRefusal);
+      expect(await storedPolicies(f)).toEqual({ rows: [], events: 0 });
+      expect(
+        await targets(worker, f, field(await send(f, keeper.jwt), "id")),
+      ).toBe(0);
+
+      const strict = {
+        wakeMode: "manual",
+        paused: true,
+        blockedActions: ["publish"],
+      };
+      await policy(f, channel, strict, 0, keeper.jwt);
+      await policy(f, work, strict, 0, keeper.jwt);
+      const kept = await storedPolicies(f);
+      expect(kept).toEqual({
+        rows: ["channel", "request"].map((scope) => ({
+          scope,
+          version: 1,
+          wake_mode: "manual",
+          paused: true,
+          blocked_actions: ["publish"],
+          updated_by_participant_id: keeper.id,
+        })),
+        events: 2,
+      });
+      for (const admin of [outside, inside])
+        for (const target of [channel, work])
+          for (const version of [0, 1])
+            expect(
+              await policy(f, target, {}, version, admin.jwt, 403),
+            ).toEqual(channelRefusal);
+      expect(await storedPolicies(f)).toEqual(kept);
+
+      await f.admin`update public.conversation_members set role='owner' where workspace_id=${f.ws} and conversation_id=${f.channel} and participant_id=${inside.id}`;
+      expect(await policy(f, channel, {}, 1, inside.jwt)).toMatchObject({
+        version: 2,
+      });
+      expect(await policy(f, work, {}, 1, inside.jwt)).toMatchObject({
+        version: 2,
+      });
+    } finally {
+      await worker.end();
+    }
+  }));
+
+test("[control:policy-admin-scopes] an admin decides the Policy of a public Channel, of its Requests and of a Request in a direct Message", () =>
+  withConnect(async (f) => {
+    const admin = await person(f, "admin");
+    const member = await person(f, "member", "member");
+    const bot = await agent(f);
+    const open = await publicChannel(f);
+    await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${f.ws},${open},${member.id},'member'),(${f.ws},${open},${bot.id},'member')`;
+    const channel = { scope: "channel", conversationId: open };
+    const request = await createRequest(f, member.jwt, bot.id, undefined, open);
+    const direct = field(
+      await body(
+        await f.request("/v1/direct-messages", member.jwt, "POST", {
+          participantIds: [bot.id],
+        }),
+      ),
+      "conversationId",
+    );
+    const inDirect = await createRequest(
+      f,
+      member.jwt,
+      bot.id,
+      undefined,
+      direct,
+    );
+    for (const target of [
+      channel,
+      { scope: "request", requestId: request.id },
+      { scope: "request", requestId: inDirect.id },
+      { scope: "participant", participantId: bot.id },
+      { scope: "workspace" },
+    ]) {
+      expect(await policy(f, target, {}, 0, member.jwt, 403)).toMatchObject({
+        error: { code: "FORBIDDEN" },
+      });
+      expect(
+        await policy(f, target, { wakeMode: "all_messages" }, 0, admin.jwt),
+      ).toMatchObject({ version: 1 });
+      expect(await policy(f, target, {}, 1, admin.jwt)).toMatchObject({
+        version: 2,
+      });
+    }
+    for (const conversationId of [randomUUID(), direct])
+      expect(
+        await policy(
+          f,
+          { scope: "channel", conversationId },
+          {},
+          0,
+          admin.jwt,
+          404,
+        ),
+      ).toMatchObject({ error: { code: "CONVERSATION_UNAVAILABLE" } });
+  }));
+
+test("[control:policy-workspace-pause] an admin pauses the webhook wakes of the Workspace or of one agent, and the wake mode of the Workspace is their limit in each Channel", () =>
+  withConnect(async (f) => {
+    const worker = postgres(WORKER_RUNTIME_URL, { prepare: false });
+    try {
+      const keeper = await person(f, "member", "owner");
+      const admin = await person(f, "admin");
+      const bot = await agent(f, true);
+      const channel = { scope: "channel", conversationId: f.channel };
+      const workspace = { scope: "workspace" };
+      const participant = { scope: "participant", participantId: bot.id };
+      const deliveries = async (mentionParticipantIds: readonly string[]) => {
+        const sent = await body(
+          await f.request("/v1/messages", keeper.jwt, "POST", {
+            ...message(f),
+            mentionParticipantIds,
+          }),
+          201,
+        );
+        return targets(worker, f, field(sent, "id"));
+      };
+      const releaseHeld = async () =>
+        expect(
+          await body(
+            await f.request("/v1/deliveries/release-held", admin.jwt, "POST", {
+              connectionId: bot.connection,
+              conversationId: f.channel,
+            }),
+          ),
+        ).toMatchObject({ outcome: "released" });
+      expect(await deliveries([bot.id])).toBe(1);
+      await policy(f, workspace, { paused: true }, 0, admin.jwt);
+      expect(await deliveries([bot.id])).toBe(0);
+      await policy(f, workspace, {}, 1, admin.jwt);
+      await releaseHeld();
+      expect(await deliveries([bot.id])).toBe(1);
+      await policy(f, participant, { paused: true }, 0, admin.jwt);
+      expect(await deliveries([bot.id])).toBe(0);
+      await policy(
+        f,
+        channel,
+        { paused: false, wakeMode: "all_messages" },
+        0,
+        keeper.jwt,
+      );
+      expect(await deliveries([bot.id])).toBe(0);
+      await policy(f, participant, {}, 1, admin.jwt);
+      await releaseHeld();
+      expect(await deliveries([])).toBe(1);
+      await policy(
+        f,
+        workspace,
+        { wakeMode: "mentions_and_requests" },
+        2,
+        admin.jwt,
+      );
+      expect(await deliveries([])).toBe(0);
+      expect(await deliveries([bot.id])).toBe(1);
+    } finally {
+      await worker.end();
+    }
+  }));
+
 test("[control:b19-hop-depth] automatic starts increment depth, transitions keep it and linked origins only tighten", () =>
   withConnect(async (f) => {
     const worker = postgres(WORKER_RUNTIME_URL, { prepare: false });

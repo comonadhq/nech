@@ -60,10 +60,11 @@ function json(raw: string): unknown {
 type Target = NonNullable<
   Awaited<ReturnType<typeof lookupAdapterDeliveryForIntake>>
 >;
+function hashedEventId(eventId: string) {
+  return "sha256:" + createHash("sha256").update(eventId).digest("hex");
+}
 function boundedEventId(eventId: string) {
-  return eventId.length > 180
-    ? "sha256:" + createHash("sha256").update(eventId).digest("hex")
-    : eventId;
+  return eventId.length > 180 ? hashedEventId(eventId) : eventId;
 }
 type IntakeResult = "replayed" | "applied" | "rejected" | "retryable";
 function commandFailure(error: { readonly _tag: string }): IntakeResult {
@@ -321,7 +322,9 @@ export function mountAdapterRoutes(app: Hono, deps: ApiAppDeps) {
               deps,
               db,
               id,
-              verified.value.webhookId,
+              hashedEventId(
+                JSON.stringify([mail.value.from, mail.value.mailId]),
+              ),
               { kind: "email", email: mail.value.from },
               target,
               parseEmailCommand(

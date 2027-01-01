@@ -1,5 +1,6 @@
 "use client";
 
+import { StructuredDataCard } from "./structured-data-card";
 import type {
   ListMessageRevisionsResponseDto,
   StoredBlockDto,
@@ -61,6 +62,8 @@ export function RevisionBlocksView({
   return (
     <div className={className}>
       {blocks.map((block, index) => {
+        if (block.type === "data")
+          return <StructuredDataCard key={index} block={block} />;
         if (block.type === "text") {
           return (
             <RichTextView
@@ -81,7 +84,7 @@ export function RevisionBlocksView({
             {block.type === "redacted"
               ? "Content redacted"
               : block.type === "artefact_ref"
-                ? `[Artefact: ${block.filename} v${block.versionNumber}]`
+                ? `[File: ${block.filename} v${block.versionNumber}]`
                 : block.type === "handoff_ref"
                   ? `[Handoff: ${block.status}]`
                   : block.type === "knowledge_ref"

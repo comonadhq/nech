@@ -3,107 +3,263 @@
   "specs": ["docs/plans/app-redesign/B18.md"],
   "tests": [
     "packages/contracts/tests/ai-setup.test.ts",
-    "apps/api/tests/b18-client-approvals.test.ts",
-    "apps/app/tests/b18-allow-page.test.ts",
+    "packages/domain/tests/messaging.test.ts",
+    "apps/api/tests/server-keys.test.ts",
     "apps/app/tests/b18-ai-setup.test.ts",
-    "apps/web/tests/ai-setup-guide.test.ts",
-    "apps/app/e2e/b18-allow-page.spec.ts",
-    "apps/app/e2e/b18-ai-setup.spec.ts"
+    "apps/app/tests/ai-topics.test.ts"
   ],
   "links": [
     {
-      "criterion": "SETUP-PROMPT-01",
+      "criterion": "SETUP-AGAIN-01",
       "controls": [
-        "b18-one-prompt",
-        "b18-guide-text",
-        "b18-guide-other-address",
-        "b18-honest-next-steps",
-        "b18-dialog-no-field",
-        "b18-dialog-choices",
-        "b18-setup-links",
-        "b18-start-route",
-        "b18-docs-host-start",
-        "b18-llms-start",
-        "b18-docs-one-prompt",
-        "b18-guides-no-form",
-        "b18-grok-sign-in",
-        "b18-vendor-menus"
+        "b18-sending-again",
+        "b18-send-again-limit",
+        "b18-closed-while-sending"
       ]
     },
     {
-      "criterion": "SETUP-IDENTITY-01",
+      "criterion": "SETUP-AGAIN-02",
+      "controls": ["b18-send-again-with-no-topics", "b18-recorded-progress"]
+    },
+    {
+      "criterion": "SETUP-LATE-01",
       "controls": [
-        "b18-reuse-keeps-one-agent",
-        "b18-allow-workspace-order",
-        "b18-allow-name",
-        "b18-allow-rights",
-        "b18-allow-visible",
-        "b18-allow-reuse-visible",
-        "b18-allow-workspace-select",
-        "b18-allow-page-reuse"
+        "b18-late-topics",
+        "b18-late-without-topics",
+        "b18-topics-before-send"
       ]
     },
     {
-      "criterion": "SETUP-SPOOF-01",
+      "criterion": "SETUP-OPEN-01",
       "controls": [
-        "b18-same-client-match",
-        "b18-approvals-destination",
-        "b18-allow-spoofed-name",
-        "b18-allow-cimd-client",
-        "b18-allow-destination",
-        "b18-allow-warnings-visible"
+        "b18-opened-after-send-again",
+        "b18-topics-while-closed",
+        "b18-question-of-this-allow",
+        "b18-one-test-question"
       ]
     },
     {
-      "criterion": "SETUP-OWN-01",
+      "criterion": "SETUP-EARLIER-01",
       "controls": [
-        "b18-own-approvals-only",
-        "b18-approvals-no-token",
-        "b18-approvals-current-owner",
-        "b18-approvals-shape",
-        "b18-approvals-revoked-client",
-        "b18-approvals-transport",
-        "b18-approvals-limit",
-        "b18-approvals-principal"
+        "ai-topics-question-earlier",
+        "ai-topics-question-before-hello"
       ]
     },
     {
-      "criterion": "SETUP-LIVE-01",
+      "criterion": "MESSAGE-KEY-01",
       "controls": [
-        "b18-recorded-progress",
-        "b18-one-test-question",
-        "b18-approval-states",
-        "b18-live-steps",
-        "b18-one-question-sent",
-        "b18-late-first-read",
-        "b18-answer-before-retry",
-        "b18-closed-dialog",
-        "b18-resumed-setup",
-        "b18-answered-while-closed",
-        "b18-closed-before-send",
-        "b18-ready-view",
-        "b18-setup-journey"
+        "server-key-form",
+        "server-key-free",
+        "server-key-list",
+        "server-key-doors"
       ]
-    },
-    {
-      "criterion": "SETUP-FAIL-01",
-      "controls": [
-        "b18-allow-earlier-read",
-        "b18-allow-unknown-visible",
-        "b18-allow-no-workspace",
-        "b18-allow-stop-steps",
-        "b18-allow-deny-words",
-        "b18-no-question-without-rights",
-        "b18-poll-failure",
-        "b18-stop-texts",
-        "b18-send-failure",
-        "b18-setup-stops"
-      ]
-    },
-    {
-      "criterion": "SETUP-AXE-01",
-      "controls": ["b18-step-words", "b18-allow-page-axe"]
     }
   ],
-  "exemptions": []
+  "exemptions": [
+    {
+      "control": "b18-same-client-match",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/ai-setup.test.ts."
+    },
+    {
+      "control": "b18-one-prompt",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/ai-setup.test.ts."
+    },
+    {
+      "control": "b18-guide-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/ai-setup.test.ts."
+    },
+    {
+      "control": "b18-guide-other-address",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/ai-setup.test.ts."
+    },
+    {
+      "control": "b18-honest-next-steps",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/contracts/tests/ai-setup.test.ts."
+    },
+    {
+      "control": "send-can-wait",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "next-step-took-the-place",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "next-step-reply-waits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "workspace-rename-command",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b13-feed-cards-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b14-knowledge-block-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "sh-domain-parse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b18-dialog-no-field",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-dialog-choices",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-setup-links",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-live-steps",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-one-question-sent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-late-first-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-answer-before-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-no-question-without-rights",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-poll-failure",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-closed-dialog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-resumed-setup",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-early-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-answered-while-closed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-closed-before-send",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-stop-texts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-send-failure",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-ready-view",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-step-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "ai-topics-form",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-dropped",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-saved-wins",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-saved-topics",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-no-topics",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-enter",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-question-state",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-early-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-question-pages",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-stale-save",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    }
+  ]
 }

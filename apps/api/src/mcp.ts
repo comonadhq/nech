@@ -2,6 +2,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import {
   CallToolRequestSchema,
+  CallToolResultSchema,
   GetPromptRequestSchema,
   InitializeRequestSchema,
   LATEST_PROTOCOL_VERSION,
@@ -35,7 +36,6 @@ import {
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
 import {
   DEFAULT_MAX_REQUEST_BODY_SIZE,
-  readRequestBody,
   requestBodyTooLargeMessage,
 } from "@modelcontextprotocol/sdk/server/requestBody.js";
 import type { ParticipantPrincipal } from "@nech/auth";
@@ -53,9 +53,19 @@ import {
   type SubscribeDecision,
 } from "@nech/domain";
 import {
+  fileCallerOf,
+  JSON_BYTES_WITHOUT_PLACE,
+  NO_FREE_FILE_PLACE,
+  readBodyInPlace,
+  takePlaceAndMemory,
+  type FilePlace,
+} from "./file-places";
+import {
   getMcpPromptForPrincipal,
   listMcpPromptsForPrincipal,
 } from "./mcp-prompts";
+import { permitLaterVersions } from "./mcp-answer-format";
+import { toolHintsFor } from "./mcp-tool-effect";
 import {
   holdsDoorScopes,
   isMcpProjectedMeta,
@@ -68,6 +78,10 @@ type McpDoor = ProjectedDoor & { readonly meta: McpProcedureMeta };
 
 function isMcpDoor(door: ProjectedDoor): door is McpDoor {
   return isMcpProjectedMeta(door.meta);
+}
+
+function hasOnlyContent({ meta }: McpDoor): boolean {
+  return meta.mcp.writes === undefined && meta.mcp.contentOnly === true;
 }
 
 export interface McpRequestOptions {
@@ -109,6 +123,7 @@ export interface AuthenticatedMcpRequest {
   readonly ctx: ApiContext;
   readonly principal: ParticipantPrincipal;
   readonly parsedBody: unknown;
+  readonly place: FilePlace | null;
 }
 
 export interface McpHandlerDeps {
@@ -219,29 +234,47 @@ export async function prepareMcpRequest(
 
   const principal = ctx.auth.principal;
   if (rawRequest.method !== "POST")
-    return { request: rawRequest, ctx, principal, parsedBody: undefined };
+    return {
+      request: rawRequest,
+      ctx,
+      principal,
+      parsedBody: undefined,
+      place: null,
+    };
   const request = normalizeMcpRequest(rawRequest);
-  const body = await readRequestBody(request);
-  if (body.tooLarge)
+  const body = await readBodyInPlace(request, {
+    maxBytes: DEFAULT_MAX_REQUEST_BODY_SIZE,
+    bytesWithoutPlace: JSON_BYTES_WITHOUT_PLACE,
+    takePlace: (bytes) =>
+      takePlaceAndMemory(fileCallerOf(principal), bytes, request.signal),
+  });
+  if (body.kind === "too_large")
     return mcpHttpError(
       413,
       -32000,
       requestBodyTooLargeMessage(DEFAULT_MAX_REQUEST_BODY_SIZE),
     );
+  if (body.kind === "no_place")
+    return mcpHttpError(503, -32000, NO_FREE_FILE_PLACE.message);
+  if (body.kind === "broken" || body.kind === "too_slow")
+    return mcpHttpError(400, -32700, "unable to read request body");
+  const text = new TextDecoder().decode(body.bytes);
+  const { place } = body;
   try {
-    const parsedBody: unknown = JSON.parse(body.text);
-    return { request, ctx, principal, parsedBody };
+    const parsedBody: unknown = JSON.parse(text);
+    return { request, ctx, principal, parsedBody, place };
   } catch {
     return {
       request: new Request(request.url, {
         method: "POST",
         headers: request.headers,
-        body: body.text,
+        body: text,
         signal: request.signal,
       }),
       ctx,
       principal,
       parsedBody: undefined,
+      place,
     };
   }
 }
@@ -321,11 +354,10 @@ function throwMcpEventsFailure(
         code: "UNAUTHENTICATED",
         message: error.reason,
       });
-    case "StorageUnavailable":
-      throw rpcError(-32603, "storage temporarily unavailable", {
-        code: "STORAGE_UNAVAILABLE",
-        message: "storage temporarily unavailable",
-      });
+    case "StorageUnavailable": {
+      const spec = mapDomainFailureToApiError(error);
+      throw rpcError(-32603, spec.message, toApiErrorDto(spec));
+    }
     default: {
       const unhandled: never = error;
       return unhandled;
@@ -347,6 +379,13 @@ async function readResource(
     principal,
     procedureContext: { runtime, signal },
   } = context;
+  if (
+    subscribe &&
+    principal.kind === "machine" &&
+    principal.sandbox &&
+    plan.door === "inbox.poll"
+  )
+    throw rpcError(-32002, "Choose a conversation resource");
   const input = subscribe ? { ...plan.input, limit: 1 } : plan.input;
   const result = await (() => {
     switch (plan.door) {
@@ -467,7 +506,11 @@ function registerNechMcpHandlers(
     const visibleDoors = mcpDoors.filter(({ meta }) => {
       switch (meta.access) {
         case "self":
-          return true;
+          return (
+            meta.mcp.name === "whoami" ||
+            principal.kind === "human" ||
+            (principal.kind === "machine" && !principal.sandbox)
+          );
         case "contact":
           return principal.kind === "external-contact";
         case "participant":
@@ -482,16 +525,24 @@ function registerNechMcpHandlers(
     return {
       tools: visibleDoors.map((door) => ({
         name: door.meta.mcp.name,
+        title: door.meta.mcp.title,
         description: door.meta.mcp.description,
+        annotations: toolHintsFor(door.meta.mcp.writes, {
+          isGuest: principal.kind === "external-contact",
+        }),
         inputSchema: {
           type: "object" as const,
           ...(door.meta.mcp.inputJsonSchema ??
             door.meta.contract.inputJsonSchema),
         },
-        outputSchema: {
-          type: "object" as const,
-          ...door.meta.contract.outputJsonSchema,
-        },
+        ...(hasOnlyContent(door)
+          ? {}
+          : {
+              outputSchema: {
+                type: "object" as const,
+                ...permitLaterVersions(door.meta.contract.outputJsonSchema),
+              },
+            }),
       })),
     };
   });
@@ -519,9 +570,19 @@ function registerNechMcpHandlers(
         clientState,
       );
       const output = await door.invoke(
-        { ...procedureContext, doorTransport: "mcp" },
+        {
+          ...procedureContext,
+          doorTransport: "mcp",
+          signal:
+            door.procedurePath !== "inbox.wait"
+              ? procedureContext.signal
+              : procedureContext.signal
+                ? AbortSignal.any([procedureContext.signal, extra.signal])
+                : extra.signal,
+        },
         effectiveArguments,
       );
+      if (hasOnlyContent(door)) return CallToolResultSchema.parse(output);
       const structured = isRecord(output) ? { ...output } : { result: output };
       return {
         content: [{ type: "text", text: JSON.stringify(output) }],
@@ -813,10 +874,15 @@ export async function handleStatelessMcpRequest(
   options?: McpRequestOptions,
 ): Promise<Response> {
   const input = await prepareMcpRequest(rawRequest, ctx, options);
-  const response =
-    input instanceof Response
-      ? input
-      : await runRequestTransport(input, { doors });
-  applyMcpCorsHeaders(response.headers);
-  return response;
+  if (input instanceof Response) {
+    applyMcpCorsHeaders(input.headers);
+    return input;
+  }
+  try {
+    const response = await runRequestTransport(input, { doors });
+    applyMcpCorsHeaders(response.headers);
+    return response;
+  } finally {
+    input.place?.release();
+  }
 }

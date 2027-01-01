@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "change": "lists-beside-frame",
+  "base": "8aa9f4ecf6712d99a1a2bbc819b7126a3cff22ee",
+  "scope": [
+    {
+      "path": ".astack/archive/known-parameter-types.json",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": ".astack/lists-beside-frame-links.json",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": ".astack/proof/known-parameter-types.json",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": ".astack/proof/lists-beside-frame.json",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "apps/app/tests/lists-beside-frame.test.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "docs/plans/lists-beside-frame.md",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "formal/ListsBesideFrame.cfg",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "formal/ListsBesideFrame.tla",
+      "obligation": "LISTS-TOGETHER-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LISTS-TOGETHER-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/lists-beside-frame.md",
+    "aggregate": {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "symbol": "InitialOversightSidebarData"
+    },
+    "terms": ["Workspace", "Participant", "Agent Owner", "Conversation"],
+    "invariants": [
+      {
+        "name": "Each person gets the same sidebar and the same refusal as before",
+        "modelRef": "TheAnswerIsTheSame"
+      },
+      {
+        "name": "No list waits for the frame",
+        "modelRef": "NoListWaitsForTheFrame"
+      },
+      {
+        "name": "A refusal of the frame waits for no list",
+        "modelRef": "ARefusalWaitsForNoList"
+      },
+      {
+        "name": "No read starts without a Workspace of the person",
+        "modelRef": "NoReadWithoutAWorkspace"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/lists-beside-frame-links.json",
+      "criteria": ["LISTS-TOGETHER-01", "LISTS-SAME-01", "LISTS-REFUSAL-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That the sidebar needs three reads, and in which order they arrive.",
+    "callersKnow": [
+      "The layout gets one frame with its lists, or one refusal.",
+      "A list that fails leaves the lists out and keeps the page."
+    ],
+    "deletionTest": "Without readAgentLists, the loader of the layout again mixes the order of the reads with the rules of the sidebar.",
+    "alternatives": [
+      {
+        "name": "Put the lists into the frame of the API",
+        "rejectedBecause": "It changes the API and each other user of the frame."
+      },
+      {
+        "name": "Read the lists in the browser",
+        "rejectedBecause": "The sidebar then changes its look after the page opens."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "lookupWorkspace"
+        },
+        "modelAction": "FindWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "readAgentLists"
+        },
+        "modelAction": "AskLists"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "lookupWorkspaceChrome"
+        },
+        "modelAction": "ShowLayout"
+      }
+    ],
+    "omitted": [
+      "The frame of the page itself. The change does not touch it.",
+      "The content of the lists. A test holds the rule for an active agent of the person.",
+      "The connections of the API. A script measures 5, 20 and 50 pages at the same time."
+    ]
+  },
+  "model": {
+    "module": "formal/ListsBesideFrame.tla",
+    "config": "formal/ListsBesideFrame.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One load with each combination of two Workspaces, four answers to the frame and two answers to the lists."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheAnswerIsTheSame",
+      "NoListWaitsForTheFrame",
+      "ARefusalWaitsForNoList",
+      "NoReadWithoutAWorkspace"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ListsBesideFrame.tla",
+      "action": "AskLists",
+      "original": "/\\ step = \"read\"\n  /\\ lists = \"idle\"",
+      "replacement": "/\\ step = \"read\"\n  /\\ lists = \"idle\" /\\ frame = \"answered\"",
+      "defect": "N01: Lists that wait for the frame",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoListWaitsForTheFrame"
+      }
+    },
+    {
+      "file": "formal/ListsBesideFrame.tla",
+      "action": "ShowLayout",
+      "original": "frameStatus = \"ok\" => lists = \"answered\"",
+      "replacement": "lists = \"answered\"",
+      "defect": "N02: A refusal that waits for a slow list",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefusalWaitsForNoList"
+      }
+    },
+    {
+      "file": "formal/ListsBesideFrame.tla",
+      "action": "ShowLayout",
+      "original": "IF frameStatus # \"ok\" THEN Refusal(frameStatus) ELSE IF listStatus = \"ok\"",
+      "replacement": "IF listStatus = \"ok\"",
+      "defect": "N03: A page for a person whose frame the API refuses",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheAnswerIsTheSame"
+      }
+    },
+    {
+      "file": "formal/ListsBesideFrame.tla",
+      "action": "FindWorkspace",
+      "original": "step' = IF workspace = \"known\" THEN \"read\" ELSE \"done\"",
+      "replacement": "step' = \"read\"",
+      "defect": "N04: Reads for an unknown Workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoReadWithoutAWorkspace"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the reads and each refusal, and not the time.",
+    "The measurements use one API process on a busy machine. Production has two machines and a pooler."
+  ]
+}

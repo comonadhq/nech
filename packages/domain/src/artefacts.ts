@@ -13,11 +13,14 @@ import {
   type MessageId,
   type ParticipantId,
   type RequestId,
+  type UploadAddressId,
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import { photoLocation, photoLocationProblem } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import {
+  ArtefactRefBlockSchema,
   Conflict,
   ConversationUnavailable,
   Forbidden,
@@ -30,8 +33,12 @@ import {
   StorageUnavailable,
   Unauthenticated,
   UuidStringSchema,
+  type SharedFileState,
 } from "./messaging";
+import { readPictureShape, type PictureShape } from "./pictures";
+import { isFilmWithNoBrand, removePrivateFileData } from "./private-file-data";
 import type { RequestUnavailable } from "./requests";
+import type { UploadAddressOwner } from "./uploads";
 
 export const ARTEFACT_BUCKET = "artefacts" as const;
 export const MAX_ARTEFACT_UPLOAD_BYTES = 26_214_400;
@@ -766,6 +773,8 @@ export function detectExecutableKind(bytes: Uint8Array): ExecutableKind | null {
 
 const HTML_LEADING_TAG_PATTERN =
   /^(?:<!doctype\s+html\b|<html[\s>/]|<head[\s>/]|<body[\s>/]|<script[\s>/]|<iframe[\s>/]|<style[\s>/]|<meta[\s>/]|<object[\s>/]|<embed[\s>/])/i;
+const XHTML_LEADING_TAG_PATTERN =
+  /^(?:<!doctype\s+html\b|<(?:\w+:)?html[\s>/])/i;
 const SVG_LEADING_TAG_PATTERN = /^(?:<!doctype\s+svg\b|<svg(?:[\s>/]|$))/i;
 const SVG_INNER_TAG_PATTERN = /<svg(?:[\s>/]|$)/i;
 const MAX_LEADING_MARKUP_COMMENTS = 64;
@@ -796,6 +805,89 @@ function isValidJsonText(input: string): boolean {
   } catch {
     return false;
   }
+}
+
+const HEIC_BRANDS: ReadonlySet<string> = new Set([
+  "heic",
+  "heix",
+  "heim",
+  "heis",
+  "hevc",
+  "hevx",
+  "hevm",
+  "hevs",
+  "avci",
+  "mif1",
+  "mif2",
+  "msf1",
+]);
+const AVIF_BRANDS: ReadonlySet<string> = new Set(["avif", "avis"]);
+const FILM_BRAND_PATTERN =
+  /^(?:iso[0-9a-m]|mp4[0-9v]|avc1|M4V.|dash|MSNV|3g[2p]\w|f4v )$/;
+const MAX_BRAND_BYTES = 256;
+
+function asciiAt(bytes: Uint8Array, offset: number, length: number): string {
+  return String.fromCharCode(...bytes.subarray(offset, offset + length));
+}
+
+function detectBrandedMime(bytes: Uint8Array): string | null {
+  if (isFilmWithNoBrand(bytes)) return "video/quicktime";
+  if (bytes[0] !== 0 || asciiAt(bytes, 4, 4) !== "ftyp") return null;
+  const majorBrand = asciiAt(bytes, 8, 4);
+  const listEnd = (bytes[2] ?? 0) * 256 + (bytes[3] ?? 0);
+  const otherBrands = asciiAt(
+    bytes,
+    16,
+    Math.max(0, Math.min(listEnd - 16, MAX_BRAND_BYTES)),
+  );
+  const brands = [majorBrand, ...(otherBrands.match(/.{4}/gs) ?? [])];
+  if (majorBrand === "qt  ") return "video/quicktime";
+  if (majorBrand === "crx ") return "image/x-canon-cr3";
+  if (majorBrand.startsWith("M4A") || majorBrand.startsWith("M4B")) {
+    return "audio/mp4";
+  }
+  if (brands.some((brand) => AVIF_BRANDS.has(brand))) return "image/avif";
+  if (brands.some((brand) => HEIC_BRANDS.has(brand))) return "image/heic";
+  return brands.some((brand) => FILM_BRAND_PATTERN.test(brand))
+    ? "video/mp4"
+    : "application/octet-stream";
+}
+
+function isMp3Frame(bytes: Uint8Array): boolean {
+  const [sync, version, rate] = bytes;
+  return (
+    sync === 0xff &&
+    version !== undefined &&
+    rate !== undefined &&
+    (version & 0xe6) === 0xe2 &&
+    rate >> 4 !== 0xf &&
+    ((rate >> 2) & 3) !== 3
+  );
+}
+
+function detectMediaMime(bytes: Uint8Array): string | null {
+  const start = asciiAt(bytes, 0, 4);
+  if (start === "RIFF" && asciiAt(bytes, 8, 4) === "WAVE") return "audio/wav";
+  if (start === "II*\0" || start === "MM\0*") return "image/tiff";
+  if (start.startsWith("BM") && asciiAt(bytes, 6, 4) === "\0\0\0\0") {
+    return "image/bmp";
+  }
+  const isMp3Title = start.startsWith("ID3") && (bytes[3] ?? 0xff) < 0x10;
+  if (isMp3Title || isMp3Frame(bytes)) return "audio/mpeg";
+  return detectBrandedMime(bytes);
+}
+
+const PDF_START_SEARCH_BYTES = 1024;
+
+function hasLatePdfStart(
+  bytes: Uint8Array,
+  declaredMimeType: string | undefined,
+): boolean {
+  const head = asciiAt(bytes, 0, PDF_START_SEARCH_BYTES);
+  const before = head.slice(0, Math.max(0, head.indexOf("%PDF-")));
+  return declaredMimeType === "application/pdf"
+    ? head.includes("%PDF-") && !before.includes("<")
+    : /^(?:\xef\xbb\xbf)?\s*%PDF-/.test(head);
 }
 
 export function detectMimeFromBytes(
@@ -846,6 +938,9 @@ export function detectMimeFromBytes(
   if (startsWithBytes(bytes, [0x1f, 0x8b, 0x08])) {
     return "application/gzip";
   }
+  const mediaMime = detectMediaMime(bytes);
+  if (mediaMime !== null) return mediaMime;
+  if (hasLatePdfStart(bytes, declaredMimeType)) return "application/pdf";
 
   if (hasBinaryControlByte(bytes, bytes.length)) {
     return "application/octet-stream";
@@ -884,6 +979,7 @@ export function detectMimeFromBytes(
       ) {
         return "image/svg+xml";
       }
+      if (XHTML_LEADING_TAG_PATTERN.test(afterXmlSample)) return "text/html";
     } else if (SVG_INNER_TAG_PATTERN.test(sample)) {
       return "image/svg+xml";
     }
@@ -927,6 +1023,31 @@ export function detectMimeFromBytes(
   return "text/plain";
 }
 
+const PROGRAM_MIMES: ReadonlySet<string> = new Set([
+  "application/x-elf",
+  "application/x-mach-binary",
+  "application/vnd.microsoft.portable-executable",
+]);
+const PAGE_MIMES: ReadonlySet<string> = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+]);
+const PICTURES_WITH_A_FIXED_START: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/gif",
+  "image/webp",
+]);
+const OTHER_MIMES_WITH_A_FIXED_START: ReadonlySet<string> = new Set([
+  "application/pdf",
+  "application/zip",
+  "application/gzip",
+]);
+const TEXT_OR_UNKNOWN_PATTERN =
+  /^(?:text\/|application\/(?:json|xml|octet-stream)$)/;
+
 export function isDeclaredMimeCompatible(
   declaredMimeType: string,
   detectedMimeType: string,
@@ -939,47 +1060,19 @@ export function isDeclaredMimeCompatible(
   const declared = normalizedDeclared.value;
   const detected = normalizedDetected.value;
 
-  if (
-    detected === "application/x-elf" ||
-    detected === "application/x-mach-binary" ||
-    detected === "application/vnd.microsoft.portable-executable"
-  ) {
-    return false;
-  }
-  if (declared === "application/octet-stream") {
+  if (PROGRAM_MIMES.has(detected)) return false;
+  if (declared === "application/octet-stream" || declared === detected) {
     return true;
   }
-  if (declared === detected) {
-    return true;
+  if (PAGE_MIMES.has(detected)) return PAGE_MIMES.has(declared);
+  if (PICTURES_WITH_A_FIXED_START.has(declared)) {
+    return detected.startsWith("image/");
   }
-  if (
-    detected === "text/markdown" &&
-    (declared === "text/x-markdown" || declared === "text/plain")
-  ) {
-    return true;
+  if (OTHER_MIMES_WITH_A_FIXED_START.has(declared)) return false;
+  if (declared.startsWith("text/") || declared === "application/json") {
+    return TEXT_OR_UNKNOWN_PATTERN.test(detected);
   }
-  if (
-    detected === "text/plain" &&
-    (declared === "text/markdown" ||
-      declared === "text/x-markdown" ||
-      declared === "text/csv")
-  ) {
-    return true;
-  }
-  if (
-    detected === "application/xml" &&
-    (declared === "text/xml" || declared === "application/xml")
-  ) {
-    return true;
-  }
-  if (
-    detected === "application/zip" &&
-    (declared === "application/x-zip-compressed" ||
-      declared.startsWith("application/vnd.openxmlformats-officedocument."))
-  ) {
-    return true;
-  }
-  return false;
+  return true;
 }
 
 export interface MalwareScanInput {
@@ -1016,6 +1109,9 @@ export interface LocalMalwareScanner {
   scan(input: MalwareScanInput): MalwareScanOutcome;
 }
 
+const WRONG_TYPE_VERDICT = "MIME_SPOOFING_DETECTED";
+const PROGRAM_VERDICT = "MALWARE_EXECUTABLE";
+
 const EICAR_BYTES = Buffer.from(EICAR_STANDARD_TEST_STRING, "ascii");
 
 function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
@@ -1042,13 +1138,13 @@ export function scanBytesWithLocalScanner(
     let code: string;
     switch (executableKind) {
       case "PE":
-        code = "MALWARE_EXECUTABLE_PE";
+        code = `${PROGRAM_VERDICT}_PE`;
         break;
       case "ELF":
-        code = "MALWARE_EXECUTABLE_ELF";
+        code = `${PROGRAM_VERDICT}_ELF`;
         break;
       case "MACH_O":
-        code = "MALWARE_EXECUTABLE_MACHO";
+        code = `${PROGRAM_VERDICT}_MACHO`;
         break;
       default: {
         const unhandled: never = executableKind;
@@ -1070,7 +1166,7 @@ export function scanBytesWithLocalScanner(
     return {
       kind: "quarantined",
       engine: LOCAL_MALWARE_SCANNER_ENGINE,
-      verdict: `MIME_SPOOFING_DETECTED:${input.declaredMimeType}!=${reDetectedMime}`,
+      verdict: `${WRONG_TYPE_VERDICT}:${input.declaredMimeType}!=${reDetectedMime}`,
     };
   }
 
@@ -1088,8 +1184,42 @@ export function createLocalMalwareScanner(): LocalMalwareScanner {
   });
 }
 
+export function sharedFileState(input: {
+  readonly scanStatus: ArtefactScanStatus;
+  readonly scanVerdict: string | null;
+  readonly revoked: boolean;
+}): SharedFileState {
+  if (input.revoked) return "revoked";
+  switch (input.scanStatus) {
+    case "pending":
+    case "scanning":
+      return "checking";
+    case "clean":
+      return "ready";
+    case "scan_failed":
+      return "check_failed";
+    case "quarantined":
+      if (input.scanVerdict?.startsWith(WRONG_TYPE_VERDICT) === true) {
+        return "wrong_type";
+      }
+      return input.scanVerdict?.startsWith(PROGRAM_VERDICT) === true
+        ? "program"
+        : "virus";
+    default: {
+      const unhandled: never = input.scanStatus;
+      return unhandled;
+    }
+  }
+}
+
 export class ArtefactUnavailable extends Data.TaggedError(
   "ArtefactUnavailable",
+)<{
+  readonly reason: string;
+}> {}
+
+export class ArtefactNotAPicture extends Data.TaggedError(
+  "ArtefactNotAPicture",
 )<{
   readonly reason: string;
 }> {}
@@ -1227,6 +1357,11 @@ export const ArtefactVersionWireSchema = Schema.Struct({
   updatedAt: IsoUtcTimestampSchema,
 });
 
+const UploadAddressOwnerWireSchema = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.NullOr(Schema.Literals(["person", "ai", "guest"])),
+});
+
 export const ArtefactSummaryWireSchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
@@ -1242,6 +1377,7 @@ export const ArtefactSummaryWireSchema = Schema.Struct({
   isRestricted: Schema.Boolean,
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
+  uploadAddressOwner: Schema.optionalKey(UploadAddressOwnerWireSchema),
 });
 
 export const ArtefactListItemWireSchema = Schema.Struct({
@@ -1260,6 +1396,8 @@ export const ArtefactListItemWireSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
   latestVersion: Schema.NullOr(ArtefactVersionWireSchema),
+  isInUse: Schema.optionalKey(Schema.Boolean),
+  uploadAddressOwner: Schema.optionalKey(UploadAddressOwnerWireSchema),
 });
 
 export const PublishArtefactInputSchema = Schema.Struct({
@@ -1313,6 +1451,7 @@ export const GetArtefactInputSchema = Schema.Struct({
 export const GetArtefactResponseSchema = Schema.Struct({
   artefact: ArtefactSummaryWireSchema,
   versions: Schema.Array(ArtefactVersionWireSchema),
+  picture: ArtefactRefBlockSchema.fields.picture,
   content: Schema.NullOr(Schema.String),
   contentEncoding: Schema.NullOr(Schema.Literal("utf8")),
   contentTruncated: Schema.Boolean,
@@ -1343,6 +1482,82 @@ export const AdminRevokeArtefactInputSchema = Schema.Struct({
 });
 
 export const AdminRevokeArtefactResponseSchema = RevokeArtefactResponseSchema;
+
+export const CreateUploadAddressInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  filename: ArtefactFilenameSchema,
+  title: Schema.optionalKey(ArtefactTitleSchema),
+});
+
+export const CreateUploadAddressResponseSchema = Schema.Struct({
+  artefactId: UuidStringSchema,
+  title: Schema.String,
+  expiresAt: IsoUtcTimestampSchema,
+  maxBytes: PositiveIntSchema,
+  command: Schema.String,
+  link: Schema.String,
+  nextSteps: Schema.String,
+});
+
+export const StartUploadInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  idempotencyKey: ArtefactIdempotencyKeySchema,
+  title: ArtefactTitleSchema,
+  description: Schema.optionalKey(ArtefactDescriptionSchema),
+  filename: ArtefactFilenameSchema,
+  mimeType: Schema.optionalKey(ArtefactMimeSchema),
+  sizeBytes: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_ARTEFACT_UPLOAD_BYTES),
+  ),
+});
+
+export const StartUploadResponseSchema = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("open"),
+    secret: Schema.String,
+    uploadUrl: Schema.String,
+    expiresAt: IsoUtcTimestampSchema,
+  }),
+  Schema.Struct({
+    state: Schema.Literal("stored"),
+    artefactId: UuidStringSchema,
+    versionId: UuidStringSchema,
+    filename: Schema.String,
+    sizeBytes: PositiveIntSchema,
+    scanStatus: ArtefactScanStatusSchema,
+  }),
+]);
+
+export const CloseUploadInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  idempotencyKey: ArtefactIdempotencyKeySchema,
+});
+
+export const CloseUploadResponseSchema = Schema.Struct({
+  storedArtefactId: Schema.NullOr(UuidStringSchema),
+  isMember: Schema.Boolean,
+});
+
+export type StartUploadInput = Schema.Schema.Type<
+  typeof StartUploadInputSchema
+>;
+export type StartUploadResponse = Schema.Schema.Type<
+  typeof StartUploadResponseSchema
+>;
+export type CloseUploadInput = Schema.Schema.Type<
+  typeof CloseUploadInputSchema
+>;
+export type CloseUploadResponse = Schema.Schema.Type<
+  typeof CloseUploadResponseSchema
+>;
+
+export type CreateUploadAddressInput = Schema.Schema.Type<
+  typeof CreateUploadAddressInputSchema
+>;
+export type CreateUploadAddressResponse = Schema.Schema.Type<
+  typeof CreateUploadAddressResponseSchema
+>;
 
 export type ArtefactVersionWire = Schema.Schema.Type<
   typeof ArtefactVersionWireSchema
@@ -1496,7 +1711,53 @@ export interface PublishArtefactCommand {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly bytes: Uint8Array;
+  readonly picture: PictureShape | null;
   readonly idempotencyKey: IdempotencyKey;
+  readonly uploadAddress: UploadAddressPlace | null;
+}
+
+export type UploadPurpose = "link" | "app";
+
+export interface UploadAddressPlace {
+  readonly purpose: UploadPurpose;
+  readonly addressId: UploadAddressId;
+  readonly artefactId: ArtefactId;
+}
+
+export interface CreateUploadAddressCommand {
+  readonly conversationId: ConversationId;
+  readonly title: string;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+}
+
+export interface CloseUploadCommand {
+  readonly conversationId: ConversationId;
+  readonly requestKey: IdempotencyKey;
+}
+
+export interface StartUploadCommand extends CloseUploadCommand {
+  readonly title: string;
+  readonly description: string | null;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+  readonly sizeBytes: number;
+}
+
+export type StartedUploadSnapshot =
+  | { readonly _tag: "Started"; readonly expiresAt: Date }
+  | { readonly _tag: "Stored"; readonly version: ArtefactVersionSnapshot };
+
+export interface ClosedUploadSnapshot {
+  readonly storedArtefactId: ArtefactId | null;
+  readonly isMember: boolean;
+}
+
+export interface CreatedUploadAddressSnapshot {
+  readonly addressId: UploadAddressId;
+  readonly artefactId: ArtefactId;
+  readonly expiresAt: Date;
+  readonly certainUntil: Date;
 }
 
 export interface ListArtefactsQuery {
@@ -1530,6 +1791,7 @@ export interface AdminRevokeArtefactCommand {
 }
 
 export interface ArtefactVersionSnapshot {
+  readonly picture?: PictureShape;
   readonly id: ArtefactVersionId;
   readonly artefactId: ArtefactId;
   readonly versionNumber: number;
@@ -1565,10 +1827,12 @@ export interface ArtefactSummarySnapshot {
   readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListItemSnapshot extends ArtefactSummarySnapshot {
   readonly latestVersion: ArtefactVersionSnapshot | null;
+  readonly isInUse?: boolean;
 }
 
 export interface PublishedArtefactSnapshot {
@@ -1584,6 +1848,7 @@ export interface ListArtefactsSnapshot {
 }
 
 export interface GetArtefactSnapshot {
+  readonly picture?: PictureShape;
   readonly artefact: ArtefactSummarySnapshot;
   readonly versions: readonly ArtefactVersionSnapshot[];
   readonly content: string | null;
@@ -1663,6 +1928,13 @@ function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
   return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
 }
 
+const KEY_NOT_STORED = "the key has a character that Nech cannot store";
+const TEXT_NOT_STORED =
+  "the title or the description has a character that Nech cannot store";
+
+const canBeStored = (...texts: readonly (string | undefined)[]): boolean =>
+  texts.every((text) => text?.includes("\0") !== true);
+
 export function buildPublishArtefactCommand(
   metadata: UploadArtefactMetadataInput,
   bytes: Uint8Array,
@@ -1676,6 +1948,9 @@ export function buildPublishArtefactCommand(
   if (!idempotencyKey.ok) {
     return failInvalid(idempotencyKey.error);
   }
+  if (!canBeStored(idempotencyKey.value)) return failInvalid(KEY_NOT_STORED);
+  if (!canBeStored(metadata.title, metadata.description))
+    return failInvalid(TEXT_NOT_STORED);
   const filename = validateArtefactFilename(metadata.filename);
   if (!filename.ok) {
     return failInvalid(filename.error);
@@ -1763,18 +2038,25 @@ export function buildPublishArtefactCommand(
     );
   }
 
-  const sha256 = computeSha256Hex(bytes);
   if (metadata.expectedSha256 !== undefined) {
     const parsedExpected = validateExpectedSha256(metadata.expectedSha256);
     if (!parsedExpected.ok) {
       return failInvalid(parsedExpected.error);
     }
-    if (parsedExpected.value !== sha256) {
+    if (parsedExpected.value !== computeSha256Hex(bytes)) {
       return failInvalid("expectedSha256 does not match uploaded content");
     }
   }
 
   const detectedMimeType = detectMimeFromBytes(bytes, declaredMimeType);
+  const problem = photoLocationProblem(photoLocation(bytes));
+  if (problem !== null) return failInvalid(problem);
+  const shared = removePrivateFileData(bytes, detectedMimeType);
+  if (shared.kind === "unreadable") {
+    return failInvalid(
+      "Nech cannot remove the private data from this file, because it cannot read the structure. Save the file again and upload it",
+    );
+  }
 
   return Effect.succeed({
     _tag: "PublishArtefactCommand",
@@ -1788,11 +2070,82 @@ export function buildPublishArtefactCommand(
     filename: filename.value,
     declaredMimeType,
     detectedMimeType,
-    sizeBytes: bytes.length,
-    sha256,
-    bytes,
+    sizeBytes: shared.bytes.length,
+    sha256: computeSha256Hex(shared.bytes),
+    bytes: shared.bytes,
+    picture: readPictureShape(shared.bytes, detectedMimeType),
     idempotencyKey: idempotencyKey.value,
+    uploadAddress: null,
   });
+}
+
+const DECLARED_TYPE_BY_ENDING: ReadonlyMap<string, string> = new Map([
+  ["csv", "text/csv"],
+  ["json", "application/json"],
+  ["markdown", "text/markdown"],
+  ["md", "text/markdown"],
+]);
+
+export function declaredTypeOfFilename(filename: string): string {
+  const ending = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+  return DECLARED_TYPE_BY_ENDING.get(ending) ?? "application/octet-stream";
+}
+
+export function parseCreateUploadAddressCommand(
+  input: CreateUploadAddressInput,
+): Effect.Effect<CreateUploadAddressCommand, InvalidInput> {
+  const conversationId = parseConversationId(input.conversationId);
+  if (!conversationId.ok) return failInvalid("invalid conversationId");
+  const filename = validateArtefactFilename(input.filename);
+  if (!filename.ok) return failInvalid(filename.error);
+  if (!canBeStored(input.title)) return failInvalid(TEXT_NOT_STORED);
+  return Effect.succeed({
+    conversationId: conversationId.value,
+    title:
+      input.title?.trim() ??
+      Array.from(filename.value)
+        .slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS)
+        .join(""),
+    filename: filename.value,
+    declaredMimeType: declaredTypeOfFilename(filename.value),
+  });
+}
+
+export function parseCloseUploadCommand(
+  input: CloseUploadInput,
+): Effect.Effect<CloseUploadCommand, InvalidInput> {
+  const conversationId = parseConversationId(input.conversationId);
+  if (!conversationId.ok) return failInvalid("invalid conversationId");
+  const requestKey = parseIdempotencyKey(input.idempotencyKey);
+  if (!requestKey.ok) return failInvalid(requestKey.error);
+  if (!canBeStored(requestKey.value)) return failInvalid(KEY_NOT_STORED);
+  return Effect.succeed({
+    conversationId: conversationId.value,
+    requestKey: requestKey.value,
+  });
+}
+
+export function parseStartUploadCommand(
+  input: StartUploadInput,
+): Effect.Effect<StartUploadCommand, InvalidInput> {
+  const filename = validateArtefactFilename(input.filename);
+  if (!filename.ok) return failInvalid(filename.error);
+  if (!canBeStored(input.title, input.description))
+    return failInvalid(TEXT_NOT_STORED);
+  const declaredMimeType = normalizeMimeType(
+    input.mimeType ?? declaredTypeOfFilename(filename.value),
+  );
+  if (!declaredMimeType.ok) return failInvalid(declaredMimeType.error);
+  return parseCloseUploadCommand(input).pipe(
+    Effect.map((command) => ({
+      ...command,
+      title: input.title.trim(),
+      description: input.description?.trim() ?? null,
+      filename: filename.value,
+      declaredMimeType: declaredMimeType.value,
+      sizeBytes: input.sizeBytes,
+    })),
+  );
 }
 
 export function parsePublishArtefactCommand(
@@ -2019,6 +2372,9 @@ export function toArtefactSummaryWireRecord(
     isRestricted: summary.isRestricted,
     createdAt: summary.createdAt.toISOString(),
     updatedAt: summary.updatedAt.toISOString(),
+    ...(summary.uploadAddressOwner === undefined
+      ? {}
+      : { uploadAddressOwner: summary.uploadAddressOwner }),
   };
 }
 
@@ -2031,6 +2387,7 @@ export function toArtefactListItemWireRecord(
       item.latestVersion === null
         ? null
         : toArtefactVersionWireRecord(item.latestVersion),
+    ...(item.isInUse === undefined ? {} : { isInUse: item.isInUse }),
   };
 }
 
@@ -2063,6 +2420,7 @@ export function toGetArtefactWireRecord(
   return {
     artefact: toArtefactSummaryWireRecord(snapshot.artefact),
     versions: snapshot.versions.map(toArtefactVersionWireRecord),
+    ...(snapshot.picture === undefined ? {} : { picture: snapshot.picture }),
     content: snapshot.content,
     contentEncoding: snapshot.contentEncoding,
     contentTruncated: snapshot.contentTruncated,

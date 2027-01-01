@@ -56,6 +56,7 @@ import {
   parseWorkspaceShellResponse,
   parseWorkspaceShellView,
   resolveLoadedReadSequence,
+  type WebConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -82,6 +83,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: "33333333-3333-4333-8333-333333333333",
       slug: "general",
       name: "General",
@@ -96,6 +98,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       viewerRole: "owner",
     },
     {
+      groupPath: null,
       conversationId: "44444444-4444-4444-8444-444444444444",
       slug: "engineering",
       name: "Engineering",
@@ -114,6 +117,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   directMessages: [],
   participants: [],
   activeChannel: {
+    groupPath: null,
     conversationId: "33333333-3333-4333-8333-333333333333",
     slug: "general",
     name: "General",
@@ -399,8 +403,20 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       mentions: [],
     });
     expect(liveMsg?.status).toBe("live");
-    if (liveMsg !== undefined) {
+    if (liveMsg?.status === "live") {
       expect(canViewerDeleteMessage(SAMPLE_VIEW, liveMsg)).toBe(true);
+      const redacted = {
+        ...liveMsg,
+        status: "redacted",
+        blocks: [{ type: "redacted", reason: "correlated_redaction" }],
+      } satisfies WebConversationMessage;
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, redacted)).toBe(false);
+      expect(
+        canViewerDeleteMessage(SAMPLE_VIEW, {
+          ...redacted,
+          senderParticipantId: SAMPLE_VIEW.viewer.participantId,
+        }),
+      ).toBe(false);
     }
     expect(
       parseConversationMessage({

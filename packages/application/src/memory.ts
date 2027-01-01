@@ -67,6 +67,7 @@ export type MemoryQueryTxFailure =
   InvalidInput | Forbidden | MemoryUnavailable | StorageUnavailable;
 
 export interface SemanticSearchQuery {
+  readonly includeFact: boolean;
   readonly mode: "fts";
   readonly text: string;
   readonly filters: MemorySearchFilters;
@@ -397,6 +398,7 @@ export const MemoryServiceLive: Layer.Layer<
           const principal = yield* invocation.currentPrincipal;
           yield* assertCanReadMemory(principal);
           return yield* semanticSearch.searchMemories(principal, {
+            includeFact: query.includeFact,
             mode: query.mode,
             text: query.text,
             filters: query.filters,
@@ -532,6 +534,7 @@ export const MemoryServiceLive: Layer.Layer<
             };
             const searchRes = yield* Effect.result(
               semanticSearch.searchMemories(principal, {
+                includeFact: false,
                 mode: "fts",
                 text,
                 filters,

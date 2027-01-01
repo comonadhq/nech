@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "change": "page-beside-layout",
+  "base": "d1c5b98e49f12db40aeaeab4b44d7a09ca85c9ba",
+  "scope": [
+    {
+      "path": ".astack/archive/page-frame-route.json",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": ".astack/page-beside-layout-links.json",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": ".astack/proof/page-beside-layout.json",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": ".astack/proof/page-frame-route.json",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "apps/app/e2e/page-title.spec.ts",
+      "obligation": "PAGE-TITLE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/layout.tsx",
+      "obligation": "PAGE-TITLE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "apps/app/tests/page-beside-layout.test.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "docs/plans/page-beside-layout.md",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "formal/PageBesideLayout.cfg",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "formal/PageBesideLayout.tla",
+      "obligation": "PAGE-TOGETHER-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PAGE-TOGETHER-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/page-beside-layout.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "symbol": "WorkspaceShellView"
+    },
+    "terms": ["Workspace", "Participant", "Channel", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "Each person gets the same page, refusal and redirect as before",
+        "modelRef": "TheAnswerIsTheSame"
+      },
+      {
+        "name": "The page never waits for the layout before it asks for its frame",
+        "modelRef": "ThePageNeverWaitsForTheLayout"
+      },
+      {
+        "name": "A refusal of the layout does not wait for the page",
+        "modelRef": "ARefusalOfTheLayoutComesAtOnce"
+      },
+      {
+        "name": "One load of a chat makes five calls to the API at most, as before",
+        "modelRef": "FiveCallsAtMost"
+      },
+      {
+        "name": "No frame is read without a session and a Workspace of the person",
+        "modelRef": "NoFrameWithoutAWorkspace"
+      },
+      {
+        "name": "An open chat shows each Message that the list of Channels counted at the load",
+        "modelRef": "TheFeedCatchesUp"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/page-beside-layout-links.json",
+      "criteria": [
+        "PAGE-TOGETHER-01",
+        "PAGE-ANSWER-01",
+        "PAGE-REFUSAL-01",
+        "PAGE-TITLE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0016-thread-first-surface-mit-cli-and-m5-acceptance.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That the page and the layout read two frames, and in which order they arrive.",
+    "callersKnow": [
+      "A page gets its own frame or one refusal.",
+      "A refusal of the layout wins over the answer of the page."
+    ],
+    "deletionTest": "Without loadWorkspaceShell, three pages each repeat the two reads and the order of their refusals.",
+    "alternatives": [
+      {
+        "name": "One frame for the layout and the page",
+        "rejectedBecause": "It changes the layout, each page and the navigation, which a different PR changes now."
+      },
+      {
+        "name": "The answer of the page alone",
+        "rejectedBecause": "It can show a chat below a layout that failed."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "lookupWorkspace"
+        },
+        "modelAction": "FindWorkspace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "lookupWorkspaceChrome"
+        },
+        "modelAction": "AskLayout"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "refreshWorkspaceShell"
+        },
+        "modelAction": "AskPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell.ts",
+          "symbol": "loadWorkspaceShell"
+        },
+        "modelAction": "ShowPage"
+      }
+    ],
+    "omitted": [
+      "An unknown Channel address reads the frame one more time when the address permits it, as before. A test counts it.",
+      "The redirect of an Agent Owner to AI to AI. The pages decide it after the refusal, and they do not change.",
+      "The content of the frames. A script compares the pages of both builds.",
+      "The title of the tab. A browser test holds it, and the model has no router."
+    ]
+  },
+  "model": {
+    "module": "formal/PageBesideLayout.tla",
+    "config": "formal/PageBesideLayout.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One load with each combination of three sessions, three lists of Workspaces, two addresses, four frames of the layout and four frames of the page.",
+      "Two new Messages at most during the load."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheAnswerIsTheSame",
+      "ThePageNeverWaitsForTheLayout",
+      "ARefusalOfTheLayoutComesAtOnce",
+      "FiveCallsAtMost",
+      "NoFrameWithoutAWorkspace",
+      "TheFeedCatchesUp"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "AskPage",
+      "original": "/\\ step = \"frames\"\n  /\\ page = \"idle\"",
+      "replacement": "/\\ step = \"frames\"\n  /\\ page = \"idle\" /\\ layout = \"answered\"",
+      "defect": "N01: A page that waits for the layout",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageNeverWaitsForTheLayout"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "ShowPage",
+      "original": "IF layoutFrame # \"ok\" THEN Refusal(layoutFrame) ELSE IF pageFrame # \"ok\" THEN Refusal(pageFrame) ELSE \"page\"",
+      "replacement": "IF pageFrame # \"ok\" THEN Refusal(pageFrame) ELSE \"page\"",
+      "defect": "N02: A chat below a layout that failed",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheAnswerIsTheSame"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "ShowPage",
+      "original": "ELSE IF pageFrame # \"ok\" THEN Refusal(pageFrame) ELSE \"page\"",
+      "replacement": "ELSE \"page\"",
+      "defect": "N03: A page for a person who has no access to the chat",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheAnswerIsTheSame"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "AskPage",
+      "original": "calls' = calls + 1",
+      "replacement": "calls' = calls + 2",
+      "defect": "N04: A second list of Workspaces for the page",
+      "expect": {
+        "kind": "invariant",
+        "name": "FiveCallsAtMost"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "FindWorkspace",
+      "original": "step' = IF workspaces = \"ok\" /\\ place = \"known\" THEN \"frames\" ELSE \"done\"",
+      "replacement": "step' = \"frames\"",
+      "defect": "N05: A frame for an unknown Workspace",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFrameWithoutAWorkspace"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "ReadFeedAgain",
+      "original": "feedSaw' = messages",
+      "replacement": "feedSaw' = feedSaw",
+      "defect": "N06: A chat that does not read again after it opens",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFeedCatchesUp"
+      }
+    },
+    {
+      "file": "formal/PageBesideLayout.tla",
+      "action": "ShowPage",
+      "original": "layoutFrame = \"ok\" => page = \"answered\"",
+      "replacement": "page = \"answered\"",
+      "defect": "N07: A refusal that waits for the page",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefusalOfTheLayoutComesAtOnce"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the reads and each refusal, and not the content of the frames.",
+    "The model does not show the short time before the chat reads again in the browser.",
+    "The time of the live page depends on the time of one trip to the database."
+  ]
+}

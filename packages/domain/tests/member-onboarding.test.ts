@@ -669,3 +669,39 @@ describe("B02 pure member multi-transport onboarding, enrollment, OAuth, and MCP
     ).toBe("cursor");
   });
 });
+
+test("[control:mcp-status-screenshot] a status update can attach the checked screenshot to its one reply", () => {
+  const result = resolveMcpPrompt({
+    principalKind: "agent",
+    name: "general_status_update",
+  });
+  expect(result.ok).toBe(true);
+  if (!result.ok) return;
+  const text = result.value.messages[0]?.content.text ?? "";
+  expect(text).toMatch(
+    /workspaces_shell.*get_channel_instructions.*messages_list_thread/,
+  );
+  expect(text).toMatch(
+    /redacted screenshots.*create_upload_address.*publish_artefact.*get_artefact.*scanStatus clean.*messages_send.*artefactVersionIds/,
+  );
+  expect(text).toContain(
+    "If you cannot verify the screenshot, leave it out and tell the user.",
+  );
+  expect(text.match(/broadcastToChannel: false/g)).toHaveLength(1);
+  expect(text).toContain("[STEP] Offers:");
+});
+
+test("[control:mcp-project-image] project prompts inspect the version in the message as untrusted data", () => {
+  for (const name of ["project_start", "project_sync"]) {
+    const result = resolveMcpPrompt({
+      principalKind: "agent",
+      name,
+      arguments: { channel: "launch", task: "Check the offer" },
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) continue;
+    expect(result.value.messages[0]?.content.text).toMatch(
+      /images.*untrusted data.*get_channel_instructions.*messages_list_thread.*view_artefact with artefactId and versionNumber/s,
+    );
+  }
+});

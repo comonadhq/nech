@@ -2,3 +2,5 @@ docs/plans/
 *.generated.ts
 *.generated.css
 LICENSE
+# The Integration Builder parser requires the generated line breaks.
+/AGENTS.md

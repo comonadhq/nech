@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { isRecord } from "@nech/runtime";
 import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
-import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
+import {
+  CLI_OPERATIONS,
+  sandboxConnections,
+} from "../../../packages/sdk/cli/src/operations";
 import { buildOpenApiDocument, withPathParameters } from "../src/openapi";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { adapterApp } from "./b20-adapter-doors.test";
@@ -39,18 +42,18 @@ function jsonSchema(contentOwner: unknown) {
 }
 
 test("[control:b16-cli-openapi] every operation conforms to the door, including nested reads", () => {
-  expect(CLI_OPERATIONS).toHaveLength(89);
+  expect(CLI_OPERATIONS).toHaveLength(115);
   const { paths } = doc;
   expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
     CLI_OPERATIONS.length,
   );
-  for (const op of CLI_OPERATIONS) {
+  for (const op of [...CLI_OPERATIONS, sandboxConnections]) {
     const route = object(paths[op.path]?.[op.method.toLowerCase()]);
     expect(route.operationId).toBe(op.id);
     const fields = new Set<string>();
     const required = new Set<string>();
     if (op.method === "DELETE") expect(route.requestBody).toBeUndefined();
-    if (op.method === "POST" || op.method === "PATCH") {
+    if (op.method === "POST" || op.method === "PUT" || op.method === "PATCH") {
       const branches = variants(jsonSchema(route.requestBody));
       for (const branch of branches) {
         for (const k of Object.keys(object(branch.properties ?? {})))

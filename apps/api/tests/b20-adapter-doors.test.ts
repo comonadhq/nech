@@ -1,6 +1,6 @@
 import { StorageUnavailable } from "@nech/domain";
 import { expect, test } from "bun:test";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import {
   createSecretCipher,
   authenticateAdapterSender,
@@ -15,6 +15,8 @@ import {
   createProcessRuntime,
   createRlsProcessLayer,
   isRecord,
+  type ProviderSend,
+  type TelegramProviderOptions,
 } from "@nech/runtime";
 import {
   emailFixture as fixture,
@@ -29,16 +31,41 @@ import {
 import { createApiApp } from "../src/main";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { extractApiErrorSpec } from "../src/errors";
+export function botToken(account = String(randomInt(1, 2 ** 40))) {
+  return account + ":" + randomBytes(26).toString("base64url");
+}
+const webhookTokens = new Map<string, string>();
+export const localTelegram: ProviderSend = async (_origin, { path, body }) => {
+  const input: unknown = JSON.parse(String(body));
+  if (path.endsWith("/setWebhook") && isRecord(input))
+    webhookTokens.set(
+      String(input.url).split("/").at(-1) ?? "",
+      String(input.secret_token),
+    );
+  const result = path.endsWith("/getMe")
+    ? {
+        id: Number(/^\/bot(\d+):/.exec(path)?.[1]),
+        is_bot: true,
+        username: "team_bot",
+      }
+    : true;
+  return {
+    status: 200,
+    headers: {},
+    body: Buffer.from(JSON.stringify({ ok: true, result })),
+  };
+};
 export function adapterApp(
   f: Fixture,
   provider?: { url: string; cert: string },
+  telegram: TelegramProviderOptions = { providerSend: localTelegram },
 ) {
   const secretCipher = createSecretCipher({
     activeKeyId: "test",
     keys: new Map([["test", randomBytes(32)]]),
   });
   const runtime = createProcessRuntime(
-    createRlsProcessLayer(f.db, { secretCipher }),
+    createRlsProcessLayer(f.db, { secretCipher, telegram }),
   );
   const fault: { mode: "auth" | "db" | "storage" | "none" } = { mode: "none" };
   const store = createPgAdapterLookupStore(f.db);
@@ -98,19 +125,20 @@ export async function provision(
     }),
   );
   const key = randomUUID(),
-    token = randomUUID(),
-    secret =
-      kind === "email"
-        ? "whsec_" + randomBytes(32).toString("base64")
-        : randomUUID();
-  for (const [purpose, value] of [
-    ["reply_token_key", key],
-    [kind === "email" ? "resend_api_key" : "telegram_bot_token", token],
-    [
-      kind === "email" ? "resend_webhook_secret" : "telegram_secret_token",
-      secret,
-    ],
-  ]) {
+    token = kind === "email" ? randomUUID() : botToken(),
+    signing = "whsec_" + randomBytes(32).toString("base64");
+  const secrets =
+    kind === "email"
+      ? [
+          ["reply_token_key", key],
+          ["resend_api_key", token],
+          ["resend_webhook_secret", signing],
+        ]
+      : [
+          ["reply_token_key", key],
+          ["telegram_bot_token", token],
+        ];
+  for (const [purpose, value] of secrets) {
     expect(
       must(
         await runtime.runSetAdapterCredential(f.human, {
@@ -121,6 +149,8 @@ export async function provision(
       ),
     ).toEqual({ outcome: "ok" });
   }
+  const secret = kind === "email" ? signing : webhookTokens.get(adapterId);
+  if (secret === undefined) throw Error("Telegram got no webhook token");
   return { adapterId, key, token, secret };
 }
 export async function notice(
@@ -233,7 +263,7 @@ test("[control:b20-adapter-doors] JWT owners manage adapters and linked humans c
         await call(
           "setCredential",
           "adapters/" + adapterId + "/credentials",
-          { purpose: "reply_token_key", secret: randomUUID() },
+          { purpose: "resend_api_key", secret: randomUUID() },
           { adapterId },
         );
         const bind = () =>
@@ -336,7 +366,12 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-export async function receiver() {
+export async function receiver(
+  answer?: (
+    path: string,
+    body: string,
+  ) => Promise<{ status: number; body: string } | null>,
+) {
   const dir = mkdtempSync(join(tmpdir(), "nech-b20-tls-"));
   const keyPath = join(dir, "key.pem");
   const certPath = join(dir, "cert.pem");
@@ -378,14 +413,18 @@ export async function receiver() {
   const server = createServer({ key, cert }, (req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => {
-      bodies.push(Buffer.concat(chunks).toString());
-      requests.push({
-        path: req.url ?? "",
-        key: req.headers["idempotency-key"]?.toString(),
-      });
-      res.writeHead(reply.status);
-      res.end(reply.body);
+    req.on("end", async () => {
+      const path = req.url ?? "";
+      const body = Buffer.concat(chunks).toString();
+      bodies.push(body);
+      requests.push({ path, key: req.headers["idempotency-key"]?.toString() });
+      const next = answer === undefined ? reply : await answer(path, body);
+      if (next === null) {
+        req.socket.destroy();
+        return;
+      }
+      res.writeHead(next.status);
+      res.end(next.body);
     });
   });
   await new Promise<void>((resolve, reject) => {
@@ -494,10 +533,16 @@ test("One IP limits unauthenticated probes to 240 per minute without starving va
       workspaceFixture(async (c) => {
         const { app, runtime, secretCipher } = adapterApp(a);
         const runtimeB = createProcessRuntime(
-          createRlsProcessLayer(b.db, { secretCipher }),
+          createRlsProcessLayer(b.db, {
+            secretCipher,
+            telegram: { providerSend: localTelegram },
+          }),
         );
         const runtimeC = createProcessRuntime(
-          createRlsProcessLayer(c.db, { secretCipher }),
+          createRlsProcessLayer(c.db, {
+            secretCipher,
+            telegram: { providerSend: localTelegram },
+          }),
         );
         try {
           const [adapterA, adapterB, adapterC] = await Promise.all([

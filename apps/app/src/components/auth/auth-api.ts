@@ -93,8 +93,37 @@ export async function submitEmailAuth(input: {
   }
 }
 
-export async function submitSignOut(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST" });
+const SIGN_OUT_TIMEOUT_MS = 15_000;
+
+export const NOT_SIGNED_OUT = {
+  refused: {
+    title: "You are still signed in",
+    text: "Nech did not end the session. Try again in a minute.",
+  },
+  unknown: {
+    title: "Nech does not know if you are signed out",
+    text: "No answer came. Check your connection, and try again before you leave this computer.",
+  },
+} as const;
+
+export type SignOutOutcome = "out" | "refused" | "unknown";
+
+export async function submitSignOut(): Promise<SignOutOutcome> {
+  try {
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
+    });
+    if (
+      response.ok ||
+      readApiErrorDto(await readJsonSafe(response))?.code ===
+        "STORAGE_UNAVAILABLE"
+    )
+      return "out";
+    return response.status < 500 ? "refused" : "unknown";
+  } catch {
+    return "unknown";
+  }
 }
 
 export type CreateWorkspaceOutcome =

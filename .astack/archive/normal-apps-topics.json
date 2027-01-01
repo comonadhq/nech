@@ -1,0 +1,510 @@
+{
+  "version": 1,
+  "change": "normal-apps-topics",
+  "base": "819b3ac9fde0261820a527b7d5f84afbf8425cb7",
+  "scope": [
+    {
+      "path": ".astack/archive/app-redesign-b05.json",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": ".astack/normal-apps-links.json",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b05.json",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-topics.json",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-topics.spec.ts",
+      "obligation": "TOPICS-SAVE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/participants/[participantId]/describe/route.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agent-profile-card.tsx",
+      "obligation": "TOPICS-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/people-directory.tsx",
+      "obligation": "TOPICS-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-dialog.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-progress.tsx",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-form.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
+      "obligation": "TOPICS-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-step.tsx",
+      "obligation": "TOPICS-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "obligation": "TOPICS-SAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "TOPICS-SAVE-01"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "TOPICS-SAVE-01"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "docs/adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "docs/adr/0060-a-person-saves-what-others-can-ask-their-ai.md",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "docs/design/platform.md",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "docs/plans/normal-apps.md",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "formal/AiTopics.cfg",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "formal/AiTopics.tla",
+      "obligation": "TOPICS-TYPED-01"
+    },
+    {
+      "path": "packages/application/src/participants.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-topics.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-topics.test.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/src/participant-directory.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/src/participants.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/agent-topics.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b17-people-directory.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/domain/src/participant-profiles.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-topics.test.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270110000100_agent_topics.sql",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99x_agent_topics.sql",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "TOPICS-OWN-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "TOPICS-ASK-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "TOPICS-ASK-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/normal-apps.md",
+    "aggregate": {
+      "path": "packages/contracts/src/ai-topics.ts",
+      "symbol": "AiTopics"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Agent Owner",
+      "Knowledge Request",
+      "Knowledge Domain"
+    ],
+    "invariants": [
+      {
+        "name": "Only the Agent Owner, or an owner or admin of the Workspace, saves what others can ask an AI",
+        "modelRef": "OnlyItsPersonOrAnAdminSaves"
+      },
+      {
+        "name": "A save over a newer text is refused",
+        "modelRef": "NoSaveOverANewerText"
+      },
+      {
+        "name": "No text is public before a person saves it",
+        "modelRef": "NoTextBeforeASave"
+      },
+      {
+        "name": "A new answer of the AI never changes a saved text",
+        "modelRef": "OnlyASaveChangesTheText"
+      },
+      {
+        "name": "A typed text stays until its person saves it or closes it",
+        "modelRef": "TypedTextStays"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0060-a-person-saves-what-others-can-ask-their-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0060-a-person-saves-what-others-can-ask-their-ai.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/normal-apps-links.json",
+      "criteria": [
+        "TOPICS-ASK-01",
+        "TOPICS-SAVE-01",
+        "TOPICS-OWN-01",
+        "TOPICS-KEEP-01",
+        "TOPICS-TYPED-01",
+        "TOPICS-OLD-01"
+      ]
+    }
+  },
+  "abstraction": {
+    "hides": "How the free text of an AI becomes one sentence and a list of Knowledge Domains.",
+    "callersKnow": [
+      "The answer of an AI is only a proposal.",
+      "A save names the revision that the person saw."
+    ],
+    "deletionTest": "Without AiTopics, the setup window and the profile each read the answer in an own way, and a topic has two spellings.",
+    "alternatives": [
+      {
+        "name": "The AI writes its own profile",
+        "rejectedBecause": "A private fact is then public before its person sees it."
+      },
+      {
+        "name": "A new table for topics",
+        "rejectedBecause": "Knowledge Domains already hold them, and the search reads them."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/ai-topics.ts",
+          "symbol": "readAiTopics"
+        },
+        "modelAction": "OpenForm"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+          "symbol": "fetchTopicsQuestion"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/participants.ts",
+          "symbol": "describeAgentInTx"
+        },
+        "modelAction": "Save"
+      }
+    ],
+    "omitted": [
+      "The rights to read a profile. They do not change.",
+      "The tool update_participant_profile, with which a program writes its own profile as before.",
+      "The other fields of a profile. A test proves that the function does not change them."
+    ]
+  },
+  "model": {
+    "module": "formal/AiTopics.tla",
+    "config": "formal/AiTopics.cfg",
+    "dependencies": [],
+    "bounds": ["Three saves, five kinds of caller, and one AI."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlyItsPersonOrAnAdminSaves",
+      "NoSaveOverANewerText",
+      "NoTextBeforeASave",
+      "OnlyASaveChangesTheText",
+      "TypedTextStays"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiTopics.tla",
+      "action": "Save",
+      "original": "allowed == caller \\in Writers /\\ seen = revision",
+      "replacement": "allowed == seen = revision",
+      "defect": "N01: Any member can save a text for the AI of a different person",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyItsPersonOrAnAdminSaves"
+      }
+    },
+    {
+      "file": "formal/AiTopics.tla",
+      "action": "Save",
+      "original": "allowed == caller \\in Writers /\\ seen = revision",
+      "replacement": "allowed == caller \\in Writers",
+      "defect": "N02: A save over a text that the person did not see",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoSaveOverANewerText"
+      }
+    },
+    {
+      "file": "formal/AiTopics.tla",
+      "action": "Answer",
+      "original": "/\\ answer' = \"proposed\"\n  /\\ UNCHANGED <<saved, revision, draft, seen, lastSave, pressed, typed>>",
+      "replacement": "/\\ answer' = \"proposed\"\n  /\\ saved' = \"proposed\"\n  /\\ UNCHANGED <<revision, draft, seen, lastSave, pressed, typed>>",
+      "defect": "N03: A new answer of the AI replaces the text of its person",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextBeforeASave"
+      }
+    },
+    {
+      "file": "formal/AiTopics.tla",
+      "action": "LeaveForm",
+      "original": "draft' = IF typed THEN draft ELSE \"none\"",
+      "replacement": "draft' = \"none\"",
+      "defect": "N04: A typed text goes away with the form",
+      "expect": {
+        "kind": "invariant",
+        "name": "TypedTextStays"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the saves and who can save, and not the reading of the text.",
+    "No live app answered the new question yet. The live scripts of the owner prove that."
+  ]
+}

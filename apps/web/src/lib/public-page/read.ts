@@ -394,7 +394,7 @@ function readPart(
             id: headingId(title),
             title,
             heading,
-            body: line(body),
+            body: body === "" ? [] : line(body),
             codeSample,
           };
         }),

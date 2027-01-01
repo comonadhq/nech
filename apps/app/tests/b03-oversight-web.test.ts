@@ -1,4 +1,5 @@
-import { workspaceNavigation } from "../src/lib/navigation-model";
+import { eligible } from "../src/components/connections/sandbox-channels";
+import { listPeopleShortcuts } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
@@ -45,7 +46,12 @@ import {
 } from "../src/components/workspace-dialogs";
 import { ConversationHeader } from "../src/components/shell/conversation-header";
 import { ConversationComposerFooter } from "../src/components/shell/conversation-composer-footer";
-import { Resizable, ResizableHandle, ResizablePanel } from "@nech/ui";
+import {
+  createFileInputController,
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@nech/ui";
 import { OversightEntitiesPanel } from "../src/components/oversight/oversight-entities-panel";
 import { OversightMessageCard } from "../src/components/oversight/oversight-message-blocks";
 import { purgeOversightConversationCache } from "../src/components/oversight/oversight-conversation-client";
@@ -101,18 +107,30 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
-
-function navigationViews(
-  ...args: Parameters<typeof workspaceNavigation>
-): readonly { readonly name: string; readonly href: string }[] {
-  return workspaceNavigation(...args).flatMap(({ views }) => views);
-}
+import { renderPage } from "./render-page";
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
 const AGENT_ID = "33333333-3333-4333-8333-333333333333";
 const PEER_ID = "44444444-4444-4444-8444-444444444444";
 const CONV_ID = "55555555-5555-4555-8555-555555555555";
+const TEST_ROUTER: AppRouterInstance = {
+  back: () => {},
+  forward: () => {},
+  refresh: () => {},
+  push: () => {},
+  replace: () => {},
+  prefetch: () => {},
+  bfcacheId: "test",
+};
+const CHAT_SCOPE = {
+  workspaceId: "workspace",
+  workspaceSlug: "team",
+  participantId: "viewer",
+  conversationId: CONV_ID,
+  label: "#general",
+  href: "/w/team/channels/general",
+};
 const MSG_ID = "66666666-6666-4666-8666-666666666666";
 const ARTEFACT_ID = "77777777-7777-4777-8777-777777777777";
 const CONN_ID = "88888888-8888-4888-8888-888888888888";
@@ -242,6 +260,40 @@ async function withMockSession(
     workspacesSpy.mockRestore();
   }
 }
+
+test("sandbox groups come from oversight even when the owner has no channel membership", async () => {
+  const room = makeConversation(1, {
+    kind: "private_channel",
+    name: "Billing",
+    slug: "billing",
+  });
+  await withMockSession(
+    "member",
+    () =>
+      Response.json({
+        conversations: [{ ...room, groupPath: "ops/billing" }],
+        hasMore: false,
+        nextCursor: null,
+      }),
+    async () => {
+      const rooms = await eligible(
+        {
+          workspaceSlug: "team",
+          connection: { participantId: AGENT_ID, participantKind: "agent" },
+          channels: [],
+        },
+        new AbortController().signal,
+      );
+      expect(rooms).toEqual([
+        {
+          conversationId: room.conversationId,
+          name: "Billing",
+          groupPath: "ops/billing",
+        },
+      ]);
+    },
+  );
+});
 
 describe("B03 oversight model and return-url rules", () => {
   test("[control:b03-oversight-model] selects top 15 non-member Agent DMs, enforces redirect kind parity, and checks restricted downloads", () => {
@@ -1317,6 +1369,7 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
       activeWorkspaceCookie: undefined,
     };
     const loaded = await loadOAuthWorkspaces(loadInput, {
+      readLastMessages: async () => null,
       listConnectionApprovals: async () => ({
         ok: true,
         status: 200,
@@ -1423,14 +1476,15 @@ describe("B03 member OAuth, member Connections UI, and owner transfer", () => {
         ),
       ),
     );
-    expect(html).toContain("My Agent Connections");
+    expect(html).toContain("Connections and keys</h1>");
     expect(html).toContain("Scout MCP");
     expect(html).toContain("Revoke connection");
     expect(html).toContain("Issue PAT credential");
-    expect(html).toContain("Dead-Letter");
-    expect(html).toContain("Held wakes");
+    expect(html).toContain("Failed deliveries");
+    expect(html).toContain("Waiting to send");
     expect(html).toContain("Generate outbound secret");
-    expect(html).toContain("Join #general automatically");
+    expect(html).toContain("Add connection");
+    expect(html).not.toContain("Join #general automatically");
     expect(html).not.toContain('data-value="service"');
 
     const baseProfile = {
@@ -1497,11 +1551,11 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       messages: [],
       nextBeforeSequence: null,
     };
-    const withoutOwned = navigationViews({
+    const withoutOwned = listPeopleShortcuts({
       view: baseView,
       hasOwnedAgents: false,
     }).map((v) => v.href);
-    const withOwned = navigationViews({
+    const withOwned = listPeopleShortcuts({
       view: baseView,
       hasOwnedAgents: true,
     }).map((v) => v.href);
@@ -1830,6 +1884,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
   test("[control:b03-shell-refactor] refactored shell, dialogs, search, revisions, and thread drawer SSR cleanly", () => {
     const queryClient = new QueryClient();
     const channelDto = {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "General",
@@ -1939,6 +1994,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         React.createElement(ChannelSettingsDialog, {
           workspaceSlug: "team",
           channel: channelDto,
+          open: false,
+          onOpenChange: () => undefined,
+          findFocus: () => null,
           onUpdated: () => undefined,
           onArchived: () => undefined,
         }),
@@ -1958,16 +2016,16 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           workspaceSlug: "team",
           activeLabel: "#general",
           activeConvId: CONV_ID,
-          activeChannel: channelDto,
-          activeDm: null,
-          activeIsArchived: false,
+          chat: { kind: "channel", channel: channelDto },
+          members: [memberDto],
+          viewerParticipantId: OWNER_ID,
+          messages: [],
           canManageActiveChannel: true,
-          hasActiveConversation: true,
+          isMobile: false,
           onSelectSearchHit: () => undefined,
           onChannelUpdated: () => undefined,
           onChannelArchived: () => undefined,
           onRefresh: () => undefined,
-          onNewThread: () => undefined,
         }),
         React.createElement(
           Resizable,
@@ -1987,8 +2045,14 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               view: shellView,
               activeLabel: "#general",
               activeIsArchived: false,
-              conversationReady: true,
-              activeMemberOptions: [memberDto],
+              isDisabled: false,
+              readers: {
+                members: [memberDto],
+                viewerParticipantId: "viewer",
+                channelLabel: "#general",
+                isPrivate: false,
+              },
+              fileController: createFileInputController(),
               attachableArtefacts: [],
             }),
           ),
@@ -1999,6 +2063,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
             ResizablePanel,
             { id: "workspace-thread-panel", defaultSize: 40, minSize: 25 },
             React.createElement(ThreadDrawer, {
+              chatScope: CHAT_SCOPE,
               reading: STILL_READING,
               workspaceSlug: "team",
               view: shellView,
@@ -2015,6 +2080,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           ),
         ),
         React.createElement(ThreadDrawer, {
+          chatScope: CHAT_SCOPE,
           reading: STILL_READING,
           workspaceSlug: "team",
           view: shellView,
@@ -2031,20 +2097,10 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       ),
     );
 
-    const testRouter: AppRouterInstance = {
-      back: () => {},
-      forward: () => {},
-      refresh: () => {},
-      push: () => {},
-      replace: () => {},
-      prefetch: () => {},
-      bfcacheId: "test",
-    };
-
     const markup = renderToStaticMarkup(
       React.createElement(
         AppRouterContext.Provider,
-        { value: testRouter },
+        { value: TEST_ROUTER },
         React.createElement(NuqsTestingAdapter, {
           searchParams: { thread: MSG_ID },
           children: inner,
@@ -2060,7 +2116,8 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(markup).toContain('aria-label="Invite members"');
     expect(markup).toContain('aria-label="Create channel"');
     expect(markup).toContain('aria-label="New direct message"');
-    expect(markup).toContain('aria-label="Channel settings"');
+    expect(markup).toContain('data-testid="share-trigger"');
+    expect(markup).toContain('aria-label="More"');
     expect(markup).toContain('aria-label="Close thread"');
     expect(markup).toContain("#general");
 
@@ -2423,6 +2480,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               },
               channels: [
                 {
+                  groupPath: null,
                   conversationId: CONV_ID,
                   slug: "general",
                   name: "General",
@@ -2547,7 +2605,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       nextBeforeSequence: null,
       memberships: [],
     };
-    const html = renderToStaticMarkup(
+    const html = renderPage(
       React.createElement(
         QueryClientProvider,
         { client: queryClient },
@@ -2566,19 +2624,28 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               listeners: new Set<RefreshConsumer>(),
             },
           },
-          React.createElement(ThreadDrawer, {
-            reading: STILL_READING,
-            workspaceSlug: "acme",
-            view,
-            conversationId: CONV_ID,
-            threadRootMessageId: MSG_ID,
-            isChannel: true,
-            isArchived: false,
-            members: [],
-            onClose: () => {},
-            onOpenRevisions: () => {},
-            onMutated: async () => {},
-          }),
+          React.createElement(
+            AppRouterContext.Provider,
+            { value: TEST_ROUTER },
+            React.createElement(
+              ChatMemoryProvider,
+              null,
+              React.createElement(ThreadDrawer, {
+                chatScope: CHAT_SCOPE,
+                reading: STILL_READING,
+                workspaceSlug: "acme",
+                view,
+                conversationId: CONV_ID,
+                threadRootMessageId: MSG_ID,
+                isChannel: true,
+                isArchived: false,
+                members: [],
+                onClose: () => {},
+                onOpenRevisions: () => {},
+                onMutated: async () => {},
+              }),
+            ),
+          ),
         ),
       ),
     );

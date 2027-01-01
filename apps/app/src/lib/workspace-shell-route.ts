@@ -6,11 +6,13 @@ import {
   checkExpectedWorkspaceId,
   jsonError,
   parseExpectedWorkspaceHeader,
+  workspaceMoved,
 } from "./route-helpers";
-import { loadWorkspaceShell } from "./workspace-shell";
+import { startServerTiming } from "./server-timing";
+import { refreshWorkspaceShell } from "./workspace-shell";
 
 export interface WorkspaceShellRouteDeps {
-  readonly loadShell?: typeof loadWorkspaceShell;
+  readonly loadShell?: typeof refreshWorkspaceShell;
 }
 
 export async function handleWorkspaceShellGet(
@@ -18,6 +20,7 @@ export async function handleWorkspaceShellGet(
   workspaceSlug: string,
   deps: WorkspaceShellRouteDeps = {},
 ): Promise<NextResponse> {
+  const timing = startServerTiming(request.headers);
   const expectedHeader = request.headers.get(EXPECTED_WORKSPACE_ID_HEADER);
   const headerSyntax = parseExpectedWorkspaceHeader(expectedHeader);
   if (!headerSyntax.ok) {
@@ -33,6 +36,10 @@ export async function handleWorkspaceShellGet(
     request.nextUrl.searchParams.get("conversationId") ?? undefined;
   const strict = request.nextUrl.searchParams.get("strict") === "1";
   const directory = request.nextUrl.searchParams.get("directory") === "1";
+  const members: Pick<WorkspaceShellInputDto, "messageLimit"> =
+    request.nextUrl.searchParams.get("members") === "1"
+      ? { messageLimit: 1 }
+      : {};
   const unread: Pick<WorkspaceShellInputDto, "includeUnread"> =
     request.nextUrl.searchParams.get("unread") === "1"
       ? { includeUnread: true }
@@ -43,17 +50,25 @@ export async function handleWorkspaceShellGet(
 
   const query: WorkspaceShellInputDto | undefined =
     trimmedConvId !== undefined && trimmedConvId !== ""
-      ? { conversationId: trimmedConvId, ...unread }
+      ? { conversationId: trimmedConvId, ...unread, ...members }
       : trimmedChannel !== undefined && trimmedChannel !== ""
         ? { channelSlug: trimmedChannel, ...unread }
         : directory
           ? { includeDirectory: true, messageLimit: 1 }
           : undefined;
 
-  const loadShell = deps.loadShell ?? loadWorkspaceShell;
-  const outcome = await loadShell(workspaceSlug, query, {
-    allowFallback: !strict && query?.conversationId === undefined,
-  });
+  const loadShell = deps.loadShell ?? refreshWorkspaceShell;
+  const groupPrefix = request.nextUrl.searchParams.get("groupPrefix");
+  const outcome = await loadShell(
+    workspaceSlug,
+    groupPrefix === null ? query : { ...query, groupPrefix },
+    {
+      expectedWorkspaceId: headerSyntax.workspaceId,
+      allowFallback:
+        groupPrefix === null && !strict && query?.conversationId === undefined,
+      timing,
+    },
+  );
 
   switch (outcome.kind) {
     case "ok": {
@@ -70,12 +85,13 @@ export async function handleWorkspaceShellGet(
       }
       return NextResponse.json(outcome.view, {
         status: 200,
-        headers: NO_STORE_HEADERS,
+        headers: { ...NO_STORE_HEADERS, "Server-Timing": timing.header() },
       });
     }
     case "unauthenticated":
       return jsonError(401, "UNAUTHENTICATED", "authentication required");
     case "not_found":
+      if (outcome.movedTo) return workspaceMoved(outcome.movedTo);
       return jsonError(
         404,
         "CONVERSATION_UNAVAILABLE",

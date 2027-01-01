@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B01.md"],
+  "tests": [
+    "packages/db/tests/pending-answers.test.ts",
+    "apps/api/tests/pending-answers.test.ts",
+    "apps/app/tests/pending-answers.test.ts",
+    "apps/app/e2e/pending-answers.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "HOLD-OUTSIDE-01",
+      "controls": [
+        "pending-answer-waits",
+        "pending-answer-private",
+        "pending-answer-tools"
+      ]
+    },
+    {
+      "criterion": "HOLD-FREE-01",
+      "controls": ["pending-answer-waits"]
+    },
+    {
+      "criterion": "HOLD-DECIDE-01",
+      "controls": [
+        "pending-answer-once",
+        "pending-answer-refuse",
+        "pending-answer-refused-text",
+        "pending-answer-refused-later",
+        "pending-answer-replay",
+        "pending-answer-lost-reply",
+        "pending-answer-read-only",
+        "pending-answer-again",
+        "pending-answer-ends",
+        "pending-answer-redacted",
+        "pending-answer-journey",
+        "pending-answer-result",
+        "pending-answer-words"
+      ]
+    },
+    {
+      "criterion": "HOLD-PERSON-01",
+      "controls": [
+        "pending-answer-person",
+        "pending-answer-owner",
+        "pending-answer-new-owner",
+        "pending-answer-removed",
+        "pending-answer-doors"
+      ]
+    },
+    {
+      "criterion": "HOLD-ALWAYS-01",
+      "controls": [
+        "pending-answer-always",
+        "pending-answer-wider",
+        "pending-answer-end",
+        "pending-answer-readers",
+        "pending-answer-permit",
+        "pending-answer-reach",
+        "pending-answer-permissions"
+      ]
+    },
+    {
+      "criterion": "HOLD-AROUND-01",
+      "controls": [
+        "pending-answer-around",
+        "pending-answer-after-end",
+        "pending-answer-a2a"
+      ]
+    },
+    {
+      "criterion": "HOLD-PAGE-01",
+      "controls": [
+        "pending-answer-page",
+        "pending-answer-card",
+        "pending-answer-hidden",
+        "pending-answer-names",
+        "pending-answer-limits",
+        "pending-answer-why",
+        "pending-answer-sources",
+        "pending-answer-guest-sources",
+        "pending-answer-file-window",
+        "pending-answer-file-thread",
+        "pending-answer-file-limited",
+        "pending-answer-hidden-sources",
+        "pending-answer-blocked",
+        "pending-answer-many",
+        "pending-answer-empty",
+        "pending-answer-parse"
+      ]
+    }
+  ],
+  "exemptions": []
+}

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/message-files.md"],
+  "tests": [
+    "apps/api/tests/message-files.test.ts",
+    "apps/app/e2e/delete-files.spec.ts",
+    "apps/app/e2e/delete-twice.spec.ts",
+    "apps/app/tests/message-without-text.test.tsx",
+    "packages/db/tests/message-files-doors.test.ts",
+    "packages/db/tests/message-files.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "MESSAGE-FILES-01",
+      "controls": [
+        "message-files-only",
+        "message-files-send",
+        "message-files-rest",
+        "message-files-hold",
+        "message-files-held",
+        "message-files-words",
+        "message-files-approval-answer"
+      ]
+    },
+    {
+      "criterion": "MESSAGE-FILES-02",
+      "controls": [
+        "message-files-e2e-delete",
+        "message-files-e2e-delete-first-moment",
+        "message-files-e2e-delete-moved",
+        "message-files-e2e-delete-no-answer",
+        "message-delete-twice",
+        "message-file-goes",
+        "message-deletion-door",
+        "message-files-preview",
+        "message-files-preview-reader"
+      ]
+    },
+    {
+      "criterion": "MESSAGE-FILES-03",
+      "controls": [
+        "message-files-e2e-delete-changed",
+        "message-files-e2e-delete-named",
+        "message-files-e2e-delete-moderator",
+        "message-file-use-first",
+        "message-file-use-second",
+        "message-file-two-deletions",
+        "message-file-held",
+        "message-file-held-race",
+        "message-file-newer-version",
+        "message-file-only-named",
+        "message-file-task",
+        "message-files-named",
+        "message-files-preview-no-right",
+        "message-files-delete-limits"
+      ]
+    },
+    {
+      "criterion": "MESSAGE-FILES-04",
+      "controls": [
+        "message-files-delete",
+        "message-files-tools",
+        "message-files-e2e-delete-keep",
+        "message-files-e2e-delete-meanwhile"
+      ]
+    },
+    {
+      "criterion": "MESSAGE-FILES-05",
+      "controls": ["message-files-old-tab"]
+    }
+  ],
+  "exemptions": []
+}

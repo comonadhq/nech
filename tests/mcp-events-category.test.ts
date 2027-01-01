@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import {
   classifyMcpDeliveryOutcome,
   MCP_EVENT_MAX_PAYLOAD_BYTES,
+  listMcpEventDefinitions,
   replaySubscriptionHistory,
   serializeMcpEventEnvelope,
   type McpDeliveryClassification,
@@ -267,4 +268,66 @@ test("[control:mcp-category-assoc] regrouping preserves replaySubscriptionHistor
       expect(left).toEqual(right);
     }
   });
+});
+
+test("[control:event-catalog] the eight events describe the available filters and delivered IDs in both modes", () => {
+  const sample = envelopeSamples[0];
+  if (!sample) throw new Error("missing message sample");
+  for (const payloadMode of ["pointer", "full"] as const) {
+    const events = listMcpEventDefinitions(
+      [
+        "messages:read",
+        "requests:read",
+        "handoffs:read",
+        "knowledge:read",
+        "approvals:read",
+      ],
+      payloadMode,
+    );
+    expect(events.map((e) => e.name)).toEqual([
+      "message.mentioned",
+      "message.created",
+      "request.assigned",
+      "request.ready",
+      "handoff.assigned",
+      "knowledge_request.received",
+      "knowledge_request.answered",
+      "approval.decided",
+    ]);
+    for (const { name, inputSchema, payloadSchema } of events) {
+      const message = name.startsWith("message.");
+      expect(inputSchema.additionalProperties).toBe(false);
+      expect(Object.keys(inputSchema.properties ?? {}).sort()).toEqual(
+        message
+          ? ["conversation_id", "roots_only", "thread_root_message_id"]
+          : ["conversation_id"],
+      );
+      const key =
+        name === "request.ready"
+          ? "requestId"
+          : name.startsWith("knowledge_request.")
+            ? "knowledgeRequestId"
+            : name === "approval.decided"
+              ? "approvalId"
+              : null;
+      if (key === null) continue;
+      expect(payloadSchema.properties).toHaveProperty(key);
+      const envelope = serializeMcpEventEnvelope({
+        ...sample,
+        payloadMode,
+        name,
+        knowledgeRequestId: sample.messageId,
+        requestId: sample.messageId,
+        approvalId: sample.messageId,
+      });
+      expect(JSON.parse(envelope.body)).toMatchObject({
+        name,
+        data: { [key]: sample.messageId },
+      });
+      expect(envelope.body).not.toContain(
+        key === "approvalId" ? "knowledgeRequestId" : "approvalId",
+      );
+      expect(envelope.body.includes("Hello Dots")).toBe(payloadMode === "full");
+    }
+  }
 });

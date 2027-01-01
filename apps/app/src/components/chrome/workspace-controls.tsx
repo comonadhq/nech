@@ -9,15 +9,6 @@ import {
   AlertDialogTitle,
   Button,
   Checkbox,
-  Combobox,
-  ComboboxChip,
-  ComboboxChipRemove,
-  ComboboxChips,
-  ComboboxContent,
-  ComboboxCreate,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
   Input,
   Label,
   Select,
@@ -30,6 +21,7 @@ import {
   Textarea,
 } from "@nech/ui";
 import * as React from "react";
+import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 export function Choice({
   label,
@@ -56,10 +48,14 @@ export function Choice({
       <SelectLabel className="mb-1 block text-sm font-medium">
         {label}
       </SelectLabel>
-      <SelectTrigger disabled={disabled} aria-label={label}>
+      <SelectTrigger
+        disabled={disabled}
+        aria-label={label}
+        className="max-md:min-h-11 touch:min-h-11"
+      >
         <SelectValue placeholder={label} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere] max-md:[&_[role=option]]:min-h-11 touch:[&_[role=option]]:min-h-11">
         <SelectList>
           {options.map((item) =>
             typeof item === "string" ? (
@@ -86,7 +82,10 @@ export function Check({
 }: {
   readonly label: string;
   readonly checked: boolean;
-  readonly onChange: (value: boolean) => void;
+  readonly onChange: (
+    value: boolean,
+    press: { readonly detail: number },
+  ) => void;
   readonly disabled?: boolean;
 }) {
   const id = React.useId();
@@ -96,90 +95,35 @@ export function Check({
         id={id}
         checked={checked}
         disabled={disabled}
-        onCheckedChange={(next) => onChange(next === true)}
+        onCheckedChange={(next, { event }) =>
+          onChange(next === true, {
+            detail: event !== undefined && "detail" in event ? event.detail : 0,
+          })
+        }
       />
       <Label htmlFor={id}>{label}</Label>
     </div>
   );
 }
 
-export function MultiChoice({
+function ConfirmButton({
   label,
-  values,
-  options,
-  onChange,
-  limit = 8,
+  disabled,
+  onConfirm,
 }: {
   readonly label: string;
-  readonly values: readonly string[];
-  readonly options?: readonly { readonly id: string; readonly label: string }[];
-  readonly onChange: (values: readonly string[]) => void;
-  readonly limit?: number;
-}) {
-  const [query, setQuery] = React.useState("");
-  const id = React.useId();
-  const display = (value: string) =>
-    options?.find((o) => o.id === value)?.label ?? value;
-  const add = (text: string) => {
-    const tag = text.trim().toLowerCase();
-    if (
-      values.length < limit &&
-      /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/.test(tag)
-    ) {
-      onChange([...new Set([...values, tag])]);
-      setQuery("");
-    }
-  };
+  readonly disabled: boolean;
+  readonly onConfirm: () => void;
+}): React.JSX.Element {
+  const [isReady, setIsReady] = React.useState(false);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setIsReady(true), READY_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Combobox<string, true>
-        multiple
-        maxSelected={limit}
-        value={[...values]}
-        onValueChange={onChange}
-        query={query}
-        onQueryChange={setQuery}
-        itemToLabel={display}
-      >
-        <ComboboxChips>
-          {values.map((v) => (
-            <ComboboxChip key={v} value={v}>
-              {display(v)}
-              <ComboboxChipRemove aria-label={"Remove " + display(v)}>
-                ×
-              </ComboboxChipRemove>
-            </ComboboxChip>
-          ))}
-          <ComboboxInput
-            id={id}
-            aria-label={label}
-            placeholder={
-              options ? "Find a memory" : "Type a tag and press Enter"
-            }
-            onKeyDown={(event) => {
-              if (!options && ["Enter", ","].includes(event.key)) {
-                event.preventDefault();
-                add(query);
-              }
-            }}
-          />
-        </ComboboxChips>
-        <ComboboxContent>
-          <ComboboxList aria-label={label}>
-            {options ? (
-              options.map((o) => (
-                <ComboboxItem key={o.id} value={o.id} label={o.label}>
-                  {o.label}
-                </ComboboxItem>
-              ))
-            ) : (
-              <ComboboxCreate onCreate={add}>Add {query}</ComboboxCreate>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-    </div>
+    <Button disabled={disabled || !isReady} onClick={onConfirm}>
+      Confirm {label.toLowerCase()}
+    </Button>
   );
 }
 
@@ -200,6 +144,7 @@ export function ConfirmAction({
       <Button
         type="button"
         variant="secondary"
+        className="max-sm:min-h-10"
         disabled={disabled}
         aria-label={target === undefined ? undefined : `${label} for ${target}`}
         onClick={() => setOpen(true)}
@@ -216,15 +161,14 @@ export function ConfirmAction({
           </AlertDialogDescription>
           <div className="mt-4 flex gap-2">
             <AlertDialogClose>Go back</AlertDialogClose>
-            <Button
+            <ConfirmButton
+              label={label}
               disabled={disabled}
-              onClick={() => {
+              onConfirm={() => {
                 setOpen(false);
                 onConfirm();
               }}
-            >
-              Confirm {label.toLowerCase()}
-            </Button>
+            />
           </div>
         </AlertDialogContent>
       </AlertDialog>
@@ -238,24 +182,34 @@ export function TextField({
   onChange,
   multiline = false,
   disabled = false,
+  isReadOnly = false,
+  isDate = false,
 }: {
   readonly label: string;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly multiline?: boolean;
   readonly disabled?: boolean;
+  readonly isReadOnly?: boolean;
+  readonly isDate?: boolean;
 }) {
   const id = React.useId();
-  const Control = multiline ? Textarea : Input;
+  const field = {
+    id,
+    disabled,
+    readOnly: isReadOnly,
+    value,
+    onChange: (event: { readonly currentTarget: { readonly value: string } }) =>
+      onChange(event.currentTarget.value),
+  };
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
-      <Control
-        id={id}
-        disabled={disabled}
-        value={value}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
+      {multiline ? (
+        <Textarea {...field} />
+      ) : (
+        <Input {...field} type={isDate ? "date" : "text"} />
+      )}
     </div>
   );
 }

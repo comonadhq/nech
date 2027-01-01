@@ -608,7 +608,7 @@ describe("a change of the Agent Owner", () => {
   const LOST =
     "Nech sends this message for The admin, who changed the owner of your AI Codex. The new owner is The member. The access of Codex that you made ended. The new owner can read the Conversations of Codex, also the Messages from before this change.";
   const GOT =
-    "Nech sends this message for The admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, open Connections and connect it again.";
+    "Nech sends this message for The admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, connect it again in People and AI.";
 
   test("[control:owner-message-sent] both owners get one direct message in the name of the admin, and the API answer has the same text", async () => {
     const { admin, first, second, ai } = await team("mcp");

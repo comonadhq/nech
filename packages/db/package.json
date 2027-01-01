@@ -12,6 +12,7 @@
   "dependencies": {
     "@nech/auth": "workspace:*",
     "@nech/contracts": "workspace:*",
+    "@nech/domain": "workspace:*",
     "drizzle-orm": "catalog:",
     "postgres": "catalog:"
   },

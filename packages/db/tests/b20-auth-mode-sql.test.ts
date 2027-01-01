@@ -35,11 +35,12 @@ private.can_manage_channel(${f.ws},${f.conv}) manage,array(select s from unnest(
           scopes: jwt ? scopes : mode === "adapter" ? allowed : [],
         });
         const result = jwt ? "ok" : "forbidden";
-        expect(
-          first(
-            await tx`select outcome from private.set_policy_in_tx('workspace',null,null,null,0,'{"maxHopDepth":2}')`,
-          ).outcome,
-        ).toBe(result);
+        for (const conversation of [null, f.conv])
+          expect(
+            first(
+              await tx`select outcome from private.set_policy_in_tx(${conversation === null ? "workspace" : "channel"},${conversation},null,null,0,'{"maxHopDepth":2}')`,
+            ).outcome,
+          ).toBe(result);
         expect(
           first(
             await tx`select outcome from private.set_adapter_in_tx(null,'email',0,'{"displayName":"Mail","emailFrom":"a@example.org","emailReplyDomain":"example.org","status":"active"}')`,

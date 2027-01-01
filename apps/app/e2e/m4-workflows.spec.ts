@@ -7,17 +7,28 @@ import {
   openWorkspacePage,
   signInPasswordToken,
   test,
+  choose,
+  press,
 } from "./support/harness";
+import {
+  choosePerson,
+  DONE_AND_OPEN,
+  pane,
+  paneButton,
+  paneState,
+  PERSON_OF_HANDOFF,
+  PERSON_OF_REQUEST,
+  row,
+} from "./support/work";
 import { randomUUID } from "node:crypto";
 
 import { expect } from "@playwright/test";
 import postgres from "postgres";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
-const ADMIN_DB_URL =
-  process.env.NECH_E2E_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
+const ADMIN_DB_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
 
 test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP export, feed cards, and live redaction", () => {
   const admin = postgres(ADMIN_DB_URL, { max: 2, prepare: false });
@@ -137,7 +148,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await admin.end({ timeout: 5 });
   });
 
-  test("[control:b13-web-views] [control:b13-web-e2e] walks Requests, Artefacts upload/scan/download/attach, Handoffs preview/ZIP export, feed cards, access_lost redaction, and 0 axe-core violations", async ({
+  test("[control:b13-web-views] [control:b13-web-e2e] walks a request on Work, Artefacts upload/scan/download/attach, passed work with its files and ZIP file, feed cards, access_lost redaction, and 0 axe-core violations", async ({
     page,
     browser,
   }) => {
@@ -148,30 +159,25 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 20_000 });
 
     await page.getByRole("link", { name: "Work", exact: true }).click();
-    await page.waitForURL(new RegExp(`/w/${wsSlug}/requests`), {
+    await page.waitForURL(new RegExp(`/w/${wsSlug}/work`), {
       timeout: 15_000,
     });
     await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
       timeout: 15_000,
     });
-    await assertZeroAxeViolations(page, "M4 /requests view");
+    await assertZeroAxeViolations(page, "M4 Work");
 
-    await page.getByLabel("Title").fill("Verify M4 launch checklist");
+    await page.getByRole("button", { name: "New request" }).click();
+    await page.getByLabel("Task").fill("Verify M4 launch checklist");
     await page
-      .getByRole("textbox", { name: "Request details" })
+      .getByLabel("Details")
       .fill("Confirm clean artefact scans and deterministic ZIP exports.");
-    await page.getByRole("button", { name: "Create request" }).click();
-
-    await expect(page.getByTestId("request-detail-status")).toHaveText(
-      "requested",
-      { timeout: 15_000 },
-    );
-    const createdReqItem = page
-      .getByTestId("request-list-item")
-      .filter({ hasText: "Verify M4 launch checklist" })
-      .first();
-    const createdRequestId =
-      await createdReqItem.getAttribute("data-request-id");
+    await choosePerson(page, PERSON_OF_REQUEST, "Bob Member");
+    await choose(page, "Chat", "#general");
+    await press(paneButton(page, "Send request"));
+    await page.waitForURL(/requestId=/u);
+    await expect(row(page, "Verify M4 launch checklist")).toHaveCount(1);
+    const createdRequestId = new URL(page.url()).searchParams.get("requestId");
     expect(createdRequestId).toBeTruthy();
 
     const acceptRes = await fetch(`${API_ORIGIN}/v1/requests/accept`, {
@@ -203,15 +209,13 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
     });
     expect(respondRes.status).toBe(201);
 
-    await expect(page.getByTestId("request-detail-status")).toHaveText(
-      "submitted",
-      { timeout: 15_000 },
-    );
-    await page.getByRole("button", { name: "Complete" }).click();
-    await expect(page.getByTestId("request-detail-status")).toHaveText(
-      "completed",
-      { timeout: 15_000 },
-    );
+    await expect(pane(page)).toContainText("Checklist verified cleanly.", {
+      timeout: 15_000,
+    });
+    await press(paneButton(page, "Accept result"));
+    await expect(paneState(page)).toContainText("Finished", {
+      timeout: 15_000,
+    });
 
     await openWorkspacePage(page, "Library", "Artefacts");
     await page.waitForURL(new RegExp(`/w/${wsSlug}/artefacts`), {
@@ -231,7 +235,9 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
         buffer: Buffer.from(fileContents, "utf8"),
       });
     await page.getByLabel("Title (optional)").fill("M4 Release Notes");
-    await page.getByRole("button", { name: "Upload artefact" }).click();
+    await choose(page, "Chat", "#general");
+    await page.getByRole("button", { name: "Upload a file" }).click();
+    await page.getByRole("button", { name: "Open", exact: true }).click();
 
     await expect(
       page.getByTestId("artefact-version-status").first(),
@@ -269,6 +275,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
 
     await expect(page.getByTestId("request-card").first()).toBeVisible();
     await page.getByRole("button", { name: "Attach files" }).click();
+    await page.getByRole("menuitem", { name: "From this chat" }).click();
     const attachChip = page
       .getByTestId("attach-artefact-chip")
       .filter({ hasText: "release-notes.txt (v1)" })
@@ -287,7 +294,7 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       .first();
     await expect(attachedCard).toBeVisible({ timeout: 15_000 });
     await expect(attachedCard.getByTestId("artefact-card")).toContainText(
-      "release-notes.txt (v1)",
+      "release-notes.txt",
     );
     const attachedMessageId =
       await attachedCard.getAttribute("data-message-id");
@@ -307,46 +314,45 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       { timeout: 15_000 },
     );
     await expect(attachedById.getByTestId("artefact-card")).toContainText(
-      "release-notes.txt (v1)",
+      "release-notes.txt",
     );
 
-    await openWorkspacePage(page, "Work", "Handoffs");
-    await page.waitForURL(new RegExp(`/w/${wsSlug}/handoffs`), {
+    await page.getByRole("link", { name: "Work", exact: true }).first().click();
+    await page.waitForURL(new RegExp(`/w/${wsSlug}/work`), {
       timeout: 15_000,
     });
-    await expect(page.getByTestId("realtime-status")).toHaveText("Live", {
-      timeout: 15_000,
-    });
-    await assertZeroAxeViolations(page, "M4 /handoffs view");
-
-    await page.getByLabel("Title").fill("M4 Final Delivery Handoff");
-    await page.getByLabel("Expected result").fill("Confirm ZIP bundle offline");
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Pass work on" }).click();
+    await page.getByLabel("Name of the work").fill("M4 Final Delivery Handoff");
+    await choosePerson(page, PERSON_OF_HANDOFF, "Bob Member");
+    await choose(page, "Chat", "#general");
     await page
-      .getByLabel("Objective")
+      .getByLabel(DONE_AND_OPEN)
+      .fill("All requests completed and release notes scanned clean.");
+    await paneButton(page, "Add more").click();
+    await page
+      .getByLabel("Goal")
       .fill("Hand off verified release notes to Bob");
     await page
-      .getByLabel("Summary")
-      .fill("All requests completed and release notes scanned clean.");
-    await page.getByLabel(/release-notes\.txt \(v1\)/).click();
-    await page.getByRole("button", { name: "Create handoff" }).click();
-
-    await expect(page.getByTestId("handoff-detail-status")).toHaveText("open", {
-      timeout: 15_000,
-    });
+      .getByRole("combobox", { name: "Add a fact or a file" })
+      .fill("release");
+    await page.getByRole("option", { name: "release-notes.txt" }).click();
+    await press(paneButton(page, "Pass it on"));
+    await page.waitForURL(/handoffId=/u);
     await expect(page.getByTestId("evidence-artefact-item")).toContainText(
-      "release-notes.txt (v1)",
+      "release-notes.txt",
     );
 
-    await page.getByRole("tab", { name: "HANDOFF.md" }).click();
+    await paneButton(page, "Save as a file").click();
     await expect(page.getByTestId("handoff-markdown-preview")).toContainText(
       "M4 Final Delivery Handoff",
     );
-
-    await page.getByTestId("export-handoff-zip-button").click();
+    await paneButton(page, "Make a ZIP file").click();
     const zipDownloadLink = page
-      .getByTestId("download-handoff-zip-link")
-      .first();
+      .getByTestId("handoff-export-item")
+      .getByRole("link", { name: /^Download handoff-/u });
     await expect(zipDownloadLink).toBeVisible({ timeout: 25_000 });
+    await assertZeroAxeViolations(page, "M4 passed work with its files");
 
     const zipHref = await zipDownloadLink.getAttribute("href");
     expect(zipHref).toBeTruthy();
@@ -384,11 +390,12 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
       await carolPage.goto(
         `${WEB_ORIGIN}/w/${wsSlug}/handoffs?handoffId=${encodeURIComponent(vaultHandoffId)}`,
       );
-      await expect(
-        carolPage.getByTestId("redacted-evidence-item"),
-      ).toHaveAttribute("data-redaction-reason", "access_lost", {
-        timeout: 15_000,
-      });
+      await expect(carolPage.getByTestId("redacted-evidence-item")).toHaveText(
+        "You cannot see this, because you are not in its chat.",
+        {
+          timeout: 15_000,
+        },
+      );
       await expect(carolPage.locator("body")).not.toContainText(
         vaultSecretPhrase,
       );

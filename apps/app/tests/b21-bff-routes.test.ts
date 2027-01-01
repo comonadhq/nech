@@ -4,6 +4,9 @@ import * as auth from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { GET as listApprovals } from "../src/app/api/workspaces/[workspaceSlug]/approvals/route";
+import { GET as readMemory } from "../src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/route";
+import { GET as readQuestion } from "../src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route";
+import { GET as listReports } from "../src/app/api/workspaces/[workspaceSlug]/reports/route";
 import { GET as getApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/route";
 import { POST as decideApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/decide/route";
 import { POST as cancelApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/cancel/route";
@@ -43,7 +46,7 @@ function request(path: string, body?: unknown, from = origin) {
   });
 }
 async function fakeApi(
-  reply: (body: unknown) => Response,
+  reply: (body: unknown, url: string) => Response,
   run: () => Promise<void>,
 ) {
   const session = spyOn(auth, "getAccessToken").mockResolvedValue({
@@ -70,8 +73,11 @@ async function fakeApi(
   const original = globalThis.fetch;
   try {
     globalThis.fetch = Object.assign(
-      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-        reply(typeof init?.body === "string" ? JSON.parse(init.body) : null),
+      async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        reply(
+          typeof init?.body === "string" ? JSON.parse(init.body) : null,
+          input instanceof Request ? input.url : String(input),
+        ),
       { preconnect: original.preconnect },
     );
     await run();
@@ -208,4 +214,160 @@ test("[control:b21-web-bff-secrets] all handlers reject unexpected secrets and b
       }
     },
   );
+});
+
+test("[control:b05-older-api] after a rollback of only the API, Home still gets the tasks", async () => {
+  const tasks = {
+    observedAt: "2026-12-25T09:00:00.000Z",
+    reports: [],
+    counts: { needs_you: 0, in_progress: 0, quiet: 0, finished: 0 },
+    ais: [],
+    conversations: [],
+    hasOlderReports: false,
+    nextCursor: null,
+  };
+  const refuse = (status: number, code: string) =>
+    Response.json({ error: { code, message: "no" } }, { status });
+  const read = async (reply: (query: URLSearchParams) => Response) => {
+    const queries: string[] = [];
+    let answer: { readonly status: number; readonly body: unknown } = {
+      status: 0,
+      body: null,
+    };
+    await fakeApi(
+      (_body, url) => {
+        const { searchParams } = new URL(url);
+        queries.push(String(searchParams));
+        return reply(searchParams);
+      },
+      async () => {
+        const response = await listReports(
+          request(
+            "reports?audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+          ),
+          ctx,
+        );
+        answer = { status: response.status, body: await response.json() };
+      },
+    );
+    return { ...answer, queries };
+  };
+
+  expect(
+    await read((query) =>
+      query.has("includeHeld")
+        ? refuse(400, "INVALID_INPUT")
+        : Response.json(tasks),
+    ),
+  ).toEqual({
+    status: 200,
+    body: tasks,
+    queries: [
+      "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+      "audience=mine&includeWaiting=true&includeSteps=true",
+    ],
+  });
+  expect(
+    (
+      await read((query) =>
+        query.has("includeSteps")
+          ? refuse(400, "INVALID_INPUT")
+          : Response.json(tasks),
+      )
+    ).queries,
+  ).toEqual([
+    "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+    "audience=mine&includeWaiting=true&includeSteps=true",
+    "audience=mine&includeWaiting=true",
+  ]);
+  for (const [status, code] of [
+    [403, "FORBIDDEN"],
+    [503, "STORAGE_UNAVAILABLE"],
+  ] as const) {
+    const { queries, status: got } = await read(() => refuse(status, code));
+    expect(got).toBe(status);
+    expect(new Set(queries)).toEqual(
+      new Set([
+        "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+      ]),
+    );
+  }
+});
+
+test("[control:kept-answer-older-api] a memory and a question open also when the API does not know the parts of a fact", async () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const queriesOf = async (
+    open: (url: string) => Promise<Response>,
+    name: string,
+  ) => {
+    const queries: string[] = [];
+    await fakeApi(
+      (_body, url) => {
+        const { searchParams } = new URL(url);
+        queries.push(String(searchParams));
+        return Response.json(
+          { error: { code: "INVALID_INPUT", message: "no" } },
+          { status: searchParams.has("includeFact") ? 400 : 404 },
+        );
+      },
+      async () => {
+        const response = await open(`${name}/${id}?includeFact=true`);
+        expect(response.status).toBe(404);
+      },
+    );
+    return queries;
+  };
+  expect(
+    await queriesOf(
+      (url) =>
+        readMemory(request(url), {
+          params: Promise.resolve({ workspaceSlug, memoryId: id }),
+        }),
+      "memories",
+    ),
+  ).toEqual([`includeFact=true&memoryId=${id}`, `memoryId=${id}`]);
+  expect(
+    await queriesOf(
+      (url) =>
+        readQuestion(request(url), {
+          params: Promise.resolve({
+            workspaceSlug,
+            knowledgeRequestId: id,
+          }),
+        }),
+      "knowledge",
+    ),
+  ).toEqual([
+    `includeFact=true&knowledgeRequestId=${id}`,
+    `knowledgeRequestId=${id}`,
+  ]);
+});
+
+test("[control:reply-answer-older-api] a question keeps its facts when the API knows them and not the sign of a later reply", async () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const open = (query: string) =>
+    readQuestion(request(`knowledge/${id}?${query}`), {
+      params: Promise.resolve({ workspaceSlug, knowledgeRequestId: id }),
+    });
+  const queries: string[] = [];
+  await fakeApi(
+    (_body, url) => {
+      const { searchParams } = new URL(url);
+      queries.push(String(searchParams));
+      return Response.json(
+        { error: { code: "INVALID_INPUT", message: "no" } },
+        { status: searchParams.has("includeLaterReply") ? 400 : 404 },
+      );
+    },
+    async () => {
+      const both = await open("includeFact=true&includeLaterReply=true");
+      expect(both.status).toBe(404);
+      for (const wrong of ["includeLaterReply=1", "includeFact=true&other=1"])
+        expect((await open(wrong)).status).toBe(400);
+    },
+  );
+  expect(queries).toEqual([
+    `includeFact=true&includeLaterReply=true&knowledgeRequestId=${id}`,
+    `includeFact=true&knowledgeRequestId=${id}`,
+  ]);
 });

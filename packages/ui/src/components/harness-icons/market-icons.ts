@@ -93,6 +93,30 @@ export const MARKET_HARNESS_ICONS = {
       },
     ],
   },
+  codex: {
+    viewBox: "0 0 24 24",
+    fill: "none",
+    elements: [
+      {
+        tag: "path",
+        d: "m3.5 5.5 6.5 6.5-6.5 6.5",
+        stroke: "currentColor",
+        strokeWidth: 3,
+        strokeLinecap: "round",
+        strokeLinejoin: "round",
+      },
+      {
+        tag: "line",
+        x1: 13,
+        y1: 18.5,
+        x2: 21,
+        y2: 18.5,
+        stroke: "currentColor",
+        strokeWidth: 3,
+        strokeLinecap: "round",
+      },
+    ],
+  },
   cohere: {
     viewBox: "0 0 24 24",
     fillRule: "evenodd",

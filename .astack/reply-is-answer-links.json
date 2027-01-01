@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B03.md"],
+  "tests": [
+    "packages/db/tests/also-wrote.test.ts",
+    "apps/api/tests/pending-answers.test.ts",
+    "apps/app/tests/also-wrote.test.tsx",
+    "apps/app/tests/cards-load-again.test.tsx",
+    "apps/app/tests/moved-controls.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "ALSO-WROTE-01",
+      "controls": [
+        "also-wrote-first",
+        "also-wrote-own-side",
+        "also-wrote-pinned",
+        "also-wrote-changed-later",
+        "also-wrote-own-side-place",
+        "also-wrote-own-side-message",
+        "also-wrote-selected",
+        "also-wrote-deleted-origin",
+        "also-wrote-words",
+        "also-wrote-deleted-words",
+        "cards-load-again"
+      ]
+    },
+    {
+      "criterion": "ALSO-WROTE-02",
+      "controls": [
+        "also-wrote-known",
+        "also-wrote-guest",
+        "also-wrote-removed-ai",
+        "also-wrote-approval"
+      ]
+    },
+    {
+      "criterion": "ALSO-WROTE-03",
+      "controls": ["also-wrote-link"]
+    },
+    {
+      "criterion": "ALSO-WROTE-04",
+      "controls": ["also-wrote-reader"]
+    },
+    {
+      "criterion": "ALSO-WROTE-05",
+      "controls": [
+        "also-wrote-door",
+        "also-wrote-older-api",
+        "also-wrote-parse",
+        "gone-held-text",
+        "moved-undo",
+        "moved-tick"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "pending-answer-tools",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-message-tools",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "held-extras-door",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-message-share-door",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-lost-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-a2a",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-message-a2a",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    }
+  ]
+}

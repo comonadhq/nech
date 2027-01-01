@@ -64,7 +64,7 @@ export const SCOPE_DESCRIPTIONS: Readonly<Record<ParticipantScopeDto, string>> =
       "Discover workspace participant profiles and read knowledge requests",
     "knowledge:write":
       "Update your participant profile and ask, answer, or cancel knowledge requests",
-    "memory:read": "Read scoped workspace memories",
+    "memory:read": "Read memories, also the answers that Nech keeps as facts",
     "approvals:read": "Read approval requests and human decisions",
     "approvals:write":
       "Request, cancel, and consume approvals for specific actions",

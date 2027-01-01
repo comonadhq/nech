@@ -1,4 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
+import {
+  GUEST_TOKEN_REFUSAL,
+  REFUSED_TEXT_REFUSAL,
+  TOPIC_WAITS_REFUSAL,
+} from "./access-refusal";
+import { isRefusedText, mapAnswerWaitsError } from "./answer-waits";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError } from "./governance";
 import {
@@ -17,8 +23,10 @@ import {
   type MessageId,
   type Result,
 } from "@nech/auth";
+import { toServerKey } from "@nech/domain";
 import { sql, type SQL } from "drizzle-orm";
 import {
+  describeWriteFailure,
   getInternalRlsClient,
   isRecord,
   parseOptionalDate,
@@ -51,6 +59,13 @@ const refusals = [
 type Refusal = (typeof refusals)[number];
 export type AgentConnectFailure =
   | DbFailure
+  | {
+      readonly _tag: "Forbidden";
+      readonly reason:
+        | typeof GUEST_TOKEN_REFUSAL
+        | typeof REFUSED_TEXT_REFUSAL
+        | typeof TOPIC_WAITS_REFUSAL;
+    }
   | {
       readonly _tag:
         | "Forbidden"
@@ -193,6 +208,7 @@ export interface CreateInvitationRecord {
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
   readonly note: string | null;
+  readonly aisAnswerAlone?: boolean | undefined;
 }
 class CreateInvitationSavepointRollback extends Error {
   readonly failure: AgentConnectFailure;
@@ -206,12 +222,12 @@ async function appendTextMessageInTx(
   conversationId: ConversationId,
   text: string,
   threadRootMessageId: MessageId | null,
+  idempotencyKey = `sl:${randomUUID()}`,
 ): Promise<ConnectResult<{ readonly messageId: MessageId }>> {
   const blocksJson = JSON.stringify([{ type: "text", text }]);
   const payloadHash = createHash("sha256")
     .update(blocksJson, "utf8")
     .digest("hex");
-  const idempotencyKey = `sl:${randomUUID()}`;
   const rows =
     await tx.execute(sql`select outcome, message_id from private.append_message_in_tx(
     ${conversationId}::uuid, ${idempotencyKey}, ${payloadHash}, ${blocksJson}::jsonb,
@@ -316,6 +332,14 @@ export async function createInvitationInTx(
         });
       }
 
+      if (input.aisAnswerAlone === true) {
+        const [permitted] = await sp.execute(
+          sql`select private.let_ais_answer_guest_in_tx(${id}::uuid) as outcome`,
+        );
+        if (!isRecord(permitted) || permitted.outcome !== "ok")
+          throw new CreateInvitationSavepointRollback(failure("forbidden"));
+      }
+
       if (isAgentCaller) {
         const [invRow] = await sp.execute(
           sql`select hard_expires_at, expires_at from public.invitations where id = ${id}::uuid`,
@@ -330,6 +354,7 @@ export async function createInvitationInTx(
           input.conversationId,
           notice,
           input.historyMode === "thread_only" ? pinnedRootId : null,
+          toServerKey("share-notice", id),
         );
         if (!postedNotice.ok) {
           throw new CreateInvitationSavepointRollback(postedNotice.error);
@@ -346,6 +371,17 @@ export async function createInvitationInTx(
     if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
+    const waits = mapAnswerWaitsError(error, "message");
+    if (waits !== undefined)
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: isRefusedText(waits)
+            ? REFUSED_TEXT_REFUSAL
+            : TOPIC_WAITS_REFUSAL,
+        },
+      };
     const quota = mapQuotaError(error);
     if (quota) return { ok: false, error: quota };
     throw error;
@@ -585,9 +621,34 @@ export async function redeemInvitation(
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: "invitation redemption failed",
+        reason: describeWriteFailure(error),
       },
     } as const;
+  }
+}
+
+const LEAVES = ["left", "ended", "blocked", "unknown"] as const;
+export type ContactLeave = (typeof LEAVES)[number];
+
+export async function leaveAsContact(
+  db: RlsDb,
+  tokenHash: string,
+): Promise<ConnectResult<ContactLeave>> {
+  const client = getInternalRlsClient(db);
+  if (!client) return malformed();
+  try {
+    const [row] =
+      await client`select outcome from private.leave_as_contact_in_tx(${tokenHash})`;
+    const leave = LEAVES.find((one) => one === row?.outcome);
+    return leave === undefined ? malformed() : { ok: true, value: leave };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: describeWriteFailure(error),
+      },
+    };
   }
 }
 
@@ -638,6 +699,22 @@ function parseContact(row: unknown) {
     displayName: row.display_name,
   };
 }
+function parseManagedContact(row: unknown) {
+  const contact = parseContact(row);
+  if (
+    !contact ||
+    !isRecord(row) ||
+    typeof row.can_replace_credential !== "boolean"
+  )
+    return undefined;
+  const leftAt = timestamp(row.left_at);
+  if (leftAt === undefined) return undefined;
+  return {
+    ...contact,
+    canReplaceCredential: row.can_replace_credential,
+    leftAt,
+  };
+}
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
  ct.created_at,ct.status,ct.domain,ct.domain_status,ct.hard_expires_at,p.handle,p.display_name,
  private.contact_history_mode(ct.workspace_id,ct.id) as history_mode,
@@ -645,13 +722,15 @@ const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct
 const contactJoins = sql`join public.participants p on p.workspace_id=ct.workspace_id and p.id=ct.participant_id
  left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.conversation_id=ct.conversation_id and cm.participant_id=ct.participant_id
  left join public.invitations inv on inv.workspace_id=ct.workspace_id and inv.id=ct.invitation_id`;
-const managedContacts = sql`select ${contactColumns}
+const managedContacts = sql`select ${contactColumns},
+ private.can_replace_contact_credential(ct.workspace_id,ct.id) as can_replace_credential,
+ case when ct.revoked_by_participant_id=ct.participant_id then ct.revoked_at end as left_at
  from public.contacts ct ${contactJoins}
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
 `;
 export async function getContactByIdInTx(tx: RlsTx, id: ContactId) {
   const [row] = await tx.execute(sql`${managedContacts} and ct.id=${id}::uuid`);
-  const contact = parseContact(row);
+  const contact = parseManagedContact(row);
   return contact ? ({ ok: true, value: contact } as const) : malformed();
 }
 export async function listContactsInTx(tx: RlsTx) {
@@ -660,7 +739,7 @@ export async function listContactsInTx(tx: RlsTx) {
   );
   const contacts = [];
   for (const row of rows) {
-    const contact = parseContact(row);
+    const contact = parseManagedContact(row);
     if (!contact) return malformed();
     contacts.push(contact);
   }
@@ -765,7 +844,13 @@ export async function rotateContactCredentialInTx(
     )[0],
     "rotated",
   );
-  if (!result.ok) return result;
+  if (!result.ok)
+    return result.error.reason === "forbidden"
+      ? ({
+          ok: false,
+          error: { _tag: "Forbidden", reason: GUEST_TOKEN_REFUSAL },
+        } as const)
+      : result;
   const credentialExpiresAt = timestamp(result.value.row.credential_expires_at);
   return credentialExpiresAt === undefined
     ? malformed()

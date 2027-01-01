@@ -3,15 +3,43 @@
 import { Button } from "@nech/ui";
 import { History, MessageSquareText, Pencil, Trash2 } from "lucide-react";
 import type * as React from "react";
-import { reasons } from "../../lib/compliance-model";
+import { mayDecide } from "../../lib/decision-guard";
+import {
+  REDACTION_REASONS,
+  type RedactionReason,
+} from "../../lib/message-redaction";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { ignoreHeldEnter } from "../activity/danger-question";
+import { useDecisionGuard } from "../use-decision-guard";
+
+function ConfirmDeleteButton({
+  busy,
+  onConfirm,
+}: {
+  readonly busy: boolean;
+  readonly onConfirm: () => void;
+}): React.JSX.Element {
+  const { guard } = useDecisionGuard("deletion");
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="danger"
+      className="h-7 px-2 text-xs"
+      disabled={busy || !mayDecide(guard, "deletion")}
+      onClick={onConfirm}
+    >
+      {busy ? "Deleting..." : "Confirm delete"}
+    </Button>
+  );
+}
 
 export interface MessageRedactControlsProps {
   readonly busy: boolean;
   readonly canRedact: boolean;
   readonly choosingReason: boolean;
   readonly onToggleRedactReasons: () => void;
-  readonly onSelectRedactReason: (reason: string) => void;
+  readonly onSelectRedactReason: (reason: RedactionReason) => void;
 }
 
 export function MessageRedactControls({
@@ -32,14 +60,20 @@ export function MessageRedactControls({
         Redact
       </Button>
       {choosingReason ? (
-        <div role="group" aria-label="Redaction reason">
-          {reasons.map((reason) => (
+        <div
+          role="group"
+          aria-label="Redaction reason"
+          className="mt-2 flex flex-wrap gap-2"
+        >
+          {REDACTION_REASONS.map(({ code, label }) => (
             <Button
-              key={reason}
+              key={code}
+              variant="secondary"
               disabled={busy}
-              onClick={() => onSelectRedactReason(reason)}
+              onKeyDown={ignoreHeldEnter}
+              onClick={() => onSelectRedactReason(code)}
             >
-              {reason}
+              {label}
             </Button>
           ))}
         </div>
@@ -164,16 +198,7 @@ export function MessageCardActions({
 
       {canDelete && confirmingDelete ? (
         <>
-          <Button
-            type="button"
-            size="sm"
-            variant="danger"
-            className="h-7 px-2 text-xs"
-            disabled={busy}
-            onClick={onConfirmDelete}
-          >
-            {busy ? "Deleting..." : "Confirm delete"}
-          </Button>
+          <ConfirmDeleteButton busy={busy} onConfirm={onConfirmDelete} />
           <Button
             type="button"
             size="sm"

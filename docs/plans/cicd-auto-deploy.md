@@ -36,6 +36,7 @@ Done when. `bun run check`, `bun run build`, `astack check-plan --all --strict`,
 | D1 | decision | Trigger `.github/workflows/deploy.yml` on `workflow_run` after `check` succeeds on `main` plus `workflow_dispatch`, serialized with `cancel-in-progress: false`, while `.github/workflows/check.yml` stays secret-free | Triggering deploys directly on `push` without post-merge `check`, or putting secrets in `check.yml` | two-way | user R1 | plan |
 | D2 | decision | Roll out in order: Supabase `db push`, Fly `nech-scanner` when `infrastructure/scanner/**` changes or forced, Fly `nech-api` with `/ready`, Trigger.dev `apps/worker` (`node-22`), Vercel `nech-app` and `nech-web`, npm `@nech/cli` on version bump, then `release-smoke.ts` and health probes | Path-filtering every core service or keeping `@nech/cli` publishes manual | two-way | user R1 | plan |
 | D3 | rule | Lock GitHub `production` environment to branch `main`, mint separate single-app Fly deploy tokens (`nech-api`, `nech-scanner`), pin every action SHA and CLI version, and protect `main` with a `check` ruleset | Repo-wide deploy secrets, org-wide Fly tokens, floating action tags, or unprotected `main` | two-way | user R1 | plan |
+| D4 | rule | `db-migrate` asks the connection pooler with the database password, so no release needs an access token of a person | A personal Supabase access token, which can end between two releases and then gives a false error about IPv6 | two-way | delegated | plan |
 
 ## Domain and effects
 

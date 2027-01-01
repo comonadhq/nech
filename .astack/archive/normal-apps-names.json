@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "change": "normal-apps-names",
+  "base": "74276ae568650b09532b499f8a2565775d99c8b1",
+  "scope": [
+    {
+      "path": ".astack/archive/normal-apps-steps.json",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": ".astack/normal-apps-names-links.json",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-names.json",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": ".astack/proof/normal-apps-steps.json",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-allow-page.spec.ts",
+      "obligation": "NAMES-RIGHT-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-ai-purpose.tsx",
+      "obligation": "NAMES-DIFFER-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-facts.tsx",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-identity-choice.tsx",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-ready-card.tsx",
+      "obligation": "NAMES-RIGHT-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-same-app-choice.tsx",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-workspace-select.tsx",
+      "obligation": "NAMES-RIGHT-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-consent-model.ts",
+      "obligation": "NAMES-DIFFER-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-workspaces.ts",
+      "obligation": "NAMES-FACTS-01"
+    },
+    {
+      "path": "apps/app/tests/allow-page-support.ts",
+      "obligation": "NAMES-FACTS-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "NAMES-RIGHT-01"
+    },
+    {
+      "path": "apps/app/tests/b18-allow-page.test.ts",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/app/tests/oauth-same-app.test.ts",
+      "obligation": "NAMES-DIFFER-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "docs/plans/normal-apps.md",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "formal/AiSetup.cfg",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "formal/AiSetup.tla",
+      "obligation": "NAMES-ASK-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NAMES-ASK-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/normal-apps.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/oauth-consent-model.ts",
+      "symbol": "ExistingAi"
+    },
+    "terms": ["Workspace", "Participant", "Connection", "Agent Owner"],
+    "invariants": [
+      {
+        "name": "A known app from a different place needs an answer before Allow",
+        "modelRef": "NoAllowWithoutAnAnswer"
+      },
+      {
+        "name": "Nech selects an AI by itself only for the same client",
+        "modelRef": "OnlySameClientPreselected"
+      },
+      {
+        "name": "The question shows only for a name that the person allowed before",
+        "modelRef": "AKnownNameNeedsAnAnswer"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/normal-apps-names-links.json",
+      "criteria": [
+        "NAMES-ASK-01",
+        "NAMES-FACTS-01",
+        "NAMES-DIFFER-01",
+        "NAMES-RIGHT-01"
+      ]
+    }
+  },
+  "abstraction": {
+    "hides": "How a client name becomes a known app, and which facts tell two AIs of one app apart.",
+    "callersKnow": [
+      "An AI in the question belongs to the person who signs in.",
+      "A name in the list of taken names is never given again."
+    ],
+    "deletionTest": "Without ExistingAi, the question, the list in the details and the loader each decide alone which AI the person can continue as.",
+    "alternatives": [
+      {
+        "name": "Select the AI with the same app by itself",
+        "rejectedBecause": "A client with a copied name then gets the chats of the existing AI."
+      },
+      {
+        "name": "Always make a new AI with a number",
+        "rejectedBecause": "One person had three Muse with one name, and nobody knew which one to ask."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/oauth-workspaces.ts",
+          "symbol": "loadOAuthWorkspaces"
+        },
+        "modelAction": "OpenAllowPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/oauth/oauth-same-app-choice.tsx",
+          "symbol": "OAuthSameAppChoice"
+        },
+        "modelAction": "SayDifferent"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/oauth/oauth-ready-card.tsx",
+          "symbol": "OAuthReadyCard"
+        },
+        "modelAction": "Allow"
+      }
+    ],
+    "omitted": [
+      "The rights of a client. They do not change, and the database checks each one again.",
+      "The answer Yes. It gives the access to an AI that the person owns, as \"Use this AI\" did before."
+    ]
+  },
+  "model": {
+    "module": "formal/AiSetup.tla",
+    "config": "formal/AiSetup.cfg",
+    "dependencies": [],
+    "bounds": ["Two names and two destinations."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlySameClientPreselected",
+      "OneIdentityForEachClient",
+      "ShownStepIsRecorded",
+      "OneTestQuestion",
+      "AKnownNameNeedsAnAnswer",
+      "NoAllowWithoutAnAnswer"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "Allow",
+      "original": "/\\ preselected # \"open\"\n",
+      "replacement": "/\\ TRUE\n",
+      "defect": "N01: Allow works with no answer to the question",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoAllowWithoutAnAnswer"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "OpenAllowPage",
+      "original": "ELSE IF KnownName(name) THEN \"open\"",
+      "replacement": "ELSE IF KnownName(name) THEN \"existing\"",
+      "defect": "N02: A copied name from a different place gets the existing AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlySameClientPreselected"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "OpenAllowPage",
+      "original": "IF Matches(name, destination) THEN \"existing\"",
+      "replacement": "IF Matches(name, destination) THEN \"new\"",
+      "defect": "N03: The same client makes a second AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneIdentityForEachClient"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not hold the facts beside each AI. Tests prove them.",
+    "No live app asked from a second place yet."
+  ]
+}

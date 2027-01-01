@@ -1,9 +1,10 @@
+import { isDataBlock, withinDataBlockLimits } from "@nech/contracts";
 import * as model from "../../../../../lib/m5-client-model";
 import { readWorkspaceData } from "../../../../../lib/api-client";
 import type {
   EditMessageInputDto,
   SendMessageInputDto,
-  TextBlockDto,
+  ClientMessageBlockDto,
 } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
 import {
@@ -19,6 +20,7 @@ import {
   requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
+import { UUID_PATTERN } from "../../../../../lib/return-url";
 import { isRecord } from "../../../../../lib/shared";
 
 interface RouteParams {
@@ -27,12 +29,16 @@ interface RouteParams {
 
 function parseNonEmptyBlocks(
   raw: unknown,
-): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
+): readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]] | undefined {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 64) {
     return undefined;
   }
-  const blocks: TextBlockDto[] = [];
+  const blocks: ClientMessageBlockDto[] = [];
   for (const item of raw) {
+    if (isDataBlock(item)) {
+      blocks.push(item);
+      continue;
+    }
     if (
       !isRecord(item) ||
       Object.keys(item).some((key) => key !== "type" && key !== "text") ||
@@ -44,9 +50,12 @@ function parseNonEmptyBlocks(
     }
     blocks.push({ type: "text", text: item.text });
   }
-  if (!blocks.some((block) => block.text.trim() !== "")) {
+  if (
+    !blocks.some((block) => block.type === "data" || block.text.trim() !== "")
+  ) {
     return undefined;
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }
@@ -73,18 +82,21 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
           "idempotencyKey",
           "blocks",
           "threadRootMessageId",
+          "expectedLatestMessageId",
           "broadcastToChannel",
+          "syncExternal",
           "mentionParticipantIds",
           "artefactVersionIds",
         ].includes(key),
     ) ||
     typeof raw.conversationId !== "string" ||
+    (raw.expectedLatestMessageId !== undefined &&
+      typeof raw.expectedLatestMessageId !== "string") ||
+    (raw.syncExternal !== undefined && typeof raw.syncExternal !== "boolean") ||
     typeof raw.idempotencyKey !== "string"
   ) {
     return undefined;
   }
-  const blocks = parseNonEmptyBlocks(raw.blocks);
-  if (blocks === undefined) return undefined;
   if (
     raw.threadRootMessageId !== undefined &&
     typeof raw.threadRootMessageId !== "string"
@@ -106,10 +118,22 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
   ) {
     return undefined;
   }
+  const isWithoutText = Array.isArray(raw.blocks) && raw.blocks.length === 0;
+  const blocks =
+    isWithoutText && (artefactVersions.value?.length ?? 0) > 0
+      ? []
+      : parseNonEmptyBlocks(raw.blocks);
+  if (blocks === undefined) return undefined;
 
   return {
     conversationId: raw.conversationId,
+    ...(raw.expectedLatestMessageId === undefined
+      ? {}
+      : { expectedLatestMessageId: raw.expectedLatestMessageId }),
     idempotencyKey: raw.idempotencyKey,
+    ...(raw.syncExternal === undefined
+      ? {}
+      : { syncExternal: raw.syncExternal }),
     blocks,
     ...(raw.threadRootMessageId !== undefined
       ? { threadRootMessageId: raw.threadRootMessageId }
@@ -186,7 +210,7 @@ export async function POST(
     return jsonError(
       400,
       "INVALID_INPUT",
-      "conversationId, idempotencyKey, and non-empty text blocks are required",
+      "conversationId, idempotencyKey, and a text block or an artefact version are required",
     );
   }
 
@@ -264,6 +288,29 @@ export async function DELETE(
       "conversationId and messageId query parameters are required",
     );
   }
+  const deleteFiles = request.nextUrl.searchParams.get("deleteFiles");
+  if (deleteFiles !== null && deleteFiles !== "true") {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "deleteFiles can only have the value true",
+    );
+  }
+  const artefactIds = request.nextUrl.searchParams
+    .get("artefactIds")
+    ?.split(",");
+  if (
+    artefactIds !== undefined &&
+    (deleteFiles === null ||
+      artefactIds.length > 10 ||
+      !artefactIds.every((id) => UUID_PATTERN.test(id)))
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "artefactIds needs deleteFiles and takes 1 to 10 file IDs",
+    );
+  }
 
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
@@ -275,7 +322,10 @@ export async function DELETE(
       ctx.workspaceId,
       conversationId,
       messageId,
-      { signal: request.signal },
+      {
+        signal: request.signal,
+        ...(deleteFiles === "true" ? { deleteFiles: true, artefactIds } : {}),
+      },
     ),
   );
 }

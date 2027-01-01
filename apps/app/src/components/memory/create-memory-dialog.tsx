@@ -25,6 +25,7 @@ import { MemoryHeadFields } from "./memory-head-fields";
 import {
   EMPTY_MEMORY_HEAD,
   MEMORY_KINDS,
+  takeTypedTags,
   type MemoryDestination,
   type MemoryHeadDraft,
 } from "./memory-model";
@@ -50,7 +51,8 @@ export function CreateMemoryDialog({
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const { title, body, summary, tags, knowledgeDomains, sources } = draft;
+      const { title, body, summary, tags, knowledgeDomains, sources } =
+        takeTypedTags(draft).head;
       const payload = {
         ...destination,
         kind,
@@ -137,7 +139,11 @@ export function CreateMemoryDialog({
         <div className="flex gap-2">
           <Button
             disabled={createMutation.isPending || !draft.title.trim()}
-            onClick={() => void createMutation.mutateAsync()}
+            onClick={() => {
+              const { problem } = takeTypedTags(draft);
+              if (problem === null) void createMutation.mutateAsync();
+              else setErrorMessage(problem);
+            }}
           >
             Save memory
           </Button>

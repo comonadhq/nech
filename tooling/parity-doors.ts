@@ -16,13 +16,10 @@ import {
 } from "@nech/runtime";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import postgres from "postgres";
+import { stackSetting } from "./stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 const ISSUER = "http://127.0.0.1:55321/auth/v1";
 const AUDIENCE = "authenticated";
 
@@ -133,6 +130,7 @@ async function main(): Promise<number> {
       (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob'),
       (${partBAssigneeId}::uuid, ${wsBId}::uuid, 'agent', 'member', null, 'Bob Agent')`;
+    await admin`update public.participants set owner_participant_id = ${partAHumanId}::uuid where id = ${partAAgentId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
@@ -174,6 +172,8 @@ async function main(): Promise<number> {
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBAssigneeId}::uuid, 'member', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsAId}::uuid, ${partAAgentId}::uuid, 'guest', ${convAId}::uuid, ${partAGuestId}::uuid, ${partAHumanId}::uuid)`;
 
     const otherWorkspaceRequestId = randomUUID();
     const otherWorkspaceArtefactId = randomUUID();
@@ -310,9 +310,9 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 162 ||
-      toolCount !== 92 ||
-      report.cases.length !== 152
+      doors.length !== 199 ||
+      toolCount !== 111 ||
+      report.cases.length !== 162
     ) {
       console.error(
         `FAIL parity:doors (openApi=${String(report.openApiHasSendPath)}, b17=${String(report.openApiHasB17Paths)}, doors=${doors.length}, tools=${toolCount}, cases=${report.cases.length}, mcpTools=${String(report.mcpListsSendTool)}, leakedSentinels=${report.leakedSentinels.length})`,

@@ -14,7 +14,7 @@ test("[control:owner-message-texts] each person in the change except the one who
   };
   const toCara = {
     recipientParticipantId: "cara",
-    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, open Connections and connect it again.",
+    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex. You can read the Conversations of Codex, also the Messages from before this change. Each access of Codex that you did not make ended. If Codex stopped, connect it again in People and AI.",
   };
   const cara = `The change ends each access of Codex that Cara did not make: ${KINDS}. It also ends all event subscriptions of Codex. If Codex stops, Cara must connect it again.`;
   const nobody = `The change ends all access of Codex: ${KINDS}, and all its event subscriptions. Nobody can connect it until it has an owner again.`;

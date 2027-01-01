@@ -259,6 +259,7 @@ export function parseOversightConversationSummary(
   const slug = parseOptionalString(raw.slug);
   const name = parseOptionalString(raw.name);
   const purpose = parseOptionalString(raw.purpose);
+  const groupPath = parseOptionalString(raw.groupPath);
   const archivedAt = parseOptionalString(raw.archivedAt);
   const lastMessageAt = parseOptionalString(raw.lastMessageAt);
   const latestMessagePreview = parseLatestMessagePreview(
@@ -268,6 +269,7 @@ export function parseOversightConversationSummary(
     slug === undefined ||
     name === undefined ||
     purpose === undefined ||
+    (raw.groupPath !== undefined && groupPath === undefined) ||
     archivedAt === undefined ||
     lastMessageAt === undefined ||
     latestMessagePreview === undefined
@@ -293,6 +295,7 @@ export function parseOversightConversationSummary(
     slug,
     name,
     purpose,
+    ...(groupPath === undefined ? {} : { groupPath }),
     archivedAt,
     lastSequence: raw.lastSequence,
     lastMessageAt,
@@ -699,11 +702,9 @@ function conversationRecencyMs(item: OversightConversationSummary): number {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-export function selectSidebarAgentDms(
+export function listOwnTalks(
   conversations: OversightConversationList,
-  limit: number,
 ): OversightConversationList {
-  const capped = Math.max(0, Math.min(limit, OVERSIGHT_SIDEBAR_DM_LIMIT));
   return conversations
     .filter(
       (item) =>
@@ -716,8 +717,15 @@ export function selectSidebarAgentDms(
         conversationRecencyMs(right) - conversationRecencyMs(left);
       if (timeDelta !== 0) return timeDelta;
       return right.conversationId.localeCompare(left.conversationId);
-    })
-    .slice(0, capped);
+    });
+}
+
+export function selectSidebarAgentDms(
+  conversations: OversightConversationList,
+  limit: number,
+): OversightConversationList {
+  const capped = Math.max(0, Math.min(limit, OVERSIGHT_SIDEBAR_DM_LIMIT));
+  return listOwnTalks(conversations).slice(0, capped);
 }
 
 export function resolveOversightRedirect(

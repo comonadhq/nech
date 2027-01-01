@@ -1,4 +1,6 @@
 "use client";
+import { ChannelGroupField } from "./channel-group-field";
+import { invalidGroup } from "../../lib/channel-groups";
 
 import type { WorkspaceShellChannelDto } from "@nech/contracts";
 import {
@@ -11,14 +13,13 @@ import {
   DialogContent,
   DialogDescription,
   DialogTitle,
-  DialogTrigger,
   Field,
   FieldLabel,
   Input,
   toast,
 } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { Archive, Settings } from "lucide-react";
+import { Archive } from "lucide-react";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -28,33 +29,36 @@ import { useOptionalWorkspaceId } from "../providers";
 export function ChannelSettingsDialog({
   workspaceSlug,
   channel,
+  open,
+  onOpenChange,
+  findFocus,
   onUpdated,
   onArchived,
 }: {
   readonly workspaceSlug: string;
   readonly channel: WorkspaceShellChannelDto;
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly findFocus: () => HTMLElement | null;
   readonly onUpdated: (nextSlug: string) => void;
   readonly onArchived: () => void;
 }): React.JSX.Element {
   const expectedWorkspaceId = useOptionalWorkspaceId();
-  const [open, setOpen] = React.useState(false);
   const [name, setName] = React.useState(channel.name);
   const [slug, setSlug] = React.useState(channel.slug);
+  const [group, setGroup] = React.useState(channel.groupPath ?? "");
   const [purpose, setPurpose] = React.useState(channel.purpose);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     setName(channel.name);
     setSlug(channel.slug);
     setPurpose(channel.purpose);
+    setGroup(channel.groupPath ?? "");
     setErrorMessage(null);
-  }, [
-    channel.conversationId,
-    channel.name,
-    channel.slug,
-    channel.purpose,
-    open,
-  ]);
+  }
 
   const saveMutation = useMutation<string, Error, void>({
     mutationFn: async () => {
@@ -75,6 +79,9 @@ export function ChannelSettingsDialog({
               conversationId: channel.conversationId,
               name: name.trim(),
               purpose: purpose.trim(),
+              ...(group.trim() !== (channel.groupPath ?? "")
+                ? { groupPath: group.trim() || null }
+                : {}),
               ...(channel.slug !== "general"
                 ? { slug: slug.trim().toLowerCase() }
                 : {}),
@@ -96,7 +103,7 @@ export function ChannelSettingsDialog({
       setErrorMessage(null);
     },
     onSuccess: (nextSlug) => {
-      setOpen(false);
+      onOpenChange(false);
       toast.success(`Channel #${nextSlug} updated`);
       onUpdated(nextSlug);
     },
@@ -133,7 +140,7 @@ export function ChannelSettingsDialog({
       setErrorMessage(null);
     },
     onSuccess: () => {
-      setOpen(false);
+      onOpenChange(false);
       toast.success(`Channel #${channel.slug} archived`);
       onArchived();
     },
@@ -147,7 +154,7 @@ export function ChannelSettingsDialog({
 
   function handleSave(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (saving || archiving) return;
+    if (saving || archiving || invalidGroup(group)) return;
     saveMutation.mutate();
   }
 
@@ -157,16 +164,12 @@ export function ChannelSettingsDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
-      <DialogTrigger
-        aria-label="Channel settings"
-        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-edge bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-hover cursor-pointer"
-      >
-        <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-        <span>Settings</span>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
-      <DialogContent className="max-w-md">
+      <DialogContent
+        className="max-h-[85vh] max-w-md overflow-y-auto"
+        finalFocus={findFocus}
+      >
         <DialogTitle>Channel settings for #{channel.slug}</DialogTitle>
         <DialogDescription>
           Update channel metadata or archive the channel to freeze writes while
@@ -208,6 +211,11 @@ export function ChannelSettingsDialog({
             </Field>
           ) : null}
 
+          <ChannelGroupField
+            value={group}
+            onChange={setGroup}
+            disabled={saving || channel.archivedAt !== null}
+          />
           <Field name="edit-channel-purpose">
             <FieldLabel htmlFor="edit-channel-purpose">Purpose</FieldLabel>
             <Input
@@ -237,7 +245,11 @@ export function ChannelSettingsDialog({
             <div className="flex items-center gap-2">
               <DialogClose>Close</DialogClose>
               {channel.archivedAt === null ? (
-                <Button type="submit" variant="primary" disabled={saving}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={saving || invalidGroup(group)}
+                >
                   {saving ? "Saving..." : "Save changes"}
                 </Button>
               ) : null}

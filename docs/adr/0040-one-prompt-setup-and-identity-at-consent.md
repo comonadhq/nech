@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-24
 Supersedes: none
 Amends: 0010, 0028
-Amended by: 0044
+Amended by: 0044, 0060
 
 ## Context
 
@@ -25,6 +25,11 @@ A redirect destination is the device of the person for a loopback address, or el
 The code goes to the redirect destination, so a client with a copied name and another destination gets no preselection.
 The person can always select a different AI or create a new one. The database verifies each right again.
 
+Amended on 2026-12-25. When the person has an AI of the same app from a different destination, the page asks "Is this the same one?" and selects nothing.
+The question compares the full client name with the catalog of apps, and it names only an AI that this person owns.
+Each AI shows its last message that the person can see, and how long ago and for which destination it got its approval. A copied name then stands beside a destination that the person does not know.
+"Allow" needs an answer. For each new AI beside an earlier one, the person can say what it is for. The name holds that purpose and not only a number.
+
 ### D2. One read returns the earlier approvals of the caller
 
 `private.list_own_client_approvals_in_tx` belongs to `nech_oauth_writer`, which already reads the five necessary tables.
@@ -41,6 +46,11 @@ Nech stores no fact for a read, so the page does not claim that the AI looked ar
 The page sends one Knowledge Request as the person. Its idempotency key comes from the approval, so a retry adds no second question.
 The question asks for facts that the AI can give only after it reads the Workspace.
 
+Amended on 2026-12-26. A reply with no topics does not end the setup.
+The page can then ask the same question again, and the new key names the question before it.
+Topics count for each of the last two questions.
+A page that opens again first reads the questions of this approval, and it sends one only when there is none.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Connection, Agent Owner, Knowledge Request, Quota
@@ -50,7 +60,7 @@ None. `docs/plans/app-redesign/B18.md` holds the executable domain block, and `f
 ## Consequences
 
 - Many sessions of one AI share one Participant, so the Quota counts one agent.
-- A person who signs in from a new destination sees "new AI" first, and can select the existing one.
+- A person who signs in from a new destination answers one question when they have an AI of that app. Without such an AI, the page shows "New AI".
 - A reused AI keeps its Channels and its history. Each session gets its own token family, and a person can revoke one family.
 - A program on the device of the person can copy a name and get the preselection. The page shows the name and the destination before Allow.
 - An admin can still bind the agent of another person, as `ADR 0010 D1` permits. This decision does not change that right.

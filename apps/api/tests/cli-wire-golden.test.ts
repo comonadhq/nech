@@ -4,8 +4,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
+  CreateSandboxTokenInputSchema,
+  ChannelSyncCreateInputSchema,
+  ChannelSyncUpdateInputSchema,
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncDecisionInputSchema,
+  CreateChannelInputSchema,
+  UpdateChannelInputSchema,
+  ScheduleMessageInputSchema,
   SendMessageInputSchema,
+  EditMessageInputSchema,
+  ThreadTargetSchema,
+  SnoozeThreadInputSchema,
+  SetThreadLabelInputSchema,
+  MessageReactionInputSchema,
   CreateRequestInputSchema,
+  CreateRequestBatchInputSchema,
   AcceptRequestInputSchema,
   DeclineRequestInputSchema,
   AskRequestInputInputSchema,
@@ -142,8 +156,32 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     "/v1/me/adapter-bindings/{bindingId}/revoke",
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
+  ["/v1/connection-credentials/sandbox", strict(CreateSandboxTokenInputSchema)],
+  ["/v1/channel-syncs", strict(ChannelSyncCreateInputSchema)],
+  ["/v1/channel-syncs/{syncId}", strict(ChannelSyncUpdateInputSchema)],
+  [
+    "/v1/channel-syncs/{syncId}/credentials",
+    strict(ChannelSyncSetCredentialsInputSchema),
+  ],
+  [
+    "/v1/channel-syncs/deliveries/{deliveryId}/approve",
+    strict(ChannelSyncDecisionInputSchema),
+  ],
+  [
+    "/v1/channel-syncs/deliveries/{deliveryId}/reject",
+    strict(ChannelSyncDecisionInputSchema),
+  ],
+  ["/v1/messages/scheduled", strict(ScheduleMessageInputSchema)],
   ["/v1/messages", strict(SendMessageInputSchema)],
+  ["/v1/inbox/snooze", strict(SnoozeThreadInputSchema)],
+  [
+    "/v1/inbox/threads/{threadRootMessageId}/follow",
+    strict(ThreadTargetSchema),
+  ],
+  ["/v1/messages/{messageId}/labels", strict(SetThreadLabelInputSchema)],
+  ["/v1/messages/{messageId}/reactions", strict(MessageReactionInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
+  ["/v1/requests/batch", strict(CreateRequestBatchInputSchema)],
   ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
   ["/v1/requests/decline", strict(DeclineRequestInputSchema)],
   ["/v1/requests/ask-input", strict(AskRequestInputInputSchema)],
@@ -183,6 +221,9 @@ const memory = {
   currentVersion: 4,
 };
 const detail = { record: memory, latestSources: [{ redacted: false }] };
+const steps = JSON.stringify([
+  { stepKey: "train", title: "Train", body: "Check", claimable: true },
+]);
 const fixture = join(import.meta.dir, "fixtures/cli-wire-golden.v1.json");
 const conversation = "--conversation " + id;
 const filters = `--scope conversation ${conversation} --kind decision --kind fact --status active --status proposed --tag tag --domain ops --cursor abc --limit 12`;
@@ -194,6 +235,21 @@ function write(args: string) {
   return args + " --idempotency-key cli-test-key";
 }
 const cases = [
+  write(`${send} --no-sync`),
+  `sync create ${conversation} --provider slack --target-ref C12345678 --display-name Sales`,
+  `sync list ${conversation}`,
+  `sync update ${id} --ai-sync-mode auto`,
+  `sync set-credentials ${id} --credential-kind api_token --secret-stdin`,
+  `sync deliveries --sync-id ${id} --status pending`,
+  `sync approve ${id}`,
+  `sync reject ${id}`,
+  write(
+    `messages send ${conversation} --data {"total":120} --data-schema invoice.summary`,
+  ),
+  `messages edit ${id} ${conversation} --text Paid --data-file FILE --expected-revision 0`,
+  write(
+    `messages schedule ${conversation} --data-file FILE --data-title Invoice --in 5m`,
+  ),
   write(
     `approvals request ${conversation} --required-approver-participant-id ${second} --action publish --parameters-json FILE --reason review --consequences public`,
   ),
@@ -238,16 +294,49 @@ const cases = [
   "auth logout --profile local",
   "whoami",
   "channels list",
+  "channels list --prefix ops",
+  "channels create --slug invoices --name Invoices --group ops/billing",
+  `channels update ${conversation} --clear-group`,
+  `channels update ${conversation} --group ops`,
+  "inbox poll --prefix ops",
+  "messages search invoice --prefix ops",
+  "wait --timeout 1 --prefix ops",
+  "sandbox mint --channel-prefix ops --scope messages:read",
   `messages list ${conversation} --before 12 --limit 4 --all`,
   `messages list ${conversation}`,
   `messages thread ${id} ${conversation} --after 1 --limit 3`,
   write(
-    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
+    `${send} --thread ${id} --expected-latest ${second} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
   ),
+  `messages label --message ${id} --key invoice --value pending --if-unset`,
+  `messages label --message ${id} --key invoice --value paid --expected-value pending`,
+  `messages unlabel --message ${id} --key invoice --expected-value paid`,
+  `messages list ${conversation} --label invoice=paid`,
+  write(
+    `messages schedule ${conversation} --text Hello --thread ${id} --broadcast --mention ${id} --in 1m`,
+  ),
+  write(
+    `messages schedule ${conversation} --text Hello --at 2026-10-02T12:00:00Z`,
+  ),
+  `sandbox mint --connection ${id} --conversation ${id} --conversation ${second} --scope messages:read --scope messages:send --ttl 1h --format json`,
+  `sandbox list --connection ${id} --all`,
+  `sandbox revoke ${id}`,
+  `messages scheduled ${conversation} --status all --limit 7`,
+  `messages cancel-scheduled ${id}`,
+  "inbox poll --snoozed-only",
+  `inbox snooze --thread ${id} --until 2026-10-02T12:00:00Z`,
+  `inbox unsnooze --thread ${id}`,
+  `inbox follow --thread ${id}`,
+  `inbox unfollow --thread ${id}`,
+  "inbox poll --label invoice=paid",
+  "wait --label invoice=paid --timeout 0",
+  `messages react --message ${id} --reaction 👍`,
+  `messages unreact --message ${id} --reaction 👍`,
   write("messages send --conversation #general --text-stdin --mention @Alex"),
   `messages search plan ${conversation} --sender @Alex --limit 10`,
   "inbox poll --after 22 --unread-only --limit 5",
-  `requests list --role claimable --status open ${conversation} --match-capabilities --cursor page --limit 8`,
+  `wait ${conversation} --thread ${second} --after 22 --unread-only --limit 5 --timeout 30s`,
+  `requests list --role claimable --status open ${conversation} --match-capabilities --ready-only --cursor page --limit 8`,
   "requests get " + id,
   write(
     `requests create ${conversation} --title task --body brief --assignee @Alex --expires-in 600 --requires-review --thread ${id} --causation ${second} --input-json FILE`,
@@ -255,6 +344,12 @@ const cases = [
   write(
     `requests create ${conversation} --title task --body-stdin --claimable --require-capability code --require-capability sql`,
   ),
+  write(
+    `requests send ${conversation} --title trip --body send --assignee @Alex --depends-on ${id} --depends-on ${second}`,
+  ),
+  write(`requests plan ${conversation} --items-stdin`),
+  write(`requests plan ${conversation} --items-file STEPS`),
+  write(`requests plan ${conversation} --items ${steps}`),
   write("requests accept " + id),
   write(`requests decline ${id} --reason busy`),
   write(`requests ask-input ${id} --question When --lease-token 2`),
@@ -342,6 +437,8 @@ const cases = [
 test("[control:b16-cli-wire-golden] exact serialized commands and decoded door inputs", async () => {
   const doors = listProjectedDoors(createAppRouter());
   const HOME = mkdtempSync(join(tmpdir(), "wire-cli-"));
+  const stepFile = join(HOME, "steps.json");
+  writeFileSync(stepFile, steps);
   const file = join(HOME, "input.json");
   writeFileSync(file, '{"value":true}');
   const rules = join(HOME, "rules.json"),
@@ -366,13 +463,15 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
       const args = command
         .split(" ")
         .map((s) =>
-          s === "FILE"
-            ? file
-            : s === "RULES"
-              ? rules
-              : s === "SETTINGS"
-                ? settings
-                : s,
+          s === "STEPS"
+            ? stepFile
+            : s === "FILE"
+              ? file
+              : s === "RULES"
+                ? rules
+                : s === "SETTINGS"
+                  ? settings
+                  : s,
         );
       let stdout = "",
         stderr = "";
@@ -381,11 +480,13 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
         { HOME, NECH_API_URL: apiUrl, NECH_WORKSPACE_ID: id, NECH_TOKEN: pat },
         {
           stdin: async () =>
-            command.startsWith("auth login")
-              ? pat
-              : command.includes("--secret-stdin")
-                ? "fixture-only-value"
-                : "stdin text",
+            command.includes("--items-stdin")
+              ? steps
+              : command.startsWith("auth login")
+                ? pat
+                : command.includes("--secret-stdin")
+                  ? "fixture-only-value"
+                  : "stdin text",
           stdout: (s) => {
             stdout += s;
           },
@@ -410,11 +511,27 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
               authenticated: authorization === "Bearer " + pat,
               redirect: init.redirect,
             });
+            if (path === "/v1/inbox/wait")
+              return Response.json({
+                changed: false,
+                timedOut: true,
+                items: [],
+                hasMore: false,
+                nextCursor: "22",
+              });
             if (path === "/v1/realtime/events")
               return new Response("event: ready\ndata: {}\n\n");
             if (path === "/v1/workspace-shell")
               return Response.json({
-                channels: [id],
+                channels: url.searchParams.has("groupPrefix")
+                  ? [
+                      {
+                        conversationId: id,
+                        groupPath: "ops/billing",
+                        archivedAt: null,
+                      },
+                    ]
+                  : [id],
                 discoverableChannels: [],
                 activeConversation: {
                   kind: "channel",
@@ -490,8 +607,19 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           input,
         );
         if (!parsed.ok) throw new Error(parsed.message);
-        if (op.method === "POST" || op.method === "PATCH") {
-          const decoder = decoders.get(op.path);
+        if (
+          op.method === "POST" ||
+          op.method === "PUT" ||
+          op.method === "PATCH"
+        ) {
+          const decoder =
+            op.id === "channels.create"
+              ? strict(CreateChannelInputSchema)
+              : op.id === "channels.update"
+                ? strict(UpdateChannelInputSchema)
+                : op.id === "messages.edit"
+                  ? strict(EditMessageInputSchema)
+                  : decoders.get(op.path);
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);
           const body: unknown = JSON.parse(raw.body);

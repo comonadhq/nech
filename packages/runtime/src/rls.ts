@@ -1,3 +1,13 @@
+import {
+  APP_UPLOAD_LIMITS,
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_LIMITS,
+  uploadLimitsFor,
+  type StartedUploadSnapshot,
+  type UploadAddressPlace,
+  type UploadLimit,
+  type UploadLimits,
+} from "@nech/domain";
 import { ComplianceStore } from "@nech/application";
 import { EXPORT_OWNER_ONLY, EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import {
@@ -11,11 +21,13 @@ import {
   resolveWorkspaceExportDownloadInTx,
   requestWorkspaceDeletionInTx,
   cancelWorkspaceDeletionInTx,
+  type HeldFileRecord,
 } from "@nech/db";
 import {
   QuotaExceeded,
   type BillingMode,
   QUOTA_DIMENSIONS,
+  type GetKnowledgeRequestQuery,
 } from "@nech/domain";
 import { BillingStore, ParticipantAdminStore } from "@nech/application";
 import {
@@ -34,6 +46,37 @@ function storageError(error: DbFailure) {
       })
     : new StorageUnavailable({ reason: error.reason });
 }
+import {
+  decidePendingAnswerInTx,
+  endAnswerPermissionInTx,
+  listAnswerPermissionsInTx,
+  listHeldFilesInTx,
+  listPendingAnswersInTx,
+  listPendingMessagesInTx,
+  readHeldMessageExtrasInTx,
+  findTextsAfterQuestionInTx,
+  loadAnswerPartiesInTx,
+  type AnswerPartyRecord,
+  type PendingAnswerDbFailure,
+  type PendingAnswerRecord,
+  type HeldMessageExtrasRecord,
+  type TextAfterQuestionRecord,
+  type PendingMessageRecord,
+} from "@nech/db";
+import {
+  DEFAULT_PENDING_ANSWER_LIMIT,
+  type ListAnswerPermissionsResponse,
+  type ListHeldFilesResponse,
+  type ListPendingAnswersInput,
+  type ListPendingAnswersResponse,
+  type PendingAnswer,
+  type PendingMessage,
+} from "@nech/domain";
+import {
+  parseIdempotencyKey,
+  parseParticipantId,
+  type ParticipantId,
+} from "@nech/auth";
 import { ApprovalStore, type ApprovalFailure } from "@nech/application";
 import {
   type ApprovalDbFailure,
@@ -69,7 +112,10 @@ import {
   GetEffectivePolicyResponseSchema,
   ListHeldWakesResponseSchema,
 } from "@nech/domain";
-import { PolicyBudgetExceeded } from "@nech/domain";
+import {
+  EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+  PolicyBudgetExceeded,
+} from "@nech/domain";
 import {
   AgentConnectStore,
   type AgentConnectRepository,
@@ -123,6 +169,7 @@ import {
   type MemoryRepository,
   type MemoryUnitOfWorkService,
   type MessageReadScope,
+  type WorkReadFailure,
   type MessageTransactionScope,
   type OAuthStoreService,
   type OversightDownloadTxFailure,
@@ -176,10 +223,18 @@ import {
   adminCancelHandoffInTx,
   adminCancelRequestInTx,
   adminRevokeArtefactInTx,
+  describeAgentInTx,
   renameAgentInTx,
   adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
-  appendMessageInTx,
+  findCitedFactsInTx,
+  findFactsForQuestionsInTx,
+  findKeptFactInTx,
+  type AnswerKnowledgeInputRecord,
+  type AskKnowledgeInputRecord,
+  type KnowledgeRequestSummaryRecord,
+  type SimilarFactRecord,
+  appendOrHoldMessageInTx,
   archiveChannelInTx,
   askKnowledgeInTx,
   cancelKnowledgeRequestInTx,
@@ -191,8 +246,19 @@ import {
   createHandoffInTx,
   createMemoryInTx,
   createRequestInTx,
+  createRequestBatchInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
+  previewMessageDeletionInTx,
+  listChannelSyncsInTx,
+  listChannelSyncDeliveriesInTx,
+  writeChannelSyncInTx,
+  scheduleMessageInTx,
+  listScheduledMessagesInTx,
+  cancelScheduledMessageInTx,
+  changeThreadPreferenceInTx,
+  changeThreadLabelInTx,
+  changeMessageReactionInTx,
   editMessageInTx,
   exchangeCode,
   findAgentsInTx,
@@ -207,6 +273,9 @@ import {
   getSelfProfileInTx,
   getRequestOriginMessageIdInTx,
   getRequestStatusInTx,
+  createSandboxTokenInTx,
+  listSandboxTokensInTx,
+  revokeSandboxTokenInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
   lockCimdOAuthClientInTx,
@@ -218,7 +287,12 @@ import {
   listChannelInstructionsInTx,
   listConnectionApprovalsInTx,
   listConnectionCredentialsInTx,
-  listAgentReportFactsInTx,
+  listHomeFactsInTx,
+  listSharedChatsInTx,
+  readWorkInTx,
+  readWorkItemInTx,
+  readWorkLinesInTx,
+  listReportRepliesInTx,
   listConversationMessagesInTx,
   listCorrelatedMessagesInTx,
   listConnectionSigningSecretsInTx,
@@ -244,13 +318,17 @@ import {
   MESSAGE_READ_SNAPSHOT,
   openOversightConversationInTx,
   pollInboxInTx,
-  preflightPublishArtefactInTx,
+  prepareUploadInTx,
   previewWorkspaceInvite,
   resolveOversightArtefactDownloadInTx,
   searchOversightMessagesInTx,
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
-  publishArtefactVersionInTx,
+  closeAppUploadInTx,
+  createUploadAddressInTx,
+  startAppUploadInTx,
+  takeUploadTryInTx,
+  storeUploadInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
@@ -262,6 +340,7 @@ import {
   renewRequestLeaseInTx,
   requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
+  resolveHeldFileInTx,
   revokeArtefactInTx,
   revokeConnectionInTx,
   revokeConnectionSecretInTx,
@@ -313,6 +392,7 @@ import {
   type TransitionMemoryDbInput,
   type WorkspaceCreateFailure as DbWorkspaceCreateFailure,
   type WorkspaceRenameFailure as DbWorkspaceRenameFailure,
+  type WorkQueryFailure as DbWorkQueryFailure,
   type WorkspaceShellLoadFailure as DbShellLoadFailure,
 } from "@nech/db";
 import {
@@ -343,7 +423,7 @@ import {
   InvalidTransition,
   InvitationSummarySchema,
   ContactSelfSchema,
-  ContactSummarySchema,
+  ManagedContactSchema,
   DestinationRejected,
   InviteUnavailable,
   KnowledgeRequestUnavailable,
@@ -369,6 +449,8 @@ import {
   type CreateWorkspaceCommand,
   type DeletedMessageSnapshot,
   type DeleteMessageCommand,
+  type MessageDeletionPreviewSnapshot,
+  type PreviewMessageDeletionQuery,
   type EditedMessageSnapshot,
   type EditMessageCommand,
   type ConversationFeedSnapshot,
@@ -378,8 +460,11 @@ import {
   type IssueWorkspaceInviteCommand,
   type LeftConversationSnapshot,
   type ListMessageRevisionsQuery,
-  type AgentReportFactsSnapshot,
+  type AgentReport,
   type AgentReportQuery,
+  type WorkItemRef,
+  type WorkLineQuery,
+  type WorkQuery,
   type ListMessagesQuery,
   type ListThreadMessagesQuery,
   type LoadWorkspaceShellQuery,
@@ -387,6 +472,7 @@ import {
   type MessageMutationFailure,
   type MessageQueryFailure,
   type MessageRevisionsListSnapshot,
+  type HeldMessage,
   type PostedMessage,
   type PreviewWorkspaceInviteCommand,
   type PublishChannelInstructionsCommand,
@@ -432,6 +518,8 @@ function mapDbFailure(
       return new MessageUnavailable({ reason: error.reason });
     case "ArtefactUnavailable":
       return new ArtefactUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
     case "QuotaExceeded":
@@ -482,6 +570,27 @@ function mapMessageQueryFailure(
       return new ConversationUnavailable({ reason: error.reason });
     case "MessageUnavailable":
       return new MessageUnavailable({ reason: error.reason });
+    case "QuotaExceeded":
+      return storageError(error);
+    case "StorageUnavailable":
+      return new StorageUnavailable({ reason: error.reason });
+    default: {
+      const unhandled: never = error;
+      return unhandled;
+    }
+  }
+}
+
+function mapWorkFailure(
+  error: DbWorkQueryFailure | StorageFailure,
+): WorkReadFailure {
+  switch (error._tag) {
+    case "Forbidden":
+      return new Forbidden({ reason: error.reason });
+    case "RequestUnavailable":
+      return new RequestUnavailable({ reason: error.reason });
+    case "HandoffUnavailable":
+      return new HandoffUnavailable({ reason: error.reason });
     case "QuotaExceeded":
       return storageError(error);
     case "StorageUnavailable":
@@ -680,12 +789,28 @@ function createMessageReadScope(
   principal: ParticipantPrincipal,
 ): MessageReadScope {
   return {
+    channelSyncList: (command) =>
+      runDbCall(
+        () => listChannelSyncsInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    channelSyncListDeliveries: (command) =>
+      runDbCall(
+        () => listChannelSyncDeliveriesInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    listScheduledMessages: (command) =>
+      runDbCall(
+        () => listScheduledMessagesInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
     loadWorkspaceShell: (
       query: LoadWorkspaceShellQuery,
     ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
       runDbCall(
         () =>
           loadWorkspaceShellInTx(rlsTx, principal, {
+            groupPrefix: query.groupPrefix,
             ...(query.channelSlug !== undefined
               ? { channelSlug: query.channelSlug }
               : {}),
@@ -714,25 +839,58 @@ function createMessageReadScope(
                 query,
                 query.correlationId,
               )
-            : listConversationMessagesInTx(rlsTx, principal, {
-                conversationId: query.conversationId,
-                limit: query.limit,
-                ...(query.beforeSequence !== undefined
-                  ? { beforeSequence: query.beforeSequence }
-                  : {}),
-              }),
+            : listConversationMessagesInTx(rlsTx, principal, query),
         mapMessageQueryFailure,
       ),
 
-    listAgentReportFacts: (
-      query: AgentReportQuery,
+    listHomeFacts: (query: AgentReportQuery) =>
+      runDbCall(
+        () => listHomeFactsInTx(rlsTx, principal, query),
+        mapMessageQueryFailure,
+      ),
+
+    readWork: (query: WorkQuery) =>
+      runDbCall(() => readWorkInTx(rlsTx, principal, query), mapWorkFailure),
+
+    readWorkItem: (ref: WorkItemRef) =>
+      runDbCall(() => readWorkItemInTx(rlsTx, principal, ref), mapWorkFailure),
+
+    readWorkLines: (lines: readonly WorkLineQuery[]) =>
+      runDbCall(
+        () => readWorkLinesInTx(rlsTx, principal, lines),
+        mapWorkFailure,
+      ),
+
+    listSharedChats: (participantId: ParticipantId) =>
+      runDbCall(
+        () => listSharedChatsInTx(rlsTx, principal, participantId),
+        mapWorkFailure,
+      ),
+
+    listReportReplies: (reports: readonly AgentReport[]) =>
+      runDbCall(
+        () =>
+          listReportRepliesInTx(
+            rlsTx,
+            principal,
+            reports.map(({ rootMessageId, conversation, ai }) => ({
+              rootMessageId,
+              conversationId: conversation.conversationId,
+              aiParticipantId: ai.participantId,
+            })),
+          ),
+        mapMessageQueryFailure,
+      ),
+
+    previewMessageDeletion: (
+      query: PreviewMessageDeletionQuery,
     ): Effect.Effect<
-      AgentReportFactsSnapshot,
-      MessageQueryFailure | StorageUnavailable
+      MessageDeletionPreviewSnapshot,
+      MessageMutationFailure | StorageUnavailable
     > =>
       runDbCall(
-        () => listAgentReportFactsInTx(rlsTx, principal, query.audience),
-        mapMessageQueryFailure,
+        () => previewMessageDeletionInTx(rlsTx, principal, query),
+        mapMessageMutationFailure,
       ),
 
     listThreadMessages: (
@@ -761,12 +919,7 @@ function createMessageReadScope(
       MessageQueryFailure | StorageUnavailable
     > =>
       runDbCall(
-        () =>
-          pollInboxInTx(rlsTx, principal, {
-            afterCursor: query.afterCursor,
-            limit: query.limit,
-            unreadOnly: query.unreadOnly,
-          }),
+        () => pollInboxInTx(rlsTx, principal, query),
         mapMessageQueryFailure,
       ),
 
@@ -779,6 +932,7 @@ function createMessageReadScope(
       runDbCall(
         () =>
           searchMessagesInTx(rlsTx, principal, {
+            groupPrefix: query.groupPrefix,
             query: query.query,
             ...(query.conversationId !== undefined
               ? { conversationId: query.conversationId }
@@ -796,18 +950,53 @@ function createMessageReadScope(
 function createMessageTransactionScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
+  cipher?: SecretCipher,
 ): MessageTransactionScope {
   return {
     ...createMessageReadScope(rlsTx, principal),
 
     appendMessage: (
       command: SendMessage,
-    ): Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable> =>
+    ): Effect.Effect<
+      PostedMessage | HeldMessage,
+      AppendFailure | StorageUnavailable
+    > =>
       runDbCall(
-        () => appendMessageInTx(rlsTx, principal, command),
+        () => appendOrHoldMessageInTx(rlsTx, principal, command),
         mapDbFailure,
       ),
 
+    writeChannelSync: (command) =>
+      runDbCall(
+        () =>
+          writeChannelSyncInTx(rlsTx, principal.workspaceId, command, cipher),
+        mapMessageMutationFailure,
+      ),
+    scheduleMessage: (command) =>
+      runDbCall(
+        () => scheduleMessageInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    cancelScheduledMessage: (command) =>
+      runDbCall(
+        () => cancelScheduledMessageInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    changeThreadPreference: (command) =>
+      runDbCall(
+        () => changeThreadPreferenceInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    changeLabel: (command) =>
+      runDbCall(
+        () => changeThreadLabelInTx(rlsTx, principal, command),
+        mapMessageMutationFailure,
+      ),
+    changeReaction: (command) =>
+      runDbCall(
+        () => changeMessageReactionInTx(rlsTx, principal, command),
+        mapMessageMutationFailure,
+      ),
     editMessage: (
       command: EditMessageCommand,
     ): Effect.Effect<
@@ -841,6 +1030,12 @@ function createMessageTransactionScope(
           deleteMessageInTx(rlsTx, principal, {
             conversationId: command.conversationId,
             messageId: command.messageId,
+            ...(command.deleteFiles !== undefined
+              ? { deleteFiles: command.deleteFiles }
+              : {}),
+            ...(command.artefactIds !== undefined
+              ? { artefactIds: command.artefactIds }
+              : {}),
           }),
         mapMessageMutationFailure,
       ),
@@ -929,6 +1124,7 @@ function createMessageTransactionScope(
       runDbCall(
         () =>
           createChannelInTx(rlsTx, principal, {
+            groupPath: command.groupPath,
             slug: command.slug,
             name: command.name,
             purpose: command.purpose,
@@ -952,6 +1148,7 @@ function createMessageTransactionScope(
       runDbCall(
         () =>
           updateChannelInTx(rlsTx, principal, {
+            groupPath: command.groupPath,
             conversationId: command.conversationId,
             ...(command.slug !== undefined ? { slug: command.slug } : {}),
             ...(command.name !== undefined ? { name: command.name } : {}),
@@ -1234,14 +1431,17 @@ function runInRlsScope<S, A, E, R>(
   });
 }
 
-export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
+export function makeUnitOfWorkService(
+  rlsDb: RlsDb,
+  cipher?: SecretCipher,
+): UnitOfWorkService {
   return {
     transaction: (principal, run) =>
       runInRlsScope(
         rlsDb,
         principal,
         undefined,
-        createMessageTransactionScope,
+        (tx, caller) => createMessageTransactionScope(tx, caller, cipher),
         run,
       ),
     readSnapshot: (principal, run) =>
@@ -1255,8 +1455,11 @@ export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
   };
 }
 
-export function makeUnitOfWorkLayer(rlsDb: RlsDb): Layer.Layer<UnitOfWork> {
-  return Layer.succeed(UnitOfWork, makeUnitOfWorkService(rlsDb));
+export function makeUnitOfWorkLayer(
+  rlsDb: RlsDb,
+  cipher?: SecretCipher,
+): Layer.Layer<UnitOfWork> {
+  return Layer.succeed(UnitOfWork, makeUnitOfWorkService(rlsDb, cipher));
 }
 
 function mapConnectionAdminFailure(
@@ -1439,6 +1642,21 @@ function createConnectionAdminScope(
         mapConnectionAdminFailure,
       ),
 
+    createSandboxToken: (input) =>
+      runDbCall(
+        () => createSandboxTokenInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
+    listSandboxTokens: (input) =>
+      runDbCall(
+        () => listSandboxTokensInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
+    revokeSandboxToken: (input) =>
+      runDbCall(
+        () => revokeSandboxTokenInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
     issueCredential: (command) =>
       runDbCall(
         () =>
@@ -1843,10 +2061,16 @@ function createRequestRepositoryScope(
   principal: ParticipantPrincipal,
 ): RequestRepository {
   return {
+    createBatch: (steps) =>
+      runDbCall(
+        () => createRequestBatchInTx(rlsTx, principal, steps),
+        mapRequestMutationFailure,
+      ),
     createRequest: (command) =>
       runDbCall(
         () =>
           createRequestInTx(rlsTx, principal, {
+            dependsOnRequestIds: command.dependsOnRequestIds,
             conversationId: command.conversationId,
             assigneeParticipantId:
               command.assignment.kind === "directed"
@@ -1877,6 +2101,7 @@ function createRequestRepositoryScope(
             status: query.status,
             conversationId: query.conversationId,
             matchCapabilities: query.matchCapabilities,
+            readyOnly: query.readyOnly,
             cursor: query.cursor,
             limit: query.limit,
           }),
@@ -2142,27 +2367,173 @@ function mapArtefactQueryFailure(
   }
 }
 
-function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
+export interface UploadRoom {
+  readonly limits: UploadLimits;
+  readonly appLimits?: UploadLimits;
+  readonly onStorageNearlyFull: () => void;
+}
+
+const DEFAULT_UPLOAD_ROOM: UploadRoom = {
+  limits: UPLOAD_LIMITS,
+  onStorageNearlyFull: () => {},
+};
+
+const APP_LIMITS: Partial<Record<UploadLimit, UploadLimit>> = {
+  day: "app_day",
+  open_addresses: "app_open",
+};
+
+function nameAppLimit<T>(
+  result: Result<T, ArtefactDbFailure>,
+  isOfApp: boolean,
+): Result<T, ArtefactDbFailure> {
+  if (
+    !isOfApp ||
+    result.ok ||
+    result.error._tag !== "QuotaExceeded" ||
+    result.error.refusal.kind !== "uploads"
+  )
+    return result;
+  const { limit } = result.error.refusal;
   return {
-    preflightPublish: (input) =>
+    ok: false,
+    error: {
+      ...result.error,
+      refusal: { kind: "uploads", limit: APP_LIMITS[limit] ?? limit },
+    },
+  };
+}
+
+function createArtefactRepositoryScope(
+  rlsTx: RlsTx,
+  room: UploadRoom,
+): ArtefactRepository {
+  const warnWhenFull = <T>(result: Result<T, ArtefactDbFailure>) => {
+    if (
+      !result.ok &&
+      result.error._tag === "QuotaExceeded" &&
+      result.error.refusal.kind === "uploads" &&
+      result.error.refusal.limit === "all_workspaces"
+    )
+      room.onStorageNearlyFull();
+    return result;
+  };
+  const appLimits = room.appLimits ?? APP_UPLOAD_LIMITS;
+  const limitsOf = (place: UploadAddressPlace | null): UploadLimits =>
+    place?.purpose === "app" ? appLimits : room.limits;
+  return {
+    preflightPublish: ({ versionId, uploadAddress, ...input }) =>
       runDbCall<
         PreflightPublishOutcome,
         ArtefactDbFailure,
         ArtefactMutationTxFailure
       >(
-        () => preflightPublishArtefactInTx(rlsTx, input),
+        async () =>
+          warnWhenFull(
+            nameAppLimit(
+              await prepareUploadInTx(
+                rlsTx,
+                input,
+                uploadAddress === null
+                  ? null
+                  : { addressId: uploadAddress.addressId, versionId },
+                limitsOf(uploadAddress),
+              ),
+              uploadAddress?.purpose === "app",
+            ),
+          ),
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: (input) =>
+    publishVersion: ({ uploadAddress, ...input }) =>
+      runDbCall(async () => {
+        const stored = warnWhenFull(
+          nameAppLimit(
+            await storeUploadInTx(
+              rlsTx,
+              { ...input, uploadAddressId: uploadAddress?.addressId ?? null },
+              limitsOf(uploadAddress),
+            ),
+            uploadAddress?.purpose === "app",
+          ),
+        );
+        if (!stored.ok) return stored;
+        if (stored.value.isStorageNearlyFull) room.onStorageNearlyFull();
+        return { ok: true, value: stored.value.published };
+      }, mapArtefactMutationFailure),
+
+    createUploadAddress: (input) =>
       runDbCall(
-        () => publishArtefactVersionInTx(rlsTx, input),
+        () =>
+          createUploadAddressInTx(rlsTx, {
+            ...input,
+            lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
+            limits: room.limits,
+          }),
+        mapArtefactMutationFailure,
+      ),
+
+    takeUploadTry: (addressId) =>
+      runDbCall(
+        () => takeUploadTryInTx(rlsTx, addressId),
+        mapArtefactMutationFailure,
+      ),
+
+    startUpload: (input) =>
+      runDbCall(
+        async (): Promise<Result<StartedUploadSnapshot, ArtefactDbFailure>> => {
+          const started = warnWhenFull(
+            nameAppLimit(
+              await startAppUploadInTx(rlsTx, {
+                ...input,
+                lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
+                limits: appLimits,
+              }),
+              true,
+            ),
+          );
+          if (!started.ok) return started;
+          if (started.value._tag === "Started")
+            return {
+              ok: true,
+              value: { _tag: "Started", expiresAt: started.value.expiresAt },
+            };
+          const { artefactId, versionId } = started.value;
+          const stored = await getArtefactInTx(rlsTx, artefactId);
+          if (!stored.ok) return stored;
+          const version = stored.value.versions.find(
+            ({ id }) => id === versionId,
+          );
+          return version === undefined ||
+            version.revokedAt !== null ||
+            stored.value.artefact.revokedAt !== null
+            ? {
+                ok: false,
+                error: {
+                  _tag: "Conflict",
+                  reason: "somebody took this file back",
+                },
+              }
+            : { ok: true, value: { _tag: "Stored", version } };
+        },
+        mapArtefactMutationFailure,
+      ),
+
+    closeUpload: (command) =>
+      runDbCall(
+        () => closeAppUploadInTx(rlsTx, command),
         mapArtefactMutationFailure,
       ),
 
     resolveDownload: (input) =>
       runDbCall(
         () => resolveArtefactDownloadInTx(rlsTx, input),
+        mapArtefactDownloadFailure,
+      ),
+
+    resolveHeldFile: (input) =>
+      runDbCall(
+        () => resolveHeldFileInTx(rlsTx, input),
         mapArtefactDownloadFailure,
       ),
 
@@ -2211,6 +2582,7 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
 
 export function makeArtefactUnitOfWorkService(
   rlsDb: RlsDb,
+  room: UploadRoom = DEFAULT_UPLOAD_ROOM,
 ): ArtefactUnitOfWorkService {
   return {
     transaction: <A, E, R>(
@@ -2232,7 +2604,17 @@ export function makeArtefactUnitOfWorkService(
               if (interrupted) {
                 return { ok: false, error: Exit.interrupt() };
               }
-              const repo = createArtefactRepositoryScope(rlsTx);
+              const repo = createArtefactRepositoryScope(rlsTx, {
+                ...room,
+                limits: uploadLimitsFor(
+                  room.limits,
+                  principal.kind === "external-contact",
+                ),
+                appLimits: uploadLimitsFor(
+                  room.appLimits ?? APP_UPLOAD_LIMITS,
+                  principal.kind === "external-contact",
+                ),
+              });
               const childFiber = runForkWith(run(repo));
               activeFiber = childFiber;
               if (interrupted) {
@@ -2281,10 +2663,11 @@ export function makeArtefactUnitOfWorkService(
 
 export function makeArtefactUnitOfWorkLayer(
   rlsDb: RlsDb,
+  room?: UploadRoom,
 ): Layer.Layer<ArtefactUnitOfWork> {
   return Layer.succeed(
     ArtefactUnitOfWork,
-    makeArtefactUnitOfWorkService(rlsDb),
+    makeArtefactUnitOfWorkService(rlsDb, room),
   );
 }
 
@@ -2322,7 +2705,15 @@ export function makeArtefactObjectStoreService(
   return {
     openObjectStream: (bucket, key, sizeBytes, signal) =>
       Effect.tryPromise({
-        try: () => client.openObjectStream(bucket, key, sizeBytes, signal),
+        try: (interrupted) =>
+          client.openObjectStream(
+            bucket,
+            key,
+            sizeBytes,
+            signal === undefined
+              ? interrupted
+              : AbortSignal.any([signal, interrupted]),
+          ),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((result) =>
@@ -2373,7 +2764,8 @@ export function makeArtefactObjectStoreService(
 
     getObject: (bucket, objectKey, maxBytes, options) =>
       Effect.tryPromise({
-        try: () => client.getObject(bucket, objectKey, maxBytes, options),
+        try: (signal) =>
+          client.getObject(bucket, objectKey, maxBytes, { ...options, signal }),
         catch: mapThrown,
       }).pipe(
         Effect.flatMap((res) =>
@@ -2774,6 +3166,11 @@ function createParticipantProfileRepositoryScope(
         () => renameAgentInTx(rlsTx, principal, command),
         mapParticipantMutationFailure,
       ),
+    describeAgent: (command) =>
+      runDbCall(
+        () => describeAgentInTx(rlsTx, principal, command),
+        mapParticipantMutationFailure,
+      ),
     adminUpdateParticipantProfile: (command) =>
       runDbCall(
         () =>
@@ -2930,6 +3327,490 @@ function mapKnowledgeMutationFailure(
   }
 }
 
+const parseInputId = <T>(parsed: Result<T, string>) =>
+  parsed.ok
+    ? Effect.succeed(parsed.value)
+    : Effect.fail(
+        new InvalidInput({ reason: parsed.error, issues: [parsed.error] }),
+      );
+
+const readsFacts = (
+  { kind }: ParticipantPrincipal,
+  { includeFact }: { readonly includeFact: boolean },
+): boolean => kind === "machine" || includeFact;
+
+async function addSimilarFactsInTx<
+  T extends Pick<
+    KnowledgeRequestSummaryRecord,
+    "id" | "status" | "conversationId" | "question"
+  >,
+>(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  requests: readonly T[],
+  isWanted: (request: T) => boolean = () => true,
+): Promise<
+  Result<
+    readonly (T & { readonly similarFacts?: readonly SimilarFactRecord[] })[],
+    StorageFailure
+  >
+> {
+  if (principal.kind !== "machine") return { ok: true, value: requests };
+  const facts = await findFactsForQuestionsInTx(
+    tx,
+    requests.filter(
+      (request) => request.status === "open" && isWanted(request),
+    ),
+  );
+  if (!facts.ok) return facts;
+  return {
+    ok: true,
+    value: requests.map((request) => {
+      const similarFacts = facts.value.get(request.id);
+      return similarFacts === undefined
+        ? request
+        : { ...request, similarFacts };
+    }),
+  };
+}
+
+async function askWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  {
+    hasUsualTime,
+    ...input
+  }: AskKnowledgeInputRecord & { readonly hasUsualTime: boolean },
+) {
+  const first = await askKnowledgeInTx(tx, principal, input);
+  const isPerhapsFromBefore =
+    hasUsualTime && !first.ok && first.error._tag === "IdempotencyConflict";
+  const asked = isPerhapsFromBefore
+    ? await askKnowledgeInTx(tx, principal, {
+        ...input,
+        expiresInSeconds: EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+      })
+    : first;
+  if (!asked.ok) return asked;
+  const requests = await addSimilarFactsInTx(tx, principal, [
+    asked.value.request,
+  ]);
+  return requests.ok
+    ? {
+        ok: true as const,
+        value: {
+          ...asked.value,
+          request: requests.value[0] ?? asked.value.request,
+        },
+      }
+    : requests;
+}
+
+const toQuestionReader = ({ participantId, scopes }: ParticipantPrincipal) => ({
+  participantId,
+  canReadMessages: scopes.includes("messages:read"),
+  canAnswer: scopes.includes("knowledge:write"),
+});
+
+async function listQuestionsWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: Parameters<typeof listKnowledgeRequestsInTx>[2],
+) {
+  const list = await listKnowledgeRequestsInTx(tx, principal, query);
+  if (!list.ok || principal.kind === "human") return list;
+  const requests = await addSimilarFactsInTx(
+    tx,
+    principal,
+    list.value.requests,
+    ({ recipientParticipantId }) =>
+      recipientParticipantId === principal.participantId,
+  );
+  return requests.ok
+    ? {
+        ok: true as const,
+        value: {
+          ...list.value,
+          requests: requests.value,
+          reader: toQuestionReader(principal),
+        },
+      }
+    : requests;
+}
+
+async function getQuestionWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: GetKnowledgeRequestQuery,
+) {
+  const detail = await getKnowledgeRequestInTx(
+    tx,
+    principal,
+    query.knowledgeRequestId,
+  );
+  if (!detail.ok) return detail;
+  const { request } = detail.value;
+  const isAi = principal.kind !== "human";
+  const response =
+    isAi || query.includeLaterReply || detail.value.response === null
+      ? detail.value.response
+      : { ...detail.value.response, laterReplyMessageId: null };
+  const reader = isAi ? { reader: toQuestionReader(principal) } : {};
+  if (!readsFacts(principal, query))
+    return { ok: true as const, value: { request, response, ...reader } };
+  const citedFacts = await findCitedFactsInTx(
+    tx,
+    (response?.sources ?? []).flatMap((source) =>
+      !source.redacted && source.kind === "message" ? [source.messageId] : [],
+    ),
+  );
+  if (!citedFacts.ok) return citedFacts;
+  const requests = await addSimilarFactsInTx(
+    tx,
+    principal,
+    [request],
+    ({ recipientParticipantId }) =>
+      recipientParticipantId === principal.participantId,
+  );
+  return requests.ok
+    ? {
+        ok: true as const,
+        value: {
+          request: requests.value[0] ?? request,
+          response,
+          citedFacts: citedFacts.value,
+          ...reader,
+        },
+      }
+    : requests;
+}
+
+async function answerWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: AnswerKnowledgeInputRecord,
+) {
+  const answered = await answerKnowledgeRequestInTx(tx, principal, input);
+  if (
+    !answered.ok ||
+    principal.kind !== "machine" ||
+    answered.value._tag !== "Answered"
+  )
+    return answered;
+  const { value } = answered.value;
+  const keptFact = await findKeptFactInTx(tx, value.messageId);
+  if (!keptFact.ok) return keptFact;
+  if (keptFact.value === null) return answered;
+  const { memoryId, endsAt, conversationId, question } = keptFact.value;
+  const facts = await findFactsForQuestionsInTx(
+    tx,
+    [{ id: value.knowledgeRequestId, conversationId, question }],
+    memoryId,
+  );
+  return facts.ok
+    ? {
+        ok: true as const,
+        value: {
+          _tag: "Answered" as const,
+          value: {
+            ...value,
+            keptFact: { memoryId, endsAt },
+            similarFacts: facts.value.get(value.knowledgeRequestId) ?? [],
+          },
+        },
+      }
+    : facts;
+}
+
+type AnswerParties = ReadonlyMap<ParticipantId, AnswerPartyRecord>;
+
+const UNREADABLE_PARTY = {
+  displayName: "Former participant",
+  kind: "human",
+  primaryProvider: null,
+  ownerDisplayName: null,
+} as const;
+
+function partyOf(parties: AnswerParties, participantId: ParticipantId) {
+  return parties.get(participantId) ?? { participantId, ...UNREADABLE_PARTY };
+}
+
+const toReader = (
+  party: AnswerPartyRecord,
+): PendingAnswer["readers"][number] => ({
+  ...party,
+  side: party.kind === "external_contact" ? "outside" : "member",
+});
+
+function toNamedPeople(
+  parties: AnswerParties,
+  participantIds: readonly ParticipantId[],
+  count: number = participantIds.length,
+) {
+  const people = participantIds.flatMap((id) => {
+    const party = parties.get(id);
+    return party === undefined ? [] : [toReader(party)];
+  });
+  return { people, moreCount: count - people.length };
+}
+
+function toReaders(
+  parties: AnswerParties,
+  readerParticipantIds: readonly ParticipantId[],
+  includeWhatGoesOut: boolean,
+): Pick<PendingAnswer, "readers" | "moreReaderCount"> {
+  if (!includeWhatGoesOut)
+    return {
+      readers: readerParticipantIds.map((id) => toReader(partyOf(parties, id))),
+    };
+  const { people, moreCount } = toNamedPeople(parties, readerParticipantIds);
+  return { readers: people, moreReaderCount: moreCount };
+}
+
+type TextsAfterQuestion = ReadonlyMap<string, TextAfterQuestionRecord>;
+
+function toAlsoWrote(
+  parties: AnswerParties,
+  texts: TextsAfterQuestion | undefined,
+  pendingAnswerId: string,
+): Pick<PendingAnswer, "alsoWrote"> {
+  if (texts === undefined) return {};
+  const text = texts.get(pendingAnswerId);
+  if (text === undefined) return { alsoWrote: null };
+  const { writerParticipantId, messageId, threadRootMessageId, chat } = text;
+  return {
+    alsoWrote: {
+      agent: partyOf(parties, writerParticipantId),
+      messageId,
+      threadRootMessageId,
+      chat,
+    },
+  };
+}
+
+function toPendingAnswer(
+  item: PendingAnswerRecord,
+  parties: AnswerParties,
+  includeWhatGoesOut: boolean,
+  texts: TextsAfterQuestion | undefined,
+): PendingAnswer {
+  return {
+    id: item.id,
+    knowledgeRequestId: item.knowledgeRequestId,
+    chat: item.chat,
+    agent: partyOf(parties, item.agentParticipantId),
+    asker: {
+      ...partyOf(parties, item.askerParticipantId),
+      side: item.askerSide,
+    },
+    question: item.question,
+    purpose: item.purpose,
+    askedAt: item.askedAt.toISOString(),
+    expiresAt: item.expiresAt.toISOString(),
+    outcome: item.outcome,
+    answer: item.answer,
+    note: item.note,
+    uncertainties: item.uncertainties,
+    asOfAt: item.asOfAt.toISOString(),
+    sources: item.sources.map((source) => {
+      if (source.kind !== "message") return source;
+      const { senderParticipantId, postedAt, ...rest } = source;
+      return {
+        ...rest,
+        senderDisplayName:
+          senderParticipantId === null
+            ? null
+            : partyOf(parties, senderParticipantId).displayName,
+        postedAt: postedAt === null ? null : postedAt.toISOString(),
+      };
+    }),
+    ...toReaders(parties, item.readerParticipantIds, includeWhatGoesOut),
+    ...toAlsoWrote(parties, texts, item.id),
+    mayPermitWorkspace: item.mayPermitWorkspace,
+    blockedBy: item.blockedBy,
+    seenKey: item.seenKey,
+    waitsSince: item.waitsSince.toISOString(),
+  };
+}
+
+function toPendingMessage(
+  item: PendingMessageRecord,
+  parties: AnswerParties,
+  extras: HeldMessageExtrasRecord | undefined,
+  texts: TextsAfterQuestion | undefined,
+): PendingMessage {
+  return {
+    id: item.id,
+    chat: item.chat,
+    agent: partyOf(parties, item.agentParticipantId),
+    asker: {
+      ...partyOf(parties, item.askerParticipantId),
+      side: item.askerSide,
+    },
+    reason: item.reason,
+    askerText: item.askerText,
+    askerTextAt: item.askerTextAt?.toISOString() ?? null,
+    answer: item.answer,
+    ...(item.dataBlocks.length ? { dataBlocks: item.dataBlocks } : {}),
+    filenames: item.filenames,
+    expiresAt: item.expiresAt.toISOString(),
+    newerTextAt: item.newerTextAt?.toISOString() ?? null,
+    ...toReaders(parties, item.readerParticipantIds, extras !== undefined),
+    ...toAlsoWrote(parties, texts, item.id),
+    ...(extras === undefined
+      ? {}
+      : {
+          goesOut: {
+            senderHarness: extras.senderHarness,
+            mentions: toNamedPeople(
+              parties,
+              extras.mentionParticipantIds,
+              extras.mentionCount,
+            ),
+            mentionsAfterChange: toNamedPeople(
+              parties,
+              extras.mentionParticipantIdsAfterChange,
+            ),
+            isAlsoInChannel: extras.isAlsoInChannel,
+          },
+        }),
+    mayPermitWorkspace: item.mayPermitWorkspace,
+    blockedBy: item.blockedBy,
+    seenKey: item.seenKey,
+    waitsSince: item.waitsSince.toISOString(),
+  };
+}
+
+const toHeldFile = (
+  file: HeldFileRecord,
+): ListHeldFilesResponse["files"][number] => {
+  if (file.kind === "closed") {
+    const { kind: _, ...closed } = file;
+    return { type: "closed_file", ...closed };
+  }
+  const { kind: _, picture, ...facts } = file;
+  return {
+    type: "artefact_ref",
+    ...facts,
+    ...(picture === null ? {} : { picture }),
+  };
+};
+
+async function readPendingAnswersInTx(
+  tx: RlsTx,
+  limit: number,
+  {
+    includeMessages = false,
+    includeWhatGoesOut = false,
+    includeAlsoWrote = false,
+  }: Omit<ListPendingAnswersInput, "limit">,
+): Promise<Result<ListPendingAnswersResponse, PendingAnswerDbFailure>> {
+  const found = await listPendingAnswersInTx(tx, limit + 1);
+  if (!found.ok) return found;
+  const held = includeMessages
+    ? await listPendingMessagesInTx(tx, limit + 1)
+    : undefined;
+  if (held?.ok === false) return held;
+  const items = found.value.slice(0, limit);
+  const waiting = held?.value.slice(0, limit) ?? [];
+  const extras = includeWhatGoesOut
+    ? await readHeldMessageExtrasInTx(
+        tx,
+        waiting.map(({ id }) => id),
+      )
+    : undefined;
+  if (extras?.ok === false) return extras;
+  const messages =
+    extras === undefined
+      ? waiting
+      : waiting.filter(({ id }) => extras.value.has(id));
+  const texts = includeAlsoWrote
+    ? await findTextsAfterQuestionInTx(
+        tx,
+        [...items, ...messages].map(({ id }) => id),
+      )
+    : undefined;
+  if (texts?.ok === false) return texts;
+  const parties = await loadAnswerPartiesInTx(tx, [
+    ...[...(texts?.value.values() ?? [])].map(
+      ({ writerParticipantId }) => writerParticipantId,
+    ),
+    ...[...(extras?.value.values() ?? [])].flatMap(
+      ({ mentionParticipantIds }) => mentionParticipantIds,
+    ),
+    ...[...items, ...messages].flatMap((item) => [
+      item.agentParticipantId,
+      item.askerParticipantId,
+      ...item.readerParticipantIds,
+    ]),
+    ...items
+      .flatMap((item) => item.sources)
+      .flatMap((source) =>
+        source.kind === "message" && source.senderParticipantId !== null
+          ? [source.senderParticipantId]
+          : [],
+      ),
+  ]);
+  if (!parties.ok) return parties;
+  return {
+    ok: true,
+    value: {
+      items: items.map((item) =>
+        toPendingAnswer(item, parties.value, includeWhatGoesOut, texts?.value),
+      ),
+      ...(held === undefined
+        ? {}
+        : {
+            messages: messages.map((item) =>
+              toPendingMessage(
+                item,
+                parties.value,
+                extras?.value.get(item.id),
+                texts?.value,
+              ),
+            ),
+          }),
+      hasMore: found.value.length > limit || (held?.value.length ?? 0) > limit,
+    },
+  };
+}
+
+async function readAnswerPermissionsInTx(
+  tx: RlsTx,
+  agentParticipantId: ParticipantId | null,
+): Promise<Result<ListAnswerPermissionsResponse, PendingAnswerDbFailure>> {
+  const found = await listAnswerPermissionsInTx(tx, agentParticipantId);
+  if (!found.ok) return found;
+  const parties = await loadAnswerPartiesInTx(
+    tx,
+    found.value.flatMap(({ guestParticipantId, chatParticipantIds }) => [
+      ...(guestParticipantId === null ? [] : [guestParticipantId]),
+      ...chatParticipantIds,
+    ]),
+  );
+  if (!parties.ok) return parties;
+  return {
+    ok: true,
+    value: {
+      items: found.value.map((item) => ({
+        id: item.id,
+        agentParticipantId: item.agentParticipantId,
+        audience: item.audience,
+        chat: item.chat,
+        guest:
+          item.guestParticipantId === null
+            ? null
+            : partyOf(parties.value, item.guestParticipantId),
+        chatMembers: item.chatParticipantIds.map((id) =>
+          partyOf(parties.value, id),
+        ),
+        chatMemberCount: item.chatParticipantCount,
+        grantedAt: item.grantedAt.toISOString(),
+      })),
+    },
+  };
+}
+
 function createKnowledgeRepositoryScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
@@ -2938,7 +3819,7 @@ function createKnowledgeRepositoryScope(
     askKnowledge: (command) =>
       runDbCall(
         () =>
-          askKnowledgeInTx(rlsTx, principal, {
+          askWithFactsInTx(rlsTx, principal, {
             conversationId: command.conversationId,
             recipientParticipantId: command.recipientParticipantId,
             question: command.question,
@@ -2948,6 +3829,7 @@ function createKnowledgeRepositoryScope(
             followUpAllowed: command.followUpAllowed,
             persistencePreference: command.persistencePreference,
             expiresInSeconds: command.expiresInSeconds,
+            hasUsualTime: command.hasUsualTime,
             idempotencyKey: command.idempotencyKey,
           }),
         mapKnowledgeMutationFailure,
@@ -2956,7 +3838,7 @@ function createKnowledgeRepositoryScope(
     listKnowledgeRequests: (query) =>
       runDbCall(
         () =>
-          listKnowledgeRequestsInTx(rlsTx, principal, {
+          listQuestionsWithFactsInTx(rlsTx, principal, {
             role: query.role,
             status: query.status,
             conversationId: query.conversationId,
@@ -2968,15 +3850,14 @@ function createKnowledgeRepositoryScope(
 
     getKnowledgeRequest: (query) =>
       runDbCall(
-        () =>
-          getKnowledgeRequestInTx(rlsTx, principal, query.knowledgeRequestId),
+        () => getQuestionWithFactsInTx(rlsTx, principal, query),
         mapKnowledgeQueryFailure,
       ),
 
     answerKnowledge: (command) =>
       runDbCall(
         () =>
-          answerKnowledgeRequestInTx(rlsTx, principal, {
+          answerWithFactsInTx(rlsTx, principal, {
             knowledgeRequestId: command.knowledgeRequestId,
             outcome: command.outcome,
             answer: command.answer,
@@ -2996,6 +3877,76 @@ function createKnowledgeRepositoryScope(
               }
             : outcome,
         ),
+      ),
+
+    listHeldFiles: ({ pendingAnswerId }) =>
+      runDbCall(
+        async (): Promise<
+          Result<ListHeldFilesResponse, PendingAnswerDbFailure>
+        > => {
+          const found = await listHeldFilesInTx(rlsTx, pendingAnswerId);
+          return found.ok
+            ? { ok: true, value: { files: found.value.map(toHeldFile) } }
+            : found;
+        },
+        mapKnowledgeMutationFailure,
+      ),
+
+    listPendingAnswers: ({ limit, ...include }) =>
+      runDbCall(
+        () =>
+          readPendingAnswersInTx(
+            rlsTx,
+            limit ?? DEFAULT_PENDING_ANSWER_LIMIT,
+            include,
+          ),
+        mapKnowledgeMutationFailure,
+      ),
+
+    decidePendingAnswer: (input) =>
+      Effect.gen(function* () {
+        const idempotencyKey = yield* parseInputId(
+          parseIdempotencyKey(input.idempotencyKey),
+        );
+        const { outboxId, ...decided } = yield* runDbCall(
+          () =>
+            decidePendingAnswerInTx(rlsTx, {
+              pendingAnswerId: input.pendingAnswerId,
+              decision: input.decision,
+              answer: input.answer ?? null,
+              always: input.always ?? null,
+              seenKey: input.seenKey,
+              idempotencyKey,
+            }),
+          mapKnowledgeMutationFailure,
+        );
+        return {
+          outboxId,
+          response: { ...decided, decidedAt: decided.decidedAt.toISOString() },
+        };
+      }),
+
+    listAnswerPermissions: ({ agentParticipantId }) =>
+      Effect.gen(function* () {
+        const agentId =
+          agentParticipantId === undefined
+            ? null
+            : yield* parseInputId(parseParticipantId(agentParticipantId));
+        return yield* runDbCall(
+          () => readAnswerPermissionsInTx(rlsTx, agentId),
+          mapKnowledgeMutationFailure,
+        );
+      }),
+
+    endAnswerPermission: ({ permissionId }) =>
+      runDbCall(
+        () => endAnswerPermissionInTx(rlsTx, permissionId),
+        mapKnowledgeMutationFailure,
+      ).pipe(
+        Effect.map(({ id, endedAt }) => ({
+          permissionId: id,
+          endedAt: endedAt.toISOString(),
+        })),
       ),
 
     cancelKnowledgeRequest: (command) =>
@@ -3363,7 +4314,13 @@ function createMemoryRepositoryScope(
 
     getMemory: (query) =>
       runDbCall(
-        () => getMemoryInTx(rlsTx, principal, query.memoryId),
+        () =>
+          getMemoryInTx(
+            rlsTx,
+            principal,
+            query.memoryId,
+            readsFacts(principal, query),
+          ),
         mapMemoryQueryFailure,
       ),
 
@@ -3371,6 +4328,7 @@ function createMemoryRepositoryScope(
       runDbCall(
         () =>
           listMemoriesInTx(rlsTx, principal, {
+            includeFact: readsFacts(principal, query),
             filters: query.filters,
             limit: query.limit,
             cursor:
@@ -3559,6 +4517,7 @@ export function makeSemanticSearchService(
       runDbCall(
         () =>
           searchMemories(rlsDb, principal, {
+            includeFact: readsFacts(principal, query),
             text: query.text,
             filters: query.filters,
             limit: query.limit,
@@ -3663,7 +4622,7 @@ export function makeAgentConnectStoreLayer(
       ),
     } as const;
   };
-  const decodeContact = Schema.decodeUnknownSync(ContactSummarySchema);
+  const decodeContact = Schema.decodeUnknownSync(ManagedContactSchema);
   const contacts = async (tx: RlsTx) => {
     const result = await listContactsInTx(tx);
     if (!result.ok) return result;
@@ -3674,6 +4633,7 @@ export function makeAgentConnectStoreLayer(
           ...c,
           createdAt: c.createdAt.toISOString(),
           hardExpiresAt: c.hardExpiresAt?.toISOString() ?? null,
+          leftAt: c.leftAt?.toISOString() ?? null,
         }),
       ),
     } as const;
@@ -3762,6 +4722,7 @@ export function makeAgentConnectStoreLayer(
             ...contact,
             createdAt: contact.createdAt.toISOString(),
             hardExpiresAt: contact.hardExpiresAt?.toISOString() ?? null,
+            leftAt: contact.leftAt?.toISOString() ?? null,
           }),
         };
       }),

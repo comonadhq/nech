@@ -3,12 +3,15 @@ import {
   parseCreatedInvitation,
   parseRedemption,
 } from "../../src/lib/contacts-model";
+import { READY_AFTER_MS } from "../../src/lib/decision-guard";
 import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type Page } from "@playwright/test";
-const SUPABASE_URL =
-  process.env.NECH_E2E_SUPABASE_URL ?? "http://127.0.0.1:55321";
-const SERVICE_ROLE_KEY = process.env.NECH_E2E_SUPABASE_SERVICE_ROLE_KEY ?? "";
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 export function isRecord(
   value: unknown,
 ): value is Readonly<Record<string, unknown>> {
@@ -19,15 +22,18 @@ export async function createSupabaseUser(
   email: string,
   password: string,
 ): Promise<string> {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
-    method: "POST",
-    headers: {
-      apikey: SERVICE_ROLE_KEY,
-      authorization: `Bearer ${SERVICE_ROLE_KEY}`,
-      "content-type": "application/json",
+  const response = await fetch(
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/admin/users`,
+    {
+      method: "POST",
+      headers: {
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
+        authorization: `Bearer ${stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY")}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ email, password, email_confirm: true }),
     },
-    body: JSON.stringify({ email, password, email_confirm: true }),
-  });
+  );
   const body: unknown = await response.json();
   if (!response.ok || !isRecord(body) || typeof body.id !== "string") {
     throw new Error(
@@ -42,11 +48,11 @@ export async function signInPasswordToken(
   password: string,
 ): Promise<string> {
   const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/token?grant_type=password`,
     {
       method: "POST",
       headers: {
-        apikey: SERVICE_ROLE_KEY,
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
         "content-type": "application/json",
       },
       body: JSON.stringify({ email, password }),
@@ -67,12 +73,12 @@ export async function signInPasswordToken(
 
 export async function deleteSupabaseUser(userId: string): Promise<void> {
   const response = await fetch(
-    `${SUPABASE_URL}/auth/v1/admin/users/${userId}`,
+    `${stackSetting("NECH_E2E_SUPABASE_URL")}/auth/v1/admin/users/${userId}`,
     {
       method: "DELETE",
       headers: {
-        apikey: SERVICE_ROLE_KEY,
-        authorization: `Bearer ${SERVICE_ROLE_KEY}`,
+        apikey: stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY"),
+        authorization: `Bearer ${stackSetting("NECH_E2E_SUPABASE_SERVICE_ROLE_KEY")}`,
       },
     },
   );
@@ -80,11 +86,28 @@ export async function deleteSupabaseUser(userId: string): Promise<void> {
     throw new Error("Test user cleanup failed with " + response.status);
 }
 
+async function waitForEndOfMotion(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(
+      document
+        .getAnimations()
+        .filter(
+          ({ effect, playState }) =>
+            playState === "running" &&
+            Number.isFinite(effect?.getComputedTiming().endTime),
+        )
+        .map(({ finished }) => finished),
+    );
+  });
+}
+
 export async function assertZeroAxeViolations(
   page: Page,
   label: string,
 ): Promise<void> {
   await expect(page).toHaveTitle(/\S/);
+  await waitForEndOfMotion(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
     .analyze();
@@ -109,6 +132,72 @@ export async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
+export const PLACE_IS_STEADY_MS = 900;
+export async function press(button: Locator): Promise<void> {
+  await expect(button).toBeEnabled();
+  await button.scrollIntoViewIfNeeded();
+  await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
+  await button.click();
+}
+export async function holdLateClickGuard(page: Page): Promise<void> {
+  await page.addInitScript((guardMs) => {
+    const start = window.setTimeout.bind(window);
+    const hold = (run: () => void, ms?: number) =>
+      start(run, ms === guardMs ? guardMs * 1_000 : ms);
+    Object.assign(window, { setTimeout: hold });
+  }, READY_AFTER_MS);
+}
+export const WAITS_AFTER_CLOSE_MS = [0, 20, 50, 100, 250] as const;
+export async function pressSoonAfter(
+  first: Locator,
+  second: Locator,
+  waitMs: number,
+): Promise<void> {
+  const next = await second.elementHandle();
+  await first.evaluate(
+    async (element, { other, wait }) => {
+      if (element instanceof HTMLElement) element.click();
+      if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+      if (other instanceof HTMLElement) other.click();
+    },
+    { other: next, wait: waitMs },
+  );
+}
+export async function holdPageData(page: Page, path: string) {
+  const asked = Promise.withResolvers<void>();
+  const goOn = Promise.withResolvers<void>();
+  const arrived = Promise.withResolvers<void>();
+  await page.route(
+    ({ pathname, searchParams }) =>
+      pathname === path && searchParams.has("_rsc"),
+    async (route) => {
+      const headers = route.request().headers();
+      if (
+        headers["next-router-prefetch"] !== undefined ||
+        headers["next-router-segment-prefetch"] !== undefined
+      ) {
+        await route.continue();
+        return;
+      }
+      asked.resolve();
+      await goOn.promise;
+      try {
+        await route.fulfill({ response: await route.fetch() });
+      } finally {
+        arrived.resolve();
+      }
+    },
+  );
+  return {
+    asked: asked.promise,
+    letGo: async () => {
+      goOn.resolve();
+      await arrived.promise;
+      await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    },
+  };
+}
+
 export async function openWorkspacePage(
   page: Page,
   destination: string,
@@ -128,9 +217,19 @@ export async function openWorkspacePage(
 export async function openAccountMenu(page: Page) {
   await page.getByRole("button", { name: "Account menu" }).click();
 }
+export const waitUntilReady = (control: Locator) =>
+  expect(async () => {
+    const isReady = await control.evaluate((node) =>
+      Object.keys(node).some((key) => key.startsWith("__reactFiber")),
+    );
+    expect(isReady).toBe(true);
+  }).toPass();
 export async function signOut(page: Page) {
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
+}
+export async function leaveBeforeSessionEnds(page: Page) {
+  await page.goto("about:blank");
 }
 export function randomClientAddress(): string {
   return `10.${randomInt(256)}.${randomInt(256)}.${randomInt(1, 255)}`;
@@ -205,9 +304,11 @@ async function createWorkspace(
     async function login(page: Page, suffix = "channels/general") {
       const path = "/w/" + slug + "/" + suffix;
       await page.goto(webOrigin + "/login?next=" + encodeURIComponent(path));
+      const signIn = page.getByRole("button", { name: "Sign in" });
+      await waitUntilReady(signIn);
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password").fill(password);
-      await page.getByRole("button", { name: "Sign in" }).click();
+      await signIn.click();
       await page.waitForURL((url) => url.pathname === path.split("?")[0]);
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     }
@@ -278,7 +379,9 @@ async function createWorkspace(
     invite,
   };
 }
-async function endRoutes(context: BrowserContext): Promise<void> {
+async function endRoutes(
+  context: Pick<BrowserContext, "pages" | "unrouteAll">,
+): Promise<void> {
   await Promise.all(
     [context, ...context.pages()].map((owner) =>
       owner.unrouteAll({ behavior: "ignoreErrors" }),
@@ -286,25 +389,50 @@ async function endRoutes(context: BrowserContext): Promise<void> {
   );
 }
 
-export async function closeContext(context: BrowserContext): Promise<void> {
-  await endRoutes(context);
-  await context.close();
+const waitingCloses = new Map<object, Error>();
+const failedCloses: unknown[] = [];
+
+export async function closeContext(
+  context: Pick<BrowserContext, "pages" | "unrouteAll" | "close">,
+): Promise<void> {
+  waitingCloses.set(
+    context,
+    new Error("This close of a browser context did not end"),
+  );
+  try {
+    await endRoutes(context);
+    await context.close();
+  } catch (error) {
+    failedCloses.push(error);
+  } finally {
+    waitingCloses.delete(context);
+  }
 }
 
 export const test = base.extend<{
   board: Awaited<ReturnType<typeof createWorkspace>>;
+  closesOfThisTest: void;
 }>({
+  closesOfThisTest: [
+    async ({ browserName: _browserName }, use) => {
+      waitingCloses.clear();
+      failedCloses.length = 0;
+      await use();
+      const [problem] = [...failedCloses, ...waitingCloses.values()];
+      if (problem !== undefined) throw problem;
+    },
+    { auto: true },
+  ],
   page: async ({ page }, use) => {
     await use(page);
     await endRoutes(page.context());
   },
   board: async ({ baseURL }, use) => {
     expect(baseURL).toBe(webOrigin);
-    const sql = postgres(
-      process.env.NECH_E2E_ADMIN_DB_URL ??
-        "postgresql://postgres:postgres@127.0.0.1:55322/postgres",
-      { max: 2, prepare: false },
-    );
+    const sql = postgres(stackSetting("NECH_TEST_ADMIN_DB_URL"), {
+      max: 2,
+      prepare: false,
+    });
     const users: string[] = [];
     try {
       await use(await createWorkspace(sql, users));
@@ -371,6 +499,7 @@ export function pauseChannel(board: Board, conversationId: string) {
 }
 
 import type { GetBillingResponseDto } from "@nech/contracts/schemas";
+import { stackSetting } from "../../../../tooling/stack-settings";
 export function signStripeEvent(
   payload: Readonly<Record<string, unknown>>,
   nowSec: number,

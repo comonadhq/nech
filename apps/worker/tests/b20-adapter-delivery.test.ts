@@ -4,6 +4,7 @@ import {
   decide,
 } from "../../../packages/db/tests/b19-approvals-sql.test";
 import { createHash, randomUUID } from "node:crypto";
+import { TELEGRAM_REPLIES_OFF } from "@nech/contracts";
 import { authorizeWorkerOutbox, parseOutboxId } from "@nech/auth";
 import {
   consumeAdapterLinkCode,
@@ -23,6 +24,8 @@ import {
   renderAdapterApproval,
   createWorkerDb,
   createAdapterDeliveryRuntime,
+  createProcessRuntime,
+  createRlsProcessLayer,
 } from "@nech/runtime";
 import {
   emailFixture as fixture,
@@ -32,6 +35,8 @@ import {
 import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
 import {
   adapterApp,
+  botToken,
+  localTelegram,
   provision,
   receiver,
 } from "../../api/tests/b20-adapter-doors.test";
@@ -112,6 +117,75 @@ test("[control:b20-adapter-fanout] expansion respects pause, quiet windows and a
       expect(await job.expand()).toEqual([]);
     } finally {
       await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
+      await db.close();
+    }
+  }));
+test("[control:adapter-notices-go-on] notices go out with the newest bot token while Telegram sends no replies", () =>
+  fixture(async (f) => {
+    const { db, post, secretCipher, adapterId } = await setup(f, "telegram");
+    const provider = await receiver();
+    provider.reply.body = JSON.stringify({
+      ok: true,
+      result: { message_id: 43 },
+    });
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(f.db, {
+        secretCipher,
+        telegram: {
+          providerSend: async (origin, request) =>
+            request.path.endsWith("/setWebhook")
+              ? { status: 400, headers: {}, body: Buffer.from("{}") }
+              : localTelegram(origin, request),
+        },
+      }),
+    );
+    const worker = createAdapterDeliveryRuntime(db, {
+      cipher: secretCipher,
+      ca: provider.cert,
+      telegramOriginOverride: provider.url,
+      buildResendEmailBody,
+      buildSendMessageBody,
+      replyTokenMac,
+      callbackMac,
+      buildReplyAddress,
+      buildCallbackData,
+      enqueue: async () => {},
+    });
+    const send = async () => {
+      const [adapterDeliveryId] = await (await post()).expand();
+      if (!adapterDeliveryId) throw Error("No adapter delivery");
+      const { status } = {
+        status: null,
+        ...(await worker.runAdapterDelivery({
+          workspaceId: f.ws,
+          adapterDeliveryId,
+        })),
+      };
+      return [status, provider.requests.at(-1)?.path];
+    };
+    try {
+      await f.admin`update private.adapter_credentials set revoked_at=now() where workspace_id=${f.ws} and purpose='telegram_secret_token'`;
+      const [first, path] = await send();
+      expect(first).toBe("sent");
+      const token = botToken(/^\/bot(\d+):/.exec(path ?? "")?.[1]);
+      expect(
+        must(
+          await runtime.runSetAdapterCredential(f.human, {
+            adapterId,
+            purpose: "telegram_bot_token",
+            secret: token,
+          }),
+        ),
+      ).toEqual({ outcome: TELEGRAM_REPLIES_OFF });
+      provider.reply.body = JSON.stringify({
+        ok: true,
+        result: { message_id: 44 },
+      });
+      expect(await send()).toEqual(["sent", "/bot" + token + "/sendMessage"]);
+    } finally {
+      await f.admin`delete from public.adapters where workspace_id=${f.ws}`;
+      await runtime.dispose();
+      await provider.close();
       await db.close();
     }
   }));

@@ -3,33 +3,25 @@
 import type { GetRetentionResponseDto } from "@nech/contracts/schemas";
 import { Button, Input, Label } from "@nech/ui";
 import { retentionBound } from "../../lib/compliance-model";
-
-export const RETENTION_WINDOWS: readonly (keyof Pick<
-  GetRetentionResponseDto,
-  | "revokedBlobRetentionDays"
-  | "deletedMessageRetentionDays"
-  | "aiUsageRetentionDays"
-  | "auditRetentionDays"
->)[] = [
-  "revokedBlobRetentionDays",
-  "deletedMessageRetentionDays",
-  "aiUsageRetentionDays",
-  "auditRetentionDays",
-];
+import {
+  listDeletedForGood,
+  RETENTION_WINDOWS,
+} from "../../lib/retention-change";
+import { DangerQuestion } from "./danger-question";
+import type { RetentionSave } from "./use-retention-save";
 
 export function RetentionTabPanel({
   retention,
-  draft,
-  setDraft,
+  change,
   busy,
   onSave,
 }: {
   readonly retention: GetRetentionResponseDto;
-  readonly draft: Readonly<Record<string, string>>;
-  readonly setDraft: (next: Readonly<Record<string, string>>) => void;
+  readonly change: RetentionSave;
   readonly busy: boolean;
-  readonly onSave: () => Promise<void>;
+  readonly onSave: (mayDelete: boolean) => void;
 }) {
+  const { question } = change;
   return (
     <div className="space-y-3">
       <p>Plan: {retention.plan}</p>
@@ -42,15 +34,44 @@ export function RetentionTabPanel({
               type="number"
               min={b?.min}
               max={b?.max}
-              value={draft[k] ?? ""}
-              onChange={(e) => setDraft({ ...draft, [k]: e.target.value })}
+              readOnly={change.isRunning}
+              value={change.readText(k)}
+              onChange={(e) => change.type(k, e.target.value)}
             />
           </Label>
         );
       })}
-      <Button disabled={busy} onClick={() => void onSave()}>
+      <Button
+        disabled={busy && !change.isRunning}
+        data-pending={change.isRunning ? "" : undefined}
+        onKeyDown={(event) => {
+          if (event.repeat) event.preventDefault();
+        }}
+        onClick={() => {
+          if (change.mayStart()) onSave(false);
+        }}
+      >
         Save retention
       </Button>
+      <DangerQuestion
+        isOpen={question !== null}
+        title="Delete older data for good?"
+        text="Nech starts in about one minute, and nobody can bring this data back."
+        keepLabel="Keep the data"
+        dangerLabel="Delete and save"
+        isRunning={busy}
+        onKeep={change.close}
+        onConfirm={() => onSave(true)}
+      >
+        <ul className="list-disc space-y-1 pl-5">
+          {(question === null
+            ? []
+            : listDeletedForGood(question.fields, question.values)
+          ).map((words) => (
+            <li key={words}>{words}</li>
+          ))}
+        </ul>
+      </DangerQuestion>
     </div>
   );
 }

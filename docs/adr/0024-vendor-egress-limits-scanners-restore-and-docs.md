@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-17
 Supersedes: none
 Amends: 0004, 0008, 0010, 0012, 0018, 0023
-Amended by: 0025, 0034, 0046
+Amended by: 0025, 0034, 0046, 0061
 
 ## Context
 
@@ -68,6 +68,13 @@ In production, `scan-artefact-version` refuses to start with no scanner URL. The
 The caps of the scan task and the scan sweep go from 60 s to 360 s. A remote scan takes a lease of 300 s, so the scan of a 100 MiB ZIP ends inside one lease.
 Two sweeps can overlap, and the leases keep them apart.
 
+The machine of the scanner has 2 GB, and one virus list needs 1 GB (added on 2026-12-25).
+
+- ClamAV loads a new list in place of the old one. A scan of that time waits, and `/health` answers `503` for less than 1 minute.
+- The start script watches ClamAV and the HTTP server. When one of them ends, the script ends with a failure, and Fly starts the machine again.
+- An image without the main list or the daily list does not build. Without this rule, ClamAV starts with a small part of the signatures and calls an old virus clean.
+- The end of each release asks the scanner. A scanner that stays down makes the release red.
+
 ### D4. Call AI Gateway behind a circuit breaker that records provider_error
 
 `VercelGatewayAiModel` calls `generateText` with `Output` through `createGateway`. It is the `AiModel` of `InternalAiLive` when `AI_GATEWAY_API_KEY` is set.
@@ -103,11 +110,13 @@ A valid id of another machine gets an empty answer with `Fly-Replay: instance=<m
 A request that carries `Fly-Replay-Src` never replays again. With `FLY_MACHINE_ID` unset, the id stays a UUID.
 
 The `Dockerfile` holds no secret and builds `apps/api`. The file `infrastructure/fly/fly.toml` sets `primary_region = "lhr"` and `kill_timeout = 30`, and its probes call `/health` and `/ready` (amends `0004 D2`).
+Before a release changes a machine, Fly runs `check-first-picture.ts` in a temporary machine of the new image. When this image cannot draw a picture there, the release stops, and the present machines go on.
+The strategy is `rolling`, because it keeps the IDs of the machines, and each session ID names one. The strategies `canary` and `bluegreen` replace or add machines with new IDs. A session of a machine that is gone gets an error of the proxy and not the 404 that starts a new session.
 `pgvector` stays out of Release 1, and `0015 D4` keeps weighted FTS.
 
 ### D7. Answer readiness without secrets and log through one redacted logger
 
-`GET /health` answers 200 with `{ ok: true }`. `GET /ready` answers `{ ok, checks: { db, realtime, storage, draining } }` with 200 or 503. Both send `Cache-Control: no-store`.
+`GET /health` answers 200 with `{ ok: true }`. `GET /ready` answers `{ ok, checks: { db, realtime, storage, pictures, draining } }` with 200 or 503. Both send `Cache-Control: no-store`.
 `SIGTERM` or `SIGINT` sets `draining`. New requests then get 503 with `Retry-After: 1`, and the process stops after the in-flight requests end or 10 s pass.
 `apps/app` and `apps/web` add `/api/health` and `/api/ready`.
 

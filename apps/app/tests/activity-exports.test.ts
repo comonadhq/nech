@@ -1,3 +1,9 @@
+import { MAX_EXPORT_BINARY_BYTES } from "@nech/domain";
+import {
+  exportFailureWords,
+  exportGapWords,
+  exportsBeforeDeletionWords,
+} from "../src/lib/export-words";
 import { expect, spyOn, test } from "bun:test";
 import type {
   GetRetentionResponseDto,
@@ -91,6 +97,7 @@ function ownerTab(exports: ListWorkspaceExportsResponseDto["exports"]) {
   return exportsTab(
     createElement(ActivityClient, {
       workspaceSlug: "acme",
+      workspaceName: "Acme",
       viewerParticipantId: VIEWER,
       retention: RETENTION,
       initialExports: { exports },
@@ -162,5 +169,97 @@ test("[control:export-owner-buttons] an owner makes an export and downloads only
     ownerTab([{ ...READY, requestedByParticipantId: OTHER_OWNER }]),
   ).toEndWith(
     "Only the owner of the Workspace who made this export can download it.",
+  );
+});
+
+test("[control:export-failure-words] an owner reads why an export failed, and when an older one gives its space back", () => {
+  const ready = (expiresAt: string) => ({ status: "ready", expiresAt });
+  const failed = { status: "failed", expiresAt: null };
+  expect(
+    exportFailureWords("older_export_takes_space", [
+      failed,
+      ready("2027-01-03T10:00:00.000Z"),
+      ready("2027-01-01T23:30:00.000Z"),
+    ]),
+  ).toBe(
+    "An older export still takes the space. It ends on 1 January. Then make a new one.",
+  );
+  expect(exportFailureWords("older_export_takes_space", [failed])).toBe(
+    "An older export still took the space. Make a new one.",
+  );
+  expect(exportFailureWords("no_space", [])).toBe(
+    "Nech has no space for new files at this moment. Write to support@nech.ai.",
+  );
+  for (const code of [
+    "storage_unavailable",
+    "internal_error",
+    "new_code",
+    null,
+  ])
+    expect(exportFailureWords(code, [])).toBe(
+      "Nech could not make this export. Make a new one.",
+    );
+});
+
+const NOT_COMPLETE =
+  "This export is not complete. Some files did not fit, because an export holds about 100 MB of files.";
+const NAMES = "The file manifest.json in the ZIP names them.";
+
+test("[control:export-not-complete] an owner reads before the download that files are missing, and a complete export says nothing", () => {
+  expect(MAX_EXPORT_BINARY_BYTES).toBe(104_857_600);
+  expect(ownerTab([{ ...READY, binariesTruncated: true }])).toEndWith(
+    `${NOT_COMPLETE} ${NAMES} Download ZIP`,
+  );
+  expect(ownerTab([READY])).not.toContain("complete");
+  expect(
+    ownerTab([
+      {
+        ...READY,
+        binariesTruncated: true,
+        requestedByParticipantId: OTHER_OWNER,
+      },
+    ]),
+  ).toEndWith(
+    `${NOT_COMPLETE} Only the owner of the Workspace who made this export can download it.`,
+  );
+  expect(exportGapWords(READY, true)).toBeNull();
+  expect(
+    exportGapWords(
+      { ...READY, status: "expired", binariesTruncated: true },
+      true,
+    ),
+  ).toBeNull();
+});
+
+test("[control:deletion-export-gap] the question before a deletion says what this owner can download now", () => {
+  const now = Date.parse("2026-12-26T12:00:00.000Z");
+  const wordsOf = (
+    exports: Parameters<typeof exportsBeforeDeletionWords>[0],
+  ): string => exportsBeforeDeletionWords(exports, VIEWER, now);
+  const NONE =
+    "You have no export to download. If you want a copy, make one in Exports before that day.";
+  const gap = { ...READY, binariesTruncated: true };
+  const NOW = "Download it now. Nech deletes it on 31 December.";
+  const GAP = `Your export of 24 December is without some files. Nech deletes them too. ${NAMES} ${NOW}`;
+  const newer = { ...READY, createdAt: "2026-12-25T10:00:00.000Z" };
+  const ofOther = { ...newer, requestedByParticipantId: OTHER_OWNER };
+  expect(wordsOf([gap])).toBe(GAP);
+  expect(wordsOf([gap, newer])).toBe(
+    `Your export of 25 December is ready. ${NOW}`,
+  );
+  expect(wordsOf([gap, ofOther])).toBe(GAP);
+  expect(wordsOf([gap, { ...newer, status: "failed" }])).toBe(GAP);
+  for (const status of ["pending", "exporting"])
+    expect(wordsOf([gap, { ...newer, status, expiresAt: null }])).toBe(
+      "Your newest export is not ready yet. Look at Exports before that day.",
+    );
+  expect(wordsOf([])).toBe(NONE);
+  expect(wordsOf([ofOther])).toBe(NONE);
+  expect(wordsOf([{ ...gap, expiresAt: "2026-12-26T12:00:00.000Z" }])).toBe(
+    NONE,
+  );
+  expect(wordsOf("loads")).toBe("Nech looks at your exports.");
+  expect(wordsOf("unknown")).toBe(
+    "Nech cannot read your exports now. Look at Exports before you delete.",
   );
 });

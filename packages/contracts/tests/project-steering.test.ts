@@ -95,6 +95,7 @@ test("[control:project-presets] all clients have a recovery strategy and correct
       "bridge_required",
       "unverified",
       "native",
+      "scheduled",
     ]).toContain(preset.nativeWakeSupport);
   }
 });

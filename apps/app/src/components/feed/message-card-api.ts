@@ -1,10 +1,17 @@
 "use client";
 
-import type { TextBlockDto } from "@nech/contracts";
+import type { ClientMessageBlockDto } from "@nech/contracts";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
-import { complianceRequest, parseRedaction } from "../../lib/compliance-model";
-import { readApiError } from "../../lib/shared";
+import { parseRedaction } from "../../lib/compliance-model";
+import type { RedactionReason } from "../../lib/message-redaction";
+import {
+  LOOKUP_FAILED_WORDS,
+  parseMessageDeletionPreview,
+  type DeletedMessage,
+  type MessageDeletionPreview,
+} from "../../lib/message-deletion";
+import { readApiError, readJsonSafe } from "../../lib/shared";
 import {
   buildEditMessagePatchBody,
   parseDeleteMessageResponse,
@@ -20,47 +27,49 @@ export type MessageMutationResult =
       readonly message: string;
     };
 
+const REMOVAL_TIMEOUT_MS = 15_000;
+
+export type RedactionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly status: number | null };
+
 export async function submitMessageRedaction(params: {
   readonly workspaceSlug: string;
-  readonly expectedWorkspaceId?: string | undefined;
+  readonly expectedWorkspaceId: string;
   readonly messageId: string;
-  readonly reason: string;
-}): Promise<MessageMutationResult> {
+  readonly reason: RedactionReason;
+}): Promise<RedactionResult> {
   try {
-    await complianceRequest(
-      "/api/workspaces/" +
-        encodeURIComponent(params.workspaceSlug) +
-        "/compliance/messages/" +
-        params.messageId +
-        "/redact",
-      parseRedaction,
+    const response = await fetchWorkspaceApi(
+      `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/compliance/messages/${params.messageId}/redact`,
       {
         method: "POST",
+        cache: "no-store",
         headers: {
-          "Content-Type": "application/json",
-          ...(params.expectedWorkspaceId !== undefined
-            ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
-            : {}),
+          "content-type": "application/json",
+          [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId,
         },
         body: JSON.stringify({ reason: params.reason }),
+        signal: AbortSignal.timeout(REMOVAL_TIMEOUT_MS),
       },
     );
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      unauthorized: false,
-      message: err instanceof Error ? err.message : "Redaction failed",
-    };
+    if (!response.ok) return { ok: false, status: response.status };
+    return parseRedaction(await readJsonSafe(response)) === undefined
+      ? { ok: false, status: null }
+      : { ok: true };
+  } catch {
+    return { ok: false, status: null };
   }
 }
+
+const SAVE_TIMEOUT_MS = 30_000;
 
 export async function submitMessageEdit(params: {
   readonly workspaceSlug: string;
   readonly expectedWorkspaceId?: string | undefined;
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly explicitMentionIds: readonly string[];
 }): Promise<MessageMutationResult> {
@@ -69,6 +78,7 @@ export async function submitMessageEdit(params: {
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages`,
       {
         method: "PATCH",
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
         headers: {
           "content-type": "application/json",
           accept: "application/json",
@@ -116,17 +126,32 @@ export async function submitMessageEdit(params: {
     return {
       ok: false,
       unauthorized: false,
-      message: "Network error while saving edit.",
+      message:
+        "Nech does not know if your change is saved. Check your connection and try again.",
     };
   }
 }
+
+const NOT_DELETED_WORDS = "Nech could not delete the message. Try again.";
+const NO_ANSWER = {
+  ok: false,
+  unauthorized: false,
+  message:
+    "No answer from the server. Check your connection and try again. A second press is safe.",
+} as const satisfies MessageMutationResult;
+
+export type MessageDeleteResult =
+  | { readonly ok: true; readonly answer: DeletedMessage }
+  | Extract<MessageMutationResult, { readonly ok: false }>;
 
 export async function submitMessageDelete(params: {
   readonly workspaceSlug: string;
   readonly expectedWorkspaceId?: string | undefined;
   readonly conversationId: string;
   readonly messageId: string;
-}): Promise<MessageMutationResult> {
+  readonly filesToDelete?: readonly string[] | undefined;
+}): Promise<MessageDeleteResult> {
+  const { filesToDelete = [] } = params;
   try {
     const url = new URL(
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages`,
@@ -134,6 +159,10 @@ export async function submitMessageDelete(params: {
     );
     url.searchParams.set("conversationId", params.conversationId);
     url.searchParams.set("messageId", params.messageId);
+    if (filesToDelete.length > 0) {
+      url.searchParams.set("deleteFiles", "true");
+      url.searchParams.set("artefactIds", filesToDelete.join(","));
+    }
     const response = await fetchWorkspaceApi(url.toString(), {
       method: "DELETE",
       headers: {
@@ -142,36 +171,61 @@ export async function submitMessageDelete(params: {
           ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
           : {}),
       },
+      signal: AbortSignal.timeout(REMOVAL_TIMEOUT_MS),
     });
     if (response.status === 401) {
       return { ok: false, unauthorized: true };
     }
-    let payload: unknown;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = undefined;
-    }
+    const payload = await readJsonSafe(response);
     if (!response.ok) {
       return {
         ok: false,
         unauthorized: false,
-        message: readApiError(payload, "Unable to delete message."),
+        message:
+          response.status >= 500
+            ? NOT_DELETED_WORDS
+            : readApiError(payload, NOT_DELETED_WORDS),
       };
     }
-    if (parseDeleteMessageResponse(payload) === undefined) {
-      return {
-        ok: false,
-        unauthorized: false,
-        message: "Received an invalid delete response.",
-      };
-    }
-    return { ok: true };
+    const answer = parseDeleteMessageResponse(payload);
+    return answer === undefined ? NO_ANSWER : { ok: true, answer };
   } catch {
-    return {
-      ok: false,
-      unauthorized: false,
-      message: "Network error while deleting message.",
-    };
+    return NO_ANSWER;
   }
+}
+
+export async function lookUpMessageDeletion(params: {
+  readonly workspaceSlug: string;
+  readonly expectedWorkspaceId: string;
+  readonly conversationId: string;
+  readonly messageId: string;
+  readonly signal: AbortSignal;
+}): Promise<MessageDeletionPreview> {
+  const query = new URLSearchParams({
+    conversationId: params.conversationId,
+    messageId: params.messageId,
+  });
+  const response = await fetchWorkspaceApi(
+    `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages/deletion?${query}`,
+    {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        accept: "application/json",
+        [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId,
+      },
+      signal: params.signal,
+    },
+  );
+  if (response.status === 401) {
+    window.location.assign("/login");
+    throw new Error("Session expired.");
+  }
+  const preview = response.ok
+    ? parseMessageDeletionPreview(await readJsonSafe(response))
+    : undefined;
+  if (preview === undefined) {
+    throw new Error(LOOKUP_FAILED_WORDS);
+  }
+  return preview;
 }

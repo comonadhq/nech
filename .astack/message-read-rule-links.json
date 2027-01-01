@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/message-read-rule.md"],
+  "tests": ["packages/db/tests/message-read-rule.test.ts"],
+  "links": [
+    {
+      "criterion": "READ-SAME-01",
+      "controls": ["message-read-same", "message-read-members"]
+    },
+    {
+      "criterion": "READ-END-01",
+      "controls": ["message-read-end", "message-read-snapshot"]
+    },
+    {
+      "criterion": "READ-NULL-01",
+      "controls": [
+        "message-read-null",
+        "message-read-no-setting",
+        "message-read-changed-setting"
+      ]
+    },
+    { "criterion": "READ-ONCE-01", "controls": ["message-read-once"] }
+  ],
+  "exemptions": []
+}

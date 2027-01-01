@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-08
 Supersedes: none
 Amends: 0011, 0012
-Amended by: 0014, 0015, 0016, 0017
+Amended by: 0014, 0015, 0016, 0017, 0070
 
 ## Context
 
@@ -52,6 +52,8 @@ Normal `messages.send` accepts optional `artefactVersionIds` (up to 10 distinct 
 `append_message_in_tx` validates client `p_blocks` with `util.are_valid_client_text_blocks` (1..64 text blocks only, blocking forged `request_ref`, `handoff_ref`, or `artefact_ref`), calls `private.lock_and_verify_clean_artefact_versions_in_tx` (`FOR SHARE` in sorted `artefacts` -> `artefact_versions` order verifying `clean`, unrevoked, same-conversation, and `restricted_to_participant_id IS NULL`), and appends up to 10 server-built `artefact_ref` blocks (`{ type: "artefact_ref", artefactId, versionId, versionNumber, filename, detectedMimeType, sizeBytes, sha256 }`), widening live `kind = 'message'` storage cap to 74 blocks (1..64 text followed by 0..10 `artefact_ref`).
 Card metadata (`filename`, `detectedMimeType`, `sizeBytes`, `sha256`) is intentionally shared with conversation `messages:read` readers when attached, while byte download and content preview still require `artefacts:read` and live clean unrevoked status.
 `edit_message_in_tx` validates edited input as text-only, preserves existing `artefact_ref` blocks unchanged, and stores full `old.blocks` in `message_revisions` while `listMessageRevisionsInTx` and `MessageRevisionsDialog` parse and render stored block unions.
+
+`ADR 0070 D1` amends this decision. A Message with an Artefact Version can have an empty list of text blocks.
 
 ### D4. Build zero-dependency deterministic 100 MiB ZIP exports via single-tx atomic publication and B12 scanning
 

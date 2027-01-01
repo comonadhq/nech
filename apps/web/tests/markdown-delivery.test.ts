@@ -117,7 +117,7 @@ const copyOf = (path: PublicPath, detail: "full" | null = null) => ({
   type: "text/markdown; charset=utf-8",
   link: `<${SITE}${path}>; rel="canonical"`,
   vary: "Accept",
-  robots: null,
+  robots: "noindex",
   text: pageMarkdown(publicPage(path), detail),
 });
 
@@ -349,3 +349,13 @@ describe("[control:public-old-addresses] old addresses", () => {
     expect([response.status, getRedirectUrl(response)]).toEqual([301, target]);
   });
 });
+
+test.each(["/skill.md", "/skill/personal-agents.md"])(
+  "%s reaches its own static handler before the rewrite for page copies",
+  async (address) => {
+    expect(await targetOf(address, "text/markdown", "GET")).toBe(address);
+    expect((await throughConfig(address)).headers.get("x-robots-tag")).toBe(
+      "noindex",
+    );
+  },
+);

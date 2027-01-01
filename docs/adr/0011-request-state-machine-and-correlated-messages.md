@@ -54,6 +54,7 @@ A `workspace-admin` door `requests.adminCancel` (re-verified after caller partic
 `public.messages` adds `kind text NOT NULL DEFAULT 'message'` (`message`, `request`, `response`, `event`), `request_id`, `correlation_id`, and `causation_id`.
 Each new constraint uses `NOT VALID` followed by `VALIDATE CONSTRAINT`.
 Every participant create (`kind = 'request'`) and participant transition (`kind = 'response'` or `kind = 'event'` thread replies) posts a correlated message using namespaced server idempotency keys (`request-create:<id>`, `request-transition:<id>`) and chained `causation_id`.
+Nech keeps the form of its own message keys for itself.
 Each correlated message stores `[text, request_ref]` blocks and mentions the counterpart only when that counterpart is an active member, while system-worker expiry posts no message.
 
 `util.are_valid_request_message_blocks(jsonb, uuid)` enforces exact 2-element `[text, request_ref]` shapes and grants `EXECUTE` to all message-writing roles.

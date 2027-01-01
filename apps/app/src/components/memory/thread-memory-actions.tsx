@@ -24,7 +24,7 @@ import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { Check, Choice, useWorkspaceChrome } from "../workspace-chrome";
 import { CreateMemoryDialog } from "./create-memory-dialog";
 import { submitMemoryExtract } from "./memory-api";
-import { EMPTY_MEMORY_HEAD } from "./memory-model";
+import { describeThreadMessage, EMPTY_MEMORY_HEAD } from "./memory-model";
 
 export function ThreadMemoryActions({
   conversationId,
@@ -84,11 +84,7 @@ export function ThreadMemoryActions({
   const root = live[0];
   if (!root) return null;
 
-  const text = (item: WebConversationMessage) =>
-    item.blocks
-      .map((block) => (block.type === "text" ? block.text : ""))
-      .join(" ")
-      .trim();
+  const first = describeThreadMessage(root);
 
   return (
     <div
@@ -131,8 +127,8 @@ export function ThreadMemoryActions({
           destination={{ scope: "conversation", conversationId }}
           initial={{
             ...EMPTY_MEMORY_HEAD,
-            title: text(root).slice(0, 200),
-            body: text(root) || null,
+            title: first.name.slice(0, 200),
+            body: first.text || null,
             sources: [{ kind: "message", messageId: root.id }],
           }}
           onClose={() => setDialog(null)}
@@ -162,7 +158,9 @@ export function ThreadMemoryActions({
               <Check
                 key={item.id}
                 label={
-                  formatSenderName(item) + " · " + text(item).slice(0, 100)
+                  formatSenderName(item) +
+                  " · " +
+                  describeThreadMessage(item).name.slice(0, 100)
                 }
                 checked={selected.includes(item.id)}
                 disabled={selected.length >= 50 && !selected.includes(item.id)}

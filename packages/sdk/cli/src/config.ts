@@ -45,6 +45,7 @@ type ConfigFileRead = Result<Config, CliFailure>;
 export function configPath(env: Environment): string {
   return (
     env.NECH_CONFIG_PATH ||
+    (env.NECH_CONFIG_DIR && join(env.NECH_CONFIG_DIR, "config.json")) ||
     join(
       env.XDG_CONFIG_HOME ||
         (process.platform === "win32" && env.APPDATA) ||
@@ -173,12 +174,19 @@ export function readConfig(
   }
 }
 export function saveConfig(path: string, config: Config, rename = renameSync) {
+  savePrivateJson(path, config, rename);
+}
+export function savePrivateJson(
+  path: string,
+  value: unknown,
+  rename = renameSync,
+) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temp = path + "." + crypto.randomUUID();
   const fd = openSync(temp, "wx", 0o600);
   try {
     try {
-      writeFileSync(fd, JSON.stringify(config) + "\n");
+      writeFileSync(fd, JSON.stringify(value) + "\n");
       fsyncSync(fd);
     } finally {
       closeSync(fd);
@@ -199,7 +207,8 @@ export function resolveAuth(
   const profile = Object.hasOwn(file.value.profiles, name)
     ? file.value.profiles[name]
     : undefined;
-  const url = flags.apiUrl ?? env.NECH_API_URL ?? profile?.apiUrl;
+  const url =
+    flags.apiUrl ?? env.NECH_API_URL ?? env.NECH_URL ?? profile?.apiUrl;
   const workspaceId =
     flags.workspace ?? env.NECH_WORKSPACE_ID ?? profile?.workspaceId;
   const token = env.NECH_TOKEN ?? profile?.token;

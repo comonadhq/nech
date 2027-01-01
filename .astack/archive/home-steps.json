@@ -1,0 +1,461 @@
+{
+  "version": 1,
+  "change": "home-steps",
+  "base": "def54ab86983c98e02af2002997931d471def39d",
+  "scope": [
+    {
+      "path": ".astack/archive/temporary-objects.json",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": ".astack/home-steps-links.json",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": ".astack/proof/home-steps.json",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": ".astack/proof/temporary-objects.json",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/api/tests/b02-agent-reports.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-instructions.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/app/src/components/home/report-detail.tsx",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/app/src/components/rich-message/rich-inline.tsx",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "docs/adr/0041-home-shows-one-row-for-each-task-of-an-ai.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B22.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "formal/ReportSteps.cfg",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "formal/ReportSteps.tla",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-report.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "HOME-STEPS-04"
+    },
+    {
+      "path": "packages/contracts/src/report-start.ts",
+      "obligation": "HOME-STEPS-03"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-inline.ts",
+      "obligation": "HOME-STEPS-03"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-links.ts",
+      "obligation": "HOME-STEPS-03"
+    },
+    {
+      "path": "packages/contracts/src/rich-text.ts",
+      "obligation": "HOME-STEPS-03"
+    },
+    {
+      "path": "packages/contracts/tests/agent-report.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/db/src/agent-reports.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/db/src/report-histories.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/db/tests/b02-agent-reports.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/db/tests/b22-report-steps.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "HOME-STEPS-04"
+    },
+    {
+      "path": "packages/domain/tests/agent-reports.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/domain/tests/waiting-items.test.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "HOME-STEPS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HOME-STEPS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B22.md",
+    "aggregate": {
+      "path": "packages/domain/src/agent-reports.ts",
+      "symbol": "AgentReport"
+    },
+    "terms": [
+      "Agent Report",
+      "Report Step",
+      "Thread",
+      "Message",
+      "Participant"
+    ],
+    "invariants": [
+      {
+        "name": "Each tagged Message that the read took is in exactly one step",
+        "modelRef": "EachReportIsInOneStep"
+      },
+      {
+        "name": "Each silence of the AI of 6 hours has a name in the answer",
+        "modelRef": "EachSilenceOfTheAiIsNamed"
+      },
+      {
+        "name": "No step hides a silence",
+        "modelRef": "NoStepHidesASilence"
+      },
+      {
+        "name": "The stage has one of its ten fixed values",
+        "modelRef": "TheStageIsNeverANamedStep"
+      },
+      {
+        "name": "A named step keeps the last fixed stage",
+        "modelRef": "ANamedStepKeepsTheStage"
+      },
+      {
+        "name": "An answer without the older replies says so",
+        "modelRef": "AShortAnswerSaysSo"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/home-steps-links.json",
+      "criteria": [
+        "HOME-STEPS-01",
+        "HOME-STEPS-02",
+        "HOME-STEPS-03",
+        "HOME-STEPS-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0064-home-can-ask-for-the-steps-of-each-task.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the server finds the replies of a page of tasks, reads the start of each one, and folds them into steps and silences.",
+    "callersKnow": [
+      "An answer has the steps only when the caller asks with includeSteps.",
+      "The stage has its ten fixed values in each answer.",
+      "isComplete is false when the Thread has more replies than the read took."
+    ],
+    "deletionTest": "Without the fold on the server, each client reads all Messages of 50 Threads and repeats the rule of the silence.",
+    "alternatives": [
+      {
+        "name": "A table of steps",
+        "rejectedBecause": "It copies facts that the Messages already hold."
+      },
+      {
+        "name": "The new tag in the field stage",
+        "rejectedBecause": "An open old tab refuses the answer, and its Home shows an error."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/report-histories.ts",
+          "symbol": "listReportRepliesInTx"
+        },
+        "modelAction": "StartRead"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-reports.ts",
+          "symbol": "foldTaskMessages"
+        },
+        "modelAction": "TakeMessage"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-reports.ts",
+          "symbol": "classifyAgentReport"
+        },
+        "modelAction": "ReadStage"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/agent-reports.ts",
+          "symbol": "addReportHistories"
+        },
+        "modelAction": "Answer"
+      }
+    ],
+    "omitted": [
+      "The text of a Message. The tests of the contracts compare the short reader with the parser on usual forms and on 20,000 random texts.",
+      "The access. The read rule of Messages decides it in the database, and a test has the callers.",
+      "Two AIs in one Thread. A test of the domain has them."
+    ]
+  },
+  "model": {
+    "module": "formal/ReportSteps.tla",
+    "config": "formal/ReportSteps.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One task with at most 3 replies, a read of 2 replies, a silence of 2 ticks and a clock of 3 ticks."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachReportIsInOneStep",
+      "EachSilenceOfTheAiIsNamed",
+      "NoStepHidesASilence",
+      "TheStageIsNeverANamedStep",
+      "ANamedStepKeepsTheStage",
+      "AShortAnswerSaysSo"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "TakeMessage",
+      "original": "isLate == IsActive(message) /\\ activeAt # Nobody /\\ message.at - activeAt >= Gap",
+      "replacement": "isLate == FALSE",
+      "defect": "S01: A silence of 6 hours that the answer does not name",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSilenceOfTheAiIsNamed"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "TakeMessage",
+      "original": "isSame == isOpen /\\ ~isLate /\\ ~IsOfPerson(message) /\\ steps[count].kind = message.kind",
+      "replacement": "isSame == ~IsOfPerson(message) /\\ steps[count].kind = message.kind",
+      "defect": "S02: A step that goes on over a silence, so its line is solid",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStepHidesASilence"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "TakeMessage",
+      "original": "steps[count].rounds + 1",
+      "replacement": "steps[count].rounds",
+      "defect": "S03: A second report of the same step that nobody counts",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachReportIsInOneStep"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "ReadStage",
+      "original": "stage' = IF newest \\in Fixed THEN newest",
+      "replacement": "stage' = IF newest \\in Fixed \\cup Named THEN newest",
+      "defect": "S04: A new tag in the old field, which an open old tab refuses",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheStageIsNeverANamedStep"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "ReadStage",
+      "original": "stage' = IF newest \\in Fixed THEN newest ELSE IF fixed \\in Final THEN \"START\" ELSE fixed",
+      "replacement": "stage' = IF newest \\in Fixed THEN newest ELSE \"START\"",
+      "defect": "S05: A named step that takes the task back to its start",
+      "expect": {
+        "kind": "invariant",
+        "name": "ANamedStepKeepsTheStage"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "StartRead",
+      "original": "isComplete' = hasAll",
+      "replacement": "isComplete' = TRUE",
+      "defect": "S06: An answer without the older replies that looks complete",
+      "expect": {
+        "kind": "invariant",
+        "name": "AShortAnswerSaysSo"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "StartRead",
+      "original": "activeAt' = IF hasAll THEN 0 ELSE Nobody",
+      "replacement": "activeAt' = 0",
+      "defect": "S07: A silence between the first Message and a reply, over replies that nobody read",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSilenceOfTheAiIsNamed"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "TakeMessage",
+      "original": "activeAt' = IF IsActive(message) THEN message.at ELSE activeAt",
+      "replacement": "activeAt' = IF IsActive(message) \\/ IsOfPerson(message) THEN message.at ELSE activeAt",
+      "defect": "S08: The tag of a person that ends a silence of the AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSilenceOfTheAiIsNamed"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "TakeMessage",
+      "original": "isSame == isOpen /\\ ~isLate /\\ ~IsOfPerson(message) /\\ steps[count].kind = message.kind",
+      "replacement": "isSame == isOpen /\\ ~isLate /\\ steps[count].kind = TagOf(message)",
+      "defect": "S09: The tag of a person that makes the step of the AI longer, so its line hides a silence",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoStepHidesASilence"
+      }
+    },
+    {
+      "file": "formal/ReportSteps.tla",
+      "action": "Answer",
+      "original": "steps[Len(steps)].last >= activeAt + Gap",
+      "replacement": "FALSE",
+      "defect": "S10: A silence that goes on at the last report of a person, and the answer does not name it",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSilenceOfTheAiIsNamed"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the fold for one task, and the tests prove a page of tasks.",
+    "The times of the read come from one busy development machine."
+  ]
+}

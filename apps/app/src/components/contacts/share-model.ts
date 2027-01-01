@@ -1,5 +1,6 @@
 import {
   describeGrantScopes,
+  nameMessageFiles,
   type CreateInvitationInputDto,
 } from "@nech/contracts";
 import {
@@ -72,6 +73,7 @@ export interface ShareForm {
   readonly extraScopes: readonly ShareScope[];
   readonly expiresInSeconds: ShareExpiryOption;
   readonly requireApproval: boolean;
+  readonly aisAnswerAlone: boolean;
   readonly note: string;
 }
 
@@ -89,6 +91,7 @@ export function createShareForm(input: {
     extraScopes: [],
     expiresInSeconds: "604800",
     requireApproval: true,
+    aisAnswerAlone: false,
     note: "",
   };
 }
@@ -196,6 +199,7 @@ export function buildShareInput(
     ...window,
     scopes: CONTACT_SCOPE_OPTIONS.filter((scope) => granted.includes(scope)),
     requireApproval: form.requireApproval,
+    ...(form.aisAnswerAlone ? { aisAnswerAlone: true } : {}),
     expiresInSeconds: seconds,
     credentialTtlSeconds: seconds,
     ...(note ? { note } : {}),
@@ -249,7 +253,7 @@ export function describeGuestView(
       return `The guest sees ${selected}, and each Thread that starts after ${entry}.`;
     }
     case "channel_all":
-      return "The guest sees each message and file in this channel, old and new.";
+      return "The guest sees each message in this channel with its files, old and new. The guest also sees each file that a person or another guest uploads here.";
     default: {
       const unreachable: never = form.mode;
       return unreachable;
@@ -285,7 +289,7 @@ export function shareThreadRootsOf(
       const preview =
         text?.type === "text"
           ? text.text.slice(0, 80)
-          : `Message ${message.sequence}`;
+          : nameMessageFiles(message.blocks) || `Message ${message.sequence}`;
       return {
         id: message.id,
         label: `${formatSenderName(message)} · ${preview}`,

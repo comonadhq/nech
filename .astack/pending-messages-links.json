@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B02.md"],
+  "tests": [
+    "apps/api/tests/b19-realtime.test.ts",
+    "apps/api/tests/pending-answers.test.ts",
+    "apps/app/e2e/pending-answers.spec.ts",
+    "apps/app/e2e/share-flow.spec.ts",
+    "apps/app/tests/pending-answers.test.ts",
+    "apps/app/tests/share-model.test.ts",
+    "packages/db/tests/pending-messages-removal.test.ts",
+    "packages/db/tests/pending-messages-ways.test.ts",
+    "packages/db/tests/pending-messages.test.ts",
+    "packages/db/tests/random-ways.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "REPLY-GUEST-01",
+      "controls": [
+        "pending-message-waits",
+        "pending-message-law",
+        "pending-message-hidden-root",
+        "pending-message-next",
+        "pending-message-next-far",
+        "pending-message-places",
+        "pending-message-two-outsiders",
+        "pending-message-expired-guest",
+        "pending-message-edit",
+        "pending-message-edit-approved",
+        "pending-message-edit-root",
+        "pending-message-edit-thread",
+        "pending-message-webhook",
+        "pending-message-share-notice",
+        "pending-message-old-api",
+        "pending-message-open-question"
+      ]
+    },
+    {
+      "criterion": "REPLY-FREE-01",
+      "controls": ["pending-message-waits"]
+    },
+    {
+      "criterion": "REPLY-AFTER-NO-01",
+      "controls": [
+        "pending-message-after-no",
+        "pending-message-refused",
+        "pending-message-refused-words",
+        "pending-message-own-question",
+        "pending-message-own-declined"
+      ]
+    },
+    {
+      "criterion": "REPLY-DECIDE-01",
+      "controls": [
+        "pending-message-decide",
+        "pending-message-always",
+        "pending-message-files",
+        "pending-message-file-again",
+        "pending-message-gone",
+        "pending-message-ends",
+        "pending-message-live",
+        "pending-message-journey",
+        "pending-message-removal-question",
+        "pending-message-removal-asker",
+        "pending-message-removal-below",
+        "pending-message-removal-old"
+      ]
+    },
+    {
+      "criterion": "REPLY-LOOP-01",
+      "controls": [
+        "pending-message-once",
+        "pending-message-tools",
+        "pending-message-a2a"
+      ]
+    },
+    {
+      "criterion": "REPLY-SHARE-01",
+      "controls": [
+        "pending-message-share",
+        "pending-message-share-door",
+        "pending-message-share-form",
+        "pending-message-share-journey"
+      ]
+    },
+    {
+      "criterion": "REPLY-PAGE-01",
+      "controls": ["pending-message-card", "pending-message-words"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b19-realtime-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b19-realtime.test.ts."
+    },
+    {
+      "control": "pending-answer-tools",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-lost-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-a2a",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-doors",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-journey",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/pending-answers.spec.ts."
+    },
+    {
+      "control": "pending-answer-permit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/pending-answers.spec.ts."
+    },
+    {
+      "control": "pending-answer-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/pending-answers.spec.ts."
+    },
+    {
+      "control": "b13-e2e-share-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-stop-link",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-stop-guest",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-share-hidden",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-harness",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-formats",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "b13-e2e-axe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/share-flow.spec.ts."
+    },
+    {
+      "control": "pending-answer-card",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-reach",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-why",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-limits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-hidden",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-blocked",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-hidden-sources",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-result",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-names",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-empty",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-permissions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-end",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-parse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "b13-share-start-values",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/share-model.test.ts."
+    }
+  ]
+}

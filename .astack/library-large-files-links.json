@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/large-files.md"],
+  "tests": [
+    "apps/app/tests/library-upload.test.ts",
+    "apps/app/e2e/library-files.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LIBRARY-FILE-WAY-01",
+      "controls": [
+        "library-file-arrives",
+        "library-file-small",
+        "library-file-refused",
+        "library-file-refused-choice",
+        "library-file-texts",
+        "library-file-workspaces",
+        "library-file-answers",
+        "library-file-first-end",
+        "library-e2e-send",
+        "library-e2e-row",
+        "library-e2e-return",
+        "library-e2e-broken",
+        "library-e2e-keyboard",
+        "library-e2e-open-phone",
+        "library-e2e-elsewhere"
+      ]
+    },
+    {
+      "criterion": "LIBRARY-FILE-STOP-01",
+      "controls": [
+        "library-file-stop",
+        "library-file-stop-late",
+        "library-file-sign-out",
+        "library-file-signed-out",
+        "library-file-person",
+        "library-e2e-stop",
+        "library-e2e-stop-late",
+        "library-e2e-sign-out"
+      ]
+    },
+    {
+      "criterion": "LIBRARY-FILE-ONCE-01",
+      "controls": [
+        "library-file-unknown",
+        "library-file-remove",
+        "library-file-doubt",
+        "library-file-no-doubt",
+        "library-e2e-unknown",
+        "library-e2e-closed",
+        "library-e2e-gone-chat"
+      ]
+    },
+    {
+      "criterion": "LIBRARY-FILE-ORIGINAL-01",
+      "controls": ["library-original", "library-e2e-original"]
+    }
+  ],
+  "exemptions": []
+}

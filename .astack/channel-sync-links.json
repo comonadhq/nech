@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/channel-sync.md"],
+  "tests": [
+    "packages/protocols/tests/channel-sync.test.ts",
+    "packages/sdk/cli/tests/channel-sync.test.ts",
+    "packages/db/tests/channel-sync.test.ts",
+    "apps/api/tests/channel-sync.test.ts",
+    "apps/worker/tests/channel-sync.test.ts",
+    "apps/app/tests/channel-sync.test.ts",
+    "apps/app/tests/channel-sync-credentials.test.tsx",
+    "apps/app/e2e/channel-sync.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SYNC-01",
+      "controls": [
+        "sync-protocol",
+        "sync-cli",
+        "sync-doors",
+        "sync-linear",
+        "sync-note",
+        "sync-audience",
+        "sync-draft",
+        "sync-visibility",
+        "sync-secret",
+        "sync-responses"
+      ]
+    },
+    {
+      "criterion": "SYNC-02",
+      "controls": [
+        "sync-policy",
+        "sync-queue",
+        "sync-composer",
+        "sync-history",
+        "sync-owner"
+      ]
+    },
+    {
+      "criterion": "SYNC-03",
+      "controls": ["sync-live", "sync-retry"]
+    }
+  ],
+  "exemptions": []
+}

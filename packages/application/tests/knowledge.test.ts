@@ -306,6 +306,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
                   nextCursor: null,
                 }),
               updateParticipantProfile: () => Effect.succeed(sampleProfile),
+              describeAgent: () => Effect.succeed(sampleProfile),
               renameAgent: () => Effect.succeed(sampleProfile),
               adminUpdateParticipantProfile: () =>
                 Effect.succeed(sampleProfile),
@@ -365,6 +366,14 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
                   reason: "knowledge request expired",
                 });
               },
+              listHeldFiles: () => Effect.succeed({ files: [] }),
+              listPendingAnswers: () =>
+                Effect.succeed({ items: [], hasMore: false }),
+              decidePendingAnswer: () =>
+                Effect.fail(new InvalidInput({ reason: "unused", issues: [] })),
+              listAnswerPermissions: () => Effect.succeed({ items: [] }),
+              endAnswerPermission: () =>
+                Effect.fail(new InvalidInput({ reason: "unused", issues: [] })),
               cancelKnowledgeRequest: (cmd) => {
                 knowledgeTxCommitted += 1;
                 return Effect.succeed({
@@ -400,6 +409,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
           followUpAllowed: true,
           persistencePreference: "none",
           expiresInSeconds: 300,
+          hasUsualTime: true,
           idempotencyKey: must(parseIdempotencyKey("k-contact-ask")),
         });
       }).pipe(
@@ -534,6 +544,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
             new StorageUnavailable({ reason: "transient failure" }),
           );
         },
+        endDueMessages: (limit) => Effect.succeed(limit + 1),
       }),
       Layer.succeed(KnowledgeSweepEnvironment, {
         nowMs: () => 1_700_000_050_000,
@@ -555,6 +566,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
       busy: 1,
       notDue: 0,
       alreadyTerminal: 1,
+      messagesEnded: 3,
       stoppedBy: "drained",
     });
     expect(pageCalls).toEqual([
@@ -588,6 +600,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
           }),
         expireKnowledgeRequest: () =>
           Effect.succeed<ExpireKnowledgeRequestOutcome>({ kind: "expired" }),
+        endDueMessages: () => Effect.succeed(0),
       }),
       Layer.succeed(KnowledgeSweepEnvironment, {
         nowMs: () => {

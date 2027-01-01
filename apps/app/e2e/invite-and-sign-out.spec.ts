@@ -6,6 +6,7 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   field,
+  leaveBeforeSessionEnds,
   signOut,
   test,
   webOrigin,
@@ -186,8 +187,9 @@ test("[control:sign-out-one-device] a sign-out ends the session of this browser,
       phone.getByRole("button", { name: "Account menu" }),
     ).toContainText("Alice Owner");
 
+    await leaveBeforeSessionEnds(phone);
     await board.sql`delete from auth.sessions where user_id = ${board.alice.user}::uuid`;
-    await phone.reload();
+    await phone.goto(board.url);
     await expect(phone).toHaveURL((url) => url.pathname === "/login");
   } finally {
     await closeContext(phoneContext);

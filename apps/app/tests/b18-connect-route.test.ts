@@ -18,7 +18,12 @@ import {
   createClientLimiter,
   CONNECT_TOKEN_HEADER,
   CONNECT_TOKEN_PATTERN,
+  INVITATION_UNAVAILABLE,
 } from "../src/lib/connect-route";
+import {
+  INTERNAL_CLIENT_IP_HEADER,
+  INTERNAL_CLIENT_IP_SIG_HEADER,
+} from "../src/lib/client-ip-attestation";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 
 const origin = getCanonicalWebOrigin();
@@ -250,16 +255,18 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
     ),
   ).toBeUndefined();
   await withPublicApi([0], async (calls) => {
-    expect(await getConnectManifest(token)).toEqual({
-      status: 503,
-      retryAfter: null,
-      body: {
-        error: {
-          code: "STORAGE_UNAVAILABLE",
-          message: "Connect service temporarily unavailable",
+    expect(await getConnectManifest(token, { headers: new Headers() })).toEqual(
+      {
+        status: 503,
+        retryAfter: null,
+        body: {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message: "Connect service temporarily unavailable",
+          },
         },
       },
-    });
+    );
     expect(calls).toHaveLength(1);
   });
   const bounded = createClientLimiter({
@@ -314,9 +321,14 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
       fetchManifest: getConnectManifest,
     });
     for (let i = 0; i < 20; i++)
-      expect((await page(token, "read")).status).toBe(200);
+      expect(
+        (await page(token, { headers: new Headers({ "x-real-ip": "read" }) }))
+          .status,
+      ).toBe(200);
     time = 2000;
-    expect(await page(token, "read")).toEqual({
+    expect(
+      await page(token, { headers: new Headers({ "x-real-ip": "read" }) }),
+    ).toEqual({
       status: 429,
       retryAfter: "58",
       body: {
@@ -325,7 +337,10 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
     });
     expect(calls).toHaveLength(41);
     time = 60000;
-    expect((await page(token, "read")).status).toBe(200);
+    expect(
+      (await page(token, { headers: new Headers({ "x-real-ip": "read" }) }))
+        .status,
+    ).toBe(200);
     expect(calls).toHaveLength(42);
   });
   const forwarded = new Headers({ "x-forwarded-for": "first, last" });
@@ -333,6 +348,53 @@ test("[control:b18-connect-manifest-bff] relay only valid reads and limit page a
   forwarded.set("x-real-ip", "direct");
   expect(clientKeyOf(forwarded)).toBe("direct");
   expect(clientKeyOf(new Headers())).toBe("unknown");
+});
+
+test("[control:connect-guest-address] each call for a guest carries the signed address of this guest", async () => {
+  const original = globalThis.fetch;
+  const before = process.env.NECH_INTERNAL_CLIENT_IP_SECRET;
+  const seen: (readonly [string, string | null, boolean])[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      seen.push([
+        new URL(String(input)).pathname.split("/").at(-1) ?? "",
+        headers.get(INTERNAL_CLIENT_IP_HEADER),
+        headers.has(INTERNAL_CLIENT_IP_SIG_HEADER),
+      ]);
+      return Response.json(INVITATION_UNAVAILABLE, { status: 404 });
+    },
+    { preconnect: original.preconnect },
+  );
+  const readPage = createConnectManifestReader({
+    limiter: () => 0,
+    fetchManifest: getConnectManifest,
+  });
+  const visit = async (address: string) => {
+    await GET(manifestRequest(address), context(token));
+    await readPage(token, {
+      headers: new Headers({ "x-real-ip": address }),
+    });
+    await POST(redeemRequest(address), context(token));
+  };
+  try {
+    process.env.NECH_INTERNAL_CLIENT_IP_SECRET =
+      "connect-client-address-secret-of-32-characters";
+    await visit("203.0.113.61");
+    await visit("no address");
+    delete process.env.NECH_INTERNAL_CLIENT_IP_SECRET;
+    await visit("203.0.113.62");
+  } finally {
+    globalThis.fetch = original;
+    if (before === undefined) delete process.env.NECH_INTERNAL_CLIENT_IP_SECRET;
+    else process.env.NECH_INTERNAL_CLIENT_IP_SECRET = before;
+  }
+  const calls = ["manifest", "manifest", "manifest", "redeem"];
+  expect(seen).toEqual([
+    ...calls.map((call) => [call, "203.0.113.61", true] as const),
+    ...calls.map((call) => [call, null, false] as const),
+    ...calls.map((call) => [call, null, false] as const),
+  ]);
 });
 
 test("[control:b18-connect-redeem-bff] refuse cross-origin, malformed, oversized and excess writes before the API", async () => {

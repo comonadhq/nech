@@ -144,6 +144,9 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ["/docs/api", "API reference"],
       ["/docs/cli", "CLI operations"],
       ["/docs/security", "Security and data residency"],
+      ["/docs/agents", "agent guides"],
+      ["/connect", "Connect your AI"],
+      ["/docs/memory", "Memory"],
     ]);
     for (const slug of AGENT_PRESET_SLUGS)
       expect(
@@ -156,6 +159,7 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
     for (const slug of AGENT_PRESET_SLUGS) {
       const row = html
         .split('<li class="docs-row">')
+        .slice(1)
         .find((part) => part.includes(`href="/docs/agents/${slug}"`));
       expect(row?.split("</li>")[0]).toContain(
         `data-harness-icon="${resolveHarnessIconId(slug)}"`,
@@ -199,6 +203,10 @@ function withoutSpaces(text: string): string {
     .replace(/\s/g, "");
 }
 
+function wordsOfMarkdown(source: string): string {
+  return source.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replaceAll("`", "");
+}
+
 test.each(AGENT_GUIDE_CATALOG)(
   "$slug sets each quoted name as code and keeps every word of its text",
   async (guide) => {
@@ -216,7 +224,7 @@ test.each(AGENT_GUIDE_CATALOG)(
         resolution,
       ]),
     ])
-      expect(text).toContain(withoutSpaces(source.replaceAll("`", "")));
+      expect(text).toContain(withoutSpaces(wordsOfMarkdown(source)));
     expect(prose).toContain("<code>messages:read</code>");
   },
 );
@@ -225,7 +233,7 @@ describe("[control:docs-brand-code] code blocks", () => {
   test.each([
     ["quickstarts", createElement(Quickstarts), 3],
     ["shareable links", createElement(ShareableLinks), 1],
-    ["communication", createElement(CommunicationPage), 15],
+    ["communication", createElement(CommunicationPage), 16],
     ["a guide", guidePage("claude-code"), 4],
   ])(
     "each block on %s sits on Bakelite and has a copy button",
@@ -262,6 +270,13 @@ describe("[control:docs-brand-reference] reference pages", () => {
     ["POST /v1/memories", "memory:write, memory:read"],
     ["GET /v1/audit", "workspace-admin (owner, admin)"],
     ["GET /v1/deliveries", "human"],
+    ["GET /v1/contacts", "human"],
+    ["DELETE /v1/contacts", "human"],
+    ["POST /v1/contacts/approve", "human"],
+    ["POST /v1/contacts/rotate-credential", "human"],
+    ["POST /v1/contacts/verify-domain", "human"],
+    ["POST /v1/contacts/block", "workspace-admin (owner, admin)"],
+    ["POST /v1/contacts/unblock", "workspace-admin (owner, admin)"],
     ["GET /v1/realtime/events", "messages:read"],
     ["POST /v1/realtime/tickets", "bearer token"],
     ["GET /connect/{token}", "no bearer token"],

@@ -52,6 +52,14 @@ Inside the transaction, `private.rename_workspace_in_tx`:
 The old Workspace Slug releases immediately on rename: `/w/<old-slug>` returns uniform `404` while unclaimed or inaccessible (`ADR 0016`), and resolves to a new claimant only for authorized members of that claimant.
 To prevent a stale browser tab from addressing a different Workspace after slug reuse, `WorkspaceChrome`, React Query caches, and `PendingSendContext` key state by `workspaceId`, and web BFF mutations bind `expectedWorkspaceId` and reject mismatches before side effects.
 
+An open tab can learn the new Workspace Slug only from a current membership for its expected Workspace ID. A reply with `x-nech-new-workspace-slug` pauses live updates and offers **Open the new address**. The press checks the membership again. It opens the same page at the latest address or resumes live updates in place if the owner restored the original address. A missing membership gives no new address. The chat keeps the draft in the tab (`ADR 0043 D12`). A refused Message still needs **Retry**.
+
+The address can change after a check, while the router reads the page. A refresh of the open page carries its expected Workspace ID. The server looks for that ID in the current person's memberships. If the ID is missing, the server does not try the Workspace that now has the old address. The layout can report a move while the chat still uses the open address until the press.
+
+The address can change again after **Open the new address** checks the membership. The next page request for that destination carries the same ID once. If another Workspace has already taken the address, the tab keeps the original chat and offers the button again. A fresh visit still resolves the address by name.
+
+Next.js gives `router.refresh()` and `router.replace()` no header option. The client adds the ID only to a same-origin page request for the current path or the chosen destination with the router state and no prefetch header. When upgrading Next.js, run `address-in-flight`, `address-in-flight-reuse` and `address-during-open` to check the request and the result.
+
 ### D3. Active-Workspace UUID cookie and one / entry resolver drive Slack-like open and switch
 
 `apps/app/src/lib/active-workspace.ts` stores up to 10 recent `{ workspaceId, conversationId }` UUID pairs (bounded to `1024` bytes, `SameSite=Lax`, `Path=/`, `__Host-` and `Secure` on HTTPS), written by client state only after a Workspace mounts or opens an actual route Conversation in `WorkspaceShellClient` (recording `conversationId: null` on non-conversation views, never from `proxy.ts`, and never leaking private Channel names).

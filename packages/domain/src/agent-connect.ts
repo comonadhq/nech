@@ -256,6 +256,7 @@ export const CreateInvitationInputSchema = Schema.Struct({
       Schema.isMaxLength(50),
     ),
   ),
+  aisAnswerAlone: Schema.optionalKey(Schema.Boolean),
   requireApproval: Schema.optionalKey(Schema.Boolean),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(
@@ -276,8 +277,10 @@ export const CreateInvitationInputSchema = Schema.Struct({
     ),
   ),
 });
+const { aisAnswerAlone: _onlyAPersonDecides, ...shareLinkFields } =
+  CreateInvitationInputSchema.fields;
 export const CreateShareLinkMcpInputSchema = Schema.Struct({
-  ...CreateInvitationInputSchema.fields,
+  ...shareLinkFields,
   accessMode: Schema.optionalKey(Schema.Literal("web_view")),
   credentialTtlSeconds: Schema.optionalKey(
     Schema.Int.check(
@@ -400,6 +403,9 @@ export const RedeemInvitationResponseSchema = Schema.Union([
     contactStatus: ContactStatusSchema,
   }),
 ]);
+export const LeaveContactResponseSchema = Schema.Struct({
+  status: Schema.Literals(["left", "ended"]),
+});
 export const ContactSummarySchema = Schema.Struct({
   id: UuidStringSchema,
   participantId: UuidStringSchema,
@@ -414,6 +420,11 @@ export const ContactSummarySchema = Schema.Struct({
   domain: Schema.NullOr(Schema.String),
   domainStatus: DomainStatusSchema,
   createdAt: IsoUtcTimestampSchema,
+});
+export const ManagedContactSchema = Schema.Struct({
+  ...ContactSummarySchema.fields,
+  canReplaceCredential: Schema.optionalKey(Schema.Boolean),
+  leftAt: Schema.optionalKey(Schema.NullOr(IsoUtcTimestampSchema)),
 });
 export const ContactSelfSchema = Schema.Struct({
   ...ContactSummarySchema.fields,
@@ -451,7 +462,7 @@ export type RedeemInvitationInput = Schema.Schema.Type<
 export type RedeemInvitationResponse = Schema.Schema.Type<
   typeof RedeemInvitationResponseSchema
 >;
-export type ContactSummary = Schema.Schema.Type<typeof ContactSummarySchema>;
+export type ManagedContact = Schema.Schema.Type<typeof ManagedContactSchema>;
 export type ContactSelf = Schema.Schema.Type<typeof ContactSelfSchema>;
 export type ConnectLimits = Schema.Schema.Type<typeof ConnectLimitsSchema>;
 export function canonicalRedeemPayload(input: RedeemInvitationInput): string {

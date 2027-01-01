@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/server-timing.md"],
+  "tests": [
+    "apps/api/tests/server-timing.test.ts",
+    "apps/app/tests/shell-server-timing.test.ts",
+    "packages/db/tests/statement-timer.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TIMING-PARTS-01",
+      "controls": ["web-timing-parts", "web-timing-proxy", "api-timing-person"]
+    },
+    {
+      "criterion": "TIMING-PERSON-01",
+      "controls": [
+        "api-timing-nobody-else",
+        "web-timing-refusal",
+        "api-timing-late-fault"
+      ]
+    },
+    {
+      "criterion": "TIMING-OWN-01",
+      "controls": ["api-timing-own-statements", "db-timing-statement"]
+    },
+    {
+      "criterion": "TIMING-NUMBERS-01",
+      "controls": ["web-timing-only-numbers"]
+    }
+  ],
+  "exemptions": []
+}

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mcp-images.md"],
+  "tests": [
+    "packages/contracts/tests/mcp-instructions.test.ts",
+    "packages/domain/tests/member-onboarding.test.ts",
+    "apps/api/tests/mcp-instructions.test.ts",
+    "tests/agent-default-access.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "MCP-READ-01",
+      "controls": [
+        "mcp-member-channel",
+        "mcp-project-image",
+        "mcp-instructions",
+        "mcp-instructions-real-tools",
+        "mcp-instructions-arguments",
+        "mcp-instructions-member-scopes",
+        "agent-default-access",
+        "b02-oauth-prompts"
+      ]
+    },
+    {
+      "criterion": "MCP-SHARE-01",
+      "controls": [
+        "mcp-member-images",
+        "mcp-status-screenshot",
+        "mcp-instructions-file-scan",
+        "mcp-instructions-readers",
+        "mcp-instructions-thread-reply",
+        "b22-step-is-asked-for"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b02-member-multi-transport",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "b02-channel-enrollment",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-session",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-default-scopes",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-outside-tools",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-inbox",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-refused-question",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-private-channel",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-outside-claims",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-outside-answers",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    },
+    {
+      "control": "mcp-instructions-outside-question",
+      "kind": "regression",
+      "reason": "Existing coverage for other access and collaboration rules remains unchanged."
+    }
+  ]
+}

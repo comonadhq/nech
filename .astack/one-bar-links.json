@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/one-bar.spec.ts",
+    "apps/app/e2e/home-reports.spec.ts",
+    "apps/app/e2e/chat-head.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PHONE-BAR-01",
+      "controls": [
+        "one-bar",
+        "one-bar-focus",
+        "b22-e2e-one-home",
+        "chat-head-e2e-one-bar"
+      ]
+    },
+    {
+      "criterion": "PHONE-BAR-02",
+      "controls": ["one-bar", "one-bar-calm"]
+    },
+    {
+      "criterion": "PHONE-BAR-03",
+      "controls": ["one-bar-search"]
+    },
+    {
+      "criterion": "PHONE-BAR-04",
+      "controls": ["one-bar-height"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b02-home-groups",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-access",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-all-ai-needs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-filters",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-detail",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-reply-edited",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-live",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-answered",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-link",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-phone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-back-at-once",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-keyboard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-empty",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-ask",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b02-home-axe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-search-in-cached-list",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-filter-keeps-row",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-more-is-busy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-rows-in-view",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-band",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-filter-later-page",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-reply-is-kept",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-hidden-menu",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-moved-row",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-second-press",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-scroll-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-filter-focus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-whose-ai",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-back-to-place",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "b22-e2e-client",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/home-reports.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-space",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-long-name",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-menu",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-roles",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-tab-in-view",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-direct",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-first-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-turn",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-search",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-link",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-same-load",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-rename",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    },
+    {
+      "control": "chat-head-e2e-live",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-head.spec.ts."
+    }
+  ]
+}

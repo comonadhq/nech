@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B23.md"],
+  "tests": [
+    "apps/app/e2e/guest-keeps-messages.spec.ts",
+    "apps/app/tests/guest-keeps-messages.test.ts",
+    "apps/api/tests/b17-connect-routes.test.ts",
+    "apps/app/tests/b18-connect-route.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GUEST-KEEP-05",
+      "controls": [
+        "guest-message-once",
+        "guest-ai-once",
+        "guest-text-waits",
+        "guest-file-once",
+        "guest-send-once",
+        "guest-form-send",
+        "guest-asks-before-reload",
+        "guest-leave-question",
+        "guest-end-keeps-text"
+      ]
+    },
+    {
+      "criterion": "GUEST-KEEP-06",
+      "controls": [
+        "guest-send-words",
+        "guest-notice-words",
+        "guest-earlier-try",
+        "guest-leave-words",
+        "guest-end-page",
+        "guest-file-choice",
+        "guest-access-words"
+      ]
+    },
+    {
+      "criterion": "GUEST-LIMIT-01",
+      "controls": ["connect-limit-each-guest"]
+    },
+    {
+      "criterion": "GUEST-LIMIT-02",
+      "controls": ["connect-guest-address"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b17-connect-headers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-connect-routes.test.ts."
+    },
+    {
+      "control": "b17-connect-manifest",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-connect-routes.test.ts."
+    },
+    {
+      "control": "b17-connect-redeem-http",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-connect-routes.test.ts."
+    },
+    {
+      "control": "b17-connect-bounds",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/b17-connect-routes.test.ts."
+    },
+    {
+      "control": "b18-connect-negotiation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-connect-route.test.ts."
+    },
+    {
+      "control": "b18-connect-headers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-connect-route.test.ts."
+    },
+    {
+      "control": "b18-connect-manifest-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-connect-route.test.ts."
+    },
+    {
+      "control": "b18-connect-redeem-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-connect-route.test.ts."
+    }
+  ]
+}

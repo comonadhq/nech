@@ -3,12 +3,12 @@ import { gcraDecide } from "@nech/domain";
 import type postgres from "postgres";
 import { first, fixture } from "./b17-schema-counts.test";
 
-test("[control:b17-rate-sql] both buckets match 2000 seeded steps and preserve committed charges across command failure", () =>
+test("[control:b17-rate-sql] the three buckets match 3000 seeded steps and preserve committed charges across command failure", () =>
   fixture(async (f) => {
     const start = Date.UTC(2026, 11, 16);
     const c = await f.joinContact();
-    for (const bucket of ["request", "message"] as const) {
-      const limit = bucket === "request" ? 60 : 30;
+    const limits = { request: 60, message: 30, picture: 300 };
+    for (const [bucket, limit] of Object.entries(limits)) {
       const interval = 60000 / limit;
       async function charge(tx: postgres.TransactionSql, nowMs: number) {
         return first(

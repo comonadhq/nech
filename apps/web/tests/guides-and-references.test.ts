@@ -1,9 +1,11 @@
+import { connectableApp } from "../src/lib/app-steps";
 import { describe, expect, test } from "bun:test";
 import {
   AGENT_PRESETS_BY_SLUG,
   AGENT_PRESET_SLUGS,
   AGENT_WAKE_GUIDANCE,
-  buildProjectInstructions,
+  buildCompactProjectBinding,
+  DEFAULT_INTEGRATION_CONFIG,
   resolveHarnessIconId,
   type AgentPresetSlug,
 } from "@nech/contracts";
@@ -174,7 +176,8 @@ describe("[control:public-guide-text] the text of a guide", () => {
         AGENT_WAKE_GUIDANCE[preset.nativeWakeSupport],
         preset.fallbackReadStrategy,
         ...preset.verificationSteps,
-        buildProjectInstructions({
+        buildCompactProjectBinding({
+          config: DEFAULT_INTEGRATION_CONFIG,
           target: preset.instructionTargets[0],
           workspaceSlug: "<workspace-slug>",
           workspaceId: "<workspace-uuid>",
@@ -184,6 +187,31 @@ describe("[control:public-guide-text] the text of a guide", () => {
         }),
       ].map(plainWords);
       expect(texts.filter((text) => !shown.includes(text))).toEqual([]);
+    },
+  );
+
+  test.each(GUIDE_PATHS)(
+    "[control:guide-projects] %s explains how to reuse a connection",
+    (path) => {
+      const text = documentMarkdown(publicPage(path));
+      for (const label of [
+        "Channel integration builder",
+        "Updates only",
+        "Two way",
+        "Full workflow",
+        "Screenshots and images",
+        "Structured reports for Home",
+        "Shared facts",
+        "Set up",
+        "Upgrade existing",
+        "Project file",
+        "Private routing file",
+        "People and AI",
+        "Update instructions",
+        "Bot prompt",
+      ])
+        expect(text).toContain(label);
+      expect(text).not.toContain("Connect agents to this project");
     },
   );
 
@@ -250,6 +278,21 @@ describe("[control:public-guide-text] the text of a guide", () => {
         ) ?? [];
       expect(text).not.toBe("");
       expect([...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name)).toEqual([
+        "inbox_wait",
+        "afterCursor",
+        "nech wait",
+        ...(slug === "chatgpt" || slug === "custom"
+          ? [
+              "conversation_id",
+              "thread_root_message_id",
+              "roots_only",
+              "events/list",
+              "knowledge_request.received",
+              "knowledge_request.answered",
+              "approval.decided",
+              "request.ready",
+            ]
+          : []),
         ...names,
       ]);
     },
@@ -266,8 +309,20 @@ describe("[control:public-guide-text] the text of a guide", () => {
         );
       }),
     );
-    expect(new Set(outside.flat())).toEqual(
-      new Set(["https://chatgpt.com/plugins", "https://grok.com/connectors"]),
+    const guided = (["chatgpt", "claude", "grok", "muse"] as const).map(
+      connectableApp,
+    );
+    expect(
+      new Set(outside.flat().map((href) => href?.replaceAll("&amp;", "&"))),
+    ).toEqual(
+      new Set(
+        guided
+          .flatMap(({ open, pages, byItself }) =>
+            [open, ...pages, ...byItself.pages].map(({ url }) => url),
+          )
+          .concat("https://app.nech.ai")
+          .map((url) => new URL(url).href),
+      ),
     );
   });
 });
@@ -506,6 +561,7 @@ describe("[control:public-api-index] the API index and its group pages", () => {
       "x-nech-workspace-id Header, required, UUID Target Workspace UUID for tenant authorization",
       "conversationId Query, required, UUID",
       "beforeSequence Query, optional, whole number as a string",
+      "label Query, optional, string",
       "limit Query, optional, integer from 1 to 100",
     ]);
   });

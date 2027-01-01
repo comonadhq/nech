@@ -1,0 +1,1185 @@
+{
+  "version": 1,
+  "change": "people-page",
+  "base": "1649f95386fd5faab6c7d455975a2361a2f95546",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/space.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/word-map.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".astack/app-redesign-b17-links.json",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".astack/archive/answer-becomes-fact.json",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/answer-becomes-fact.json",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/people-page.json",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/api/tests/agent-owner-change.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-topics.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-agent-onboarding.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-oversight.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b10-oauth-connections.spec.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-pool-claims.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-contacts.spec.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-connections.spec.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/e2e/open-item-history.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/owner-change.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-changes.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-results.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-use.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/people.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/e2e/typed-texts.spec.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/e2e/work-forms.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/agents/page.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/communications/page.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/connections/page.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/contacts/page.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/governance/page.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/agents-client.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agent-profile-card.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-api.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/agents-model.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/answer-permissions.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/knowledge-sources.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/people-directory.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/agents/use-agents-data.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-by-itself-panel.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-choices.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/tag-field.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-after-press.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/back-to-people.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connection-identity.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-admin-view.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-header-bar.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-view-model.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/deliveries-tab-panel.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/held-wakes-panel.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/member-connections-view.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/selected-connection-panel.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/use-connections-admin.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/use-deliveries-admin.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts-client.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/connect-limits-tab-panel.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-api.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-tab-panel.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-view.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/invitations-tab-panel.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/use-contacts-data.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/project-agent-connect-panel.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/governance-client.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/guest-limits-card.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-guest-limits.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/texts-to-lose.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-news.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/ask-question-dialog.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/ask-question-form.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-api.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-question-dialog.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/filter-popover.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/late-clicks.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/pane-frame.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-list-focus.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-open-item-history.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-page-width.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory-client.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/create-memory-dialog.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-editor.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-head-fields.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-model.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/oauth/oauth-ready-card.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-list-client.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-pane-chats.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-pane-content.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ai-pane-trouble.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ask-field.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/ask-send.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-focus.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-pane.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-parts.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-question.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-words.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/links-pane.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/links-words.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/pane-props.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/participant-pane.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-client.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-header.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-row-parts.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-rows.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-states.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/person-pane-content.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-draft.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-form.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-head.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-parts.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-save.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-tasks.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/stop-access.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-guests.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-new-ai.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-people-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-people-facts.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-people-list.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-profile.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-question-to-keep.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-readers-check.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/use-ask-before-loss.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-handoff.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-request.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-held-work.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-new-work.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-news.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-approvals.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-client.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-filters.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-header.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-tasks.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/ai-tasks.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/ai-trouble.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/connection-access-model.ts",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-news.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/group-fold.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-rows.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/lib/home-layout.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/lib/new-handoff.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/new-question.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/new-work-state.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/new-work.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/page-width.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-directory-model.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/people-list.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/question-readers.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/lib/same-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/tag-list.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b18-contacts-web.test.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/tests/b21-adapters-web.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-navigation.test.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/tests/home-layout.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/tests/new-work.test.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/tests/old-people-addresses.test.ts",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/tests/open-item-history.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/owner-change.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-access.test.tsx",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "apps/app/tests/people-directory-model.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-guest-results.test.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/tests/people-guests-pane.test.ts",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/tests/people-list-view.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-list.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-page-model.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-pane.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-texts.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/support/small-dom.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/support/watched-step.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/topic-field.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/typed-text.test.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/web/src/content/agent-guide.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/memory.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/shareable-links.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/updates.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/design/app-redesign/people-page.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B17.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/product/README.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PEOPLE-ACCESS-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "formal/TypedText.cfg",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "formal/TypedText.tla",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-owner-change.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/contracts/tests/agent-owner-change.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-columns.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-group.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-row.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/tests/list-parts.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B17.md",
+    "aggregate": {
+      "path": "apps/app/src/components/people/profile-draft.ts",
+      "symbol": "ProfileDraft"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Conversation",
+      "External Contact",
+      "Agent Owner"
+    ],
+    "invariants": [
+      {
+        "name": "A typed text stays until the person sends, saves, discards or replaces it",
+        "modelRef": "NoTextIsLost"
+      },
+      {
+        "name": "A second send stores no text two times",
+        "modelRef": "NoTextIsThereTwoTimes"
+      },
+      {
+        "name": "A text that the page calls gone is not on the server",
+        "modelRef": "ADiscardedTextIsNotStored"
+      },
+      {
+        "name": "A question goes only to the person whom the page names",
+        "modelRef": "OnlyTheNamedPersonReadsIt"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b17-links.json",
+      "criteria": [
+        "PEOPLE-ACCESS-01",
+        "PEOPLE-AXE-02",
+        "PEOPLE-DRAFT-01",
+        "PEOPLE-OLD-01",
+        "PEOPLE-PAGE-01",
+        "PEOPLE-PRIVATE-01",
+        "PEOPLE-WAITS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Where a text lives after its page is gone, what the server has after an answer that never came, and who the person of an AI is at the moment of a send.",
+    "callersKnow": [
+      "The store of the root gives each page one memory for its texts, and a sign-out empties it.",
+      "useNewWork gives one state for a text: it is written, it is on its way, or its result is unknown.",
+      "TagListField gives the topics and the text that is not a topic yet."
+    ],
+    "deletionTest": "Without the store of the root, each of the three pages with the question dialog keeps its own text, and each way out needs its own repair.",
+    "alternatives": [
+      {
+        "name": "A store in each page",
+        "rejectedBecause": "It goes away with the page, and the text goes with it."
+      },
+      {
+        "name": "A question before each way out",
+        "rejectedBecause": "It stops the person at each step, also when the text can stay."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/home/decision-store.tsx",
+          "symbol": "createDecisionStore"
+        },
+        "modelAction": "Leave"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/question-readers.ts",
+          "symbol": "areNamed"
+        },
+        "modelAction": "PressSend"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/people/profile-draft.ts",
+          "symbol": "isSavedIn"
+        },
+        "modelAction": "DiscardUnknown"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/work/use-new-work.ts",
+          "symbol": "useNewWork"
+        },
+        "modelAction": "BringBack"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/new-work-state.ts",
+          "symbol": "canBeStoredAlready"
+        },
+        "modelAction": "Refuse"
+      }
+    ],
+    "omitted": [
+      "The order and the groups of the list. Property tests compare them for random lists.",
+      "The end of each connection of an AI. The control people-e2e-stop-each compares it with the rows of PostgreSQL.",
+      "A change of the person between the last look and the arrival of the question. The server part is a different change."
+    ]
+  },
+  "model": {
+    "module": "formal/TypedText.tla",
+    "config": "formal/TypedText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One field, three texts, three keys, each change of the person of the AI, and each order of the steps."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoTextIsLost",
+      "NoTextIsThereTwoTimes",
+      "ADiscardedTextIsNotStored",
+      "OnlyTheNamedPersonReadsIt"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/TypedText.tla",
+      "action": "Leave",
+      "original": "kept' = kept",
+      "replacement": "kept' = None",
+      "defect": "N01: A page that drops the text when the person leaves it",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextIsLost"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "BringBack",
+      "original": "isOpen /\\ IsFree /\\ thrown # None\n  /\\ kept = None",
+      "replacement": "isOpen /\\ IsFree /\\ thrown # None\n  /\\ kept \\in Texts \\cup {None}",
+      "defect": "N02: A button Bring back that replaces a newer text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextIsLost"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "DiscardUnknown",
+      "original": "IF IsStored(kept)",
+      "replacement": "IF kept \\notin Texts",
+      "defect": "N03: A page that says a text is gone, while the server has it",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADiscardedTextIsNotStored"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "PressSend",
+      "original": "/\\ owner = namedOwner\n",
+      "replacement": "/\\ owner \\in People\n",
+      "defect": "N04: A question that goes out after the AI got a person that the page did not name",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyTheNamedPersonReadsIt"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "Refuse",
+      "original": "IF isAgain THEN sending ELSE None",
+      "replacement": "IF isAgain THEN None ELSE None",
+      "defect": "N05: A refusal that forgets an earlier send, so the page calls a stored text gone",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADiscardedTextIsNotStored"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "SendAgain",
+      "original": "/\\ key' = key\n",
+      "replacement": "/\\ key' = 1 + (key % MaxKey)\n",
+      "defect": "N06: A second send with a new key, which stores the question two times",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextIsThereTwoTimes"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "RefuseWithNothingStored",
+      "original": "  /\\ sending # None\n  /\\ ~IsStored(sending)\n",
+      "replacement": "  /\\ sending # None\n  /\\ isAgain \\in BOOLEAN\n",
+      "defect": "N07: A refusal that opens the form again, while the server has the text",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADiscardedTextIsNotStored"
+      }
+    }
+  ],
+  "limits": [
+    "The model has one field in one window. Two open windows of one person are not in it.",
+    "The browser controls ran in Chromium only."
+  ]
+}

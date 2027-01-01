@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/request-dags.md"],
+  "tests": [
+    "apps/api/tests/requests.test.ts",
+    "packages/db/tests/mcp-events.test.ts",
+    "apps/app/e2e/work-dependencies.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "DAG-01",
+      "controls": ["request-plan", "request-release"]
+    },
+    {
+      "criterion": "DAG-02",
+      "controls": [
+        "request-ready",
+        "work-dependencies",
+        "work-dependency-retry"
+      ]
+    },
+    {
+      "criterion": "DAG-03",
+      "controls": ["request-edit-hold", "work-edit-hold"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b11-doors-parity",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in apps/api/tests/requests.test.ts."
+    },
+    {
+      "control": "b11-read-compat",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in apps/api/tests/requests.test.ts."
+    },
+    {
+      "control": "b11-webhook-payload",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in apps/api/tests/requests.test.ts."
+    },
+    {
+      "control": "b11-errors",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in apps/api/tests/requests.test.ts."
+    },
+    {
+      "control": "b11-scopes",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in apps/api/tests/requests.test.ts."
+    },
+    {
+      "control": "mcp-auth-cap",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in packages/db/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-rot-db",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in packages/db/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-outbox-deliv-db",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in packages/db/tests/mcp-events.test.ts."
+    },
+    {
+      "control": "mcp-lock-order-db",
+      "kind": "regression",
+      "reason": "Existing coverage for other operations in packages/db/tests/mcp-events.test.ts."
+    }
+  ]
+}

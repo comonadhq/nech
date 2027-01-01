@@ -12,17 +12,15 @@ import {
   isRecord,
 } from "@nech/runtime";
 import { createApiApp, createJoseJwtVerifier } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
 const home = mkdtempSync(join(tmpdir(), "m5-cli-"));
-const admin = postgres(
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-    "postgresql://postgres:postgres@127.0.0.1:55322/postgres",
-  { prepare: false, onnotice: () => {} },
-);
+const admin = postgres(stackSetting("NECH_TEST_ADMIN_DB_URL"), {
+  prepare: false,
+  onnotice: () => {},
+});
 const db = createRlsDb({
-  connectionString:
-    process.env.NECH_TEST_RUNTIME_DB_URL ??
-    "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres",
+  connectionString: stackSetting("NECH_TEST_RUNTIME_DB_URL"),
   max: 6,
 });
 const runtime = createProcessRuntime(createRlsProcessLayer(db));
@@ -141,6 +139,9 @@ beforeAll(async () => {
  (${agent}::uuid,${workspace}::uuid,'agent','member','Responder','responder-cli'),
  (${outsider}::uuid,${workspace}::uuid,'agent','member','Outsider','outsider-cli'),
  (${contact}::uuid,${workspace}::uuid,'external_contact','contact','Visitor','visitor-cli')`;
+  const person = randomUUID();
+  await admin`insert into public.participants (id,workspace_id,kind,role,user_id,display_name) values (${person}::uuid,${workspace}::uuid,'human','owner',${randomUUID()}::uuid,'Person')`;
+  await admin`update public.participants set owner_participant_id = ${person}::uuid where id in (${requester}::uuid,${agent}::uuid)`;
   const contactId = randomUUID();
   await admin`insert into public.contacts(id,workspace_id,participant_id,external_identifier,scopes) values (${contactId}::uuid,${workspace}::uuid,${contact}::uuid,'guest@example.test',array['messages:read'])`;
   await admin`insert into private.credentials(id,workspace_id,participant_id,contact_id,principal_kind,token_hash,scopes) values (${randomUUID()}::uuid,${workspace}::uuid,${contact}::uuid,${contactId}::uuid,'external-contact',${hashBearerToken(guest)},array['messages:read'])`;

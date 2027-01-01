@@ -1397,11 +1397,14 @@ describe("B06 threads, mentions, revisions, soft deletes, search, and unread cur
       }),
     );
 
-    await assertCredRevokeBlocks(raceCredDelId, "delete_message_in_tx", () =>
-      deleteMessage(rlsDb, agentDel, {
-        conversationId: raceRoomId,
-        messageId: agentMsg.value.id,
-      }),
+    await assertCredRevokeBlocks(
+      raceCredDelId,
+      "delete_message_with_files_in_tx",
+      () =>
+        deleteMessage(rlsDb, agentDel, {
+          conversationId: raceRoomId,
+          messageId: agentMsg.value.id,
+        }),
     );
 
     await assertCredRevokeBlocks(

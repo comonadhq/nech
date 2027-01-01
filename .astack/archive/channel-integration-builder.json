@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "change": "channel-integration-builder",
+  "base": "71e8a230912874f2574f884cd4c8db89aebed664",
+  "scope": [
+    {
+      "path": ".astack/archive/integration-contracts.json",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": ".astack/channel-integration-builder-links.json",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": ".astack/proof/channel-integration-builder.json",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": ".astack/proof/integration-contracts.json",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "apps/app/e2e/b03-agent-onboarding.spec.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/e2e/integration-builder.spec.ts",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-integration-builder.tsx",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-outputs.tsx",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-projects.tsx",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-switchboard.tsx",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/project-agent-connect-panel.tsx",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/integration-builder-model.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/tests/integration-builder-model.test.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "apps/app/tests/integration-builder.test.tsx",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "docs/plans/channel-integration-builder.md",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
+      "path": "formal/ChannelIntegrationBuilder.cfg",
+      "obligation": "BUILD-DRAFT-01"
+    },
+    {
+      "path": "formal/ChannelIntegrationBuilder.tla",
+      "obligation": "BUILD-DRAFT-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/channel-integration-builder.md",
+    "aggregate": {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "symbol": "InstructionsDraft"
+    },
+    "terms": ["Channel Instruction", "Workspace", "Channel", "Agent Preset"],
+    "invariants": [
+      {
+        "name": "Only an explicit load replaces an editable draft.",
+        "modelRef": "ExplicitLoad"
+      },
+      {
+        "name": "Only Publish changes the current version.",
+        "modelRef": "ExplicitPublish"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/channel-integration-builder-links.json",
+      "criteria": ["BUILD-DRAFT-01", "BUILD-OUTPUT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0038-ai-shows-its-person-from-recorded-facts.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The text of the rules and the selected Agent Preset.",
+    "callersKnow": [
+      "The editor checks permission and the version before it loads a draft."
+    ],
+    "deletionTest": "Without the load action, selecting a preference could discard a draft.",
+    "alternatives": [
+      {
+        "name": "Keep a second copy of the draft in the builder",
+        "rejectedBecause": "Two copies can disagree about a pending publish."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+          "symbol": "ChannelInstructionsPanel"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+          "symbol": "ChannelInstructionsPanel"
+        },
+        "modelAction": "Load"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+          "symbol": "ChannelInstructionsPanel"
+        },
+        "modelAction": "Publish"
+      }
+    ],
+    "omitted": [
+      "The contract checks repository routes. The editor tests cover a lost response."
+    ]
+  },
+  "model": {
+    "module": "formal/ChannelIntegrationBuilder.tla",
+    "config": "formal/ChannelIntegrationBuilder.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One draft and one version with two permission states and two readiness states."
+    ],
+    "fairness": [],
+    "invariants": ["ExplicitLoad", "ExplicitPublish"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChannelIntegrationBuilder.tla",
+      "action": "Choose",
+      "original": "draft' = draft",
+      "replacement": "draft' = \"rules\"",
+      "defect": "N01: Change the draft when a preference changes.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExplicitLoad"
+      }
+    },
+    {
+      "file": "formal/ChannelIntegrationBuilder.tla",
+      "action": "Load",
+      "original": "UNCHANGED <<editable, ready, published>>",
+      "replacement": "published' = \"rules\" /\\ UNCHANGED <<editable, ready>>",
+      "defect": "N02: Publish on load.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExplicitPublish"
+      }
+    }
+  ],
+  "limits": [
+    "The model covers a single edit. Interaction tests check the draft after a refresh and the text on the clipboard."
+  ]
+}

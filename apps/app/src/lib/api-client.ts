@@ -1,3 +1,13 @@
+import type { CreateSandboxTokenInputDto } from "@nech/contracts";
+import {
+  parseSandboxList,
+  parseSandboxReceipt,
+  parseSandboxRevoked,
+} from "./sandbox-tokens";
+import type {
+  ScheduleMessageInputDto,
+  ListScheduledMessagesInputDto,
+} from "@nech/contracts";
 import {
   parseOversightGetConversationResponse,
   parseOversightListConversationsResponse,
@@ -22,11 +32,16 @@ import {
   parseRotation,
   parseVerification,
 } from "./contacts-model";
-import { buildClientIpAttestationHeaders } from "./client-ip-attestation";
+import {
+  buildClientIpAttestationHeaders,
+  extractOriginalClientIp,
+} from "./client-ip-attestation";
+import { HELD_TEXT_QUERY_NAME } from "./held-text-query";
 import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_PATTERN,
   INVITATION_UNAVAILABLE,
+  clientKeyOf,
   createClientLimiter,
   type ClientLimiter,
 } from "./connect-route";
@@ -86,7 +101,14 @@ import {
   type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
-  type DeleteMessageResponseDto,
+  type ThreadPreferenceResponseDto,
+  type SetThreadLabelInputDto,
+  type RemoveThreadLabelInputDto,
+  type SetThreadLabelResponseDto,
+  type RemoveThreadLabelResponseDto,
+  type MessageReactionInputDto,
+  type ReactToMessageResponseDto,
+  type UnreactToMessageResponseDto,
   type EditMessageInputDto,
   type EditMessageResponseDto,
   type ExportHandoffInputDto,
@@ -127,6 +149,10 @@ import {
   type ProvideRequestInputInputDto,
   type PublishArtefactInputDto,
   type PublishArtefactResponseDto,
+  type StartUploadInputDto,
+  type StartUploadResponseDto,
+  type CloseUploadInputDto,
+  type CloseUploadResponseDto,
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
@@ -173,6 +199,8 @@ import {
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
+import { channelSyncClient } from "./channel-sync-client";
+import type { PictureSize } from "./picture-route";
 import {
   parseAdminCancelRequestResponse,
   parseAdminRevokeArtefactResponse,
@@ -186,11 +214,18 @@ import {
   parseListArtefactsResponse,
   parseListHandoffsResponse,
   parseListRequestsResponse,
+  parseCloseUploadResponse,
   parsePublishArtefactResponse,
+  parseStartUploadResponse,
   parseRevokeArtefactResponse,
   parseTransitionHandoffResponse,
   parseTransitionRequestResponse,
 } from "./m4-client-model";
+import {
+  parseMessageDeletionPreview,
+  type DeletedMessage,
+  type MessageDeletionPreview,
+} from "./message-deletion";
 import {
   isRecord,
   readApiErrorDto,
@@ -200,10 +235,13 @@ import {
 import { getAccessToken } from "./supabase-server";
 import {
   parseDeleteMessageResponse,
+  isLabelList,
+  isReactionList,
   parseEditMessageResponse,
   parseHumanWorkspacesResponse,
   parseInviteSummary,
   parseListMessageRevisionsResponse,
+  parseThreadPreference,
   parseListThreadMessagesResponse,
   parseMarkConversationReadResponse,
   parseSearchMessagesResponse,
@@ -225,6 +263,8 @@ export type ApiCallResult<T> =
       readonly retryAfter?: string | undefined;
     };
 
+const NO_ERROR_BODY = "not found";
+
 function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
   const parsed = readApiErrorDto(raw);
   if (parsed !== null) return parsed;
@@ -238,7 +278,7 @@ function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
     return { code: "FORBIDDEN", message: "access denied" };
   }
   if (fallbackStatus === 404) {
-    return { code: "CONVERSATION_UNAVAILABLE", message: "not found" };
+    return { code: "CONVERSATION_UNAVAILABLE", message: NO_ERROR_BODY };
   }
   if (fallbackStatus === 409) {
     return { code: "CONFLICT", message: "request conflict" };
@@ -253,7 +293,7 @@ function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
 }
 
 async function callApi<T>(params: {
-  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly path: string;
   readonly accessToken?: string | undefined;
   readonly workspaceId?: string | undefined;
@@ -263,6 +303,7 @@ async function callApi<T>(params: {
   readonly malformedMessage: string;
   readonly signal?: AbortSignal | undefined;
   readonly clientIp?: string | undefined;
+  readonly onAnswer?: ((headers: Headers) => void) | undefined;
 }): Promise<ApiCallResult<T>> {
   try {
     const url = new URL(params.path, getApiBaseUrl());
@@ -300,6 +341,7 @@ async function callApi<T>(params: {
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
     const raw = await readJsonSafe(response);
+    params.onAnswer?.(response.headers);
     if (!response.ok) {
       const err = parseErrorPayload(raw, response.status);
       const retryAfter = response.headers.get("Retry-After") ?? undefined;
@@ -469,6 +511,7 @@ function parseConversationMembershipResponse(
     typeof raw.conversationId !== "string" ||
     !isConversationKind(raw.kind) ||
     (raw.slug !== null && typeof raw.slug !== "string") ||
+    (raw.groupPath != null && typeof raw.groupPath !== "string") ||
     (raw.name !== null && typeof raw.name !== "string") ||
     (raw.purpose !== null && typeof raw.purpose !== "string") ||
     typeof raw.instructionVersion !== "number" ||
@@ -484,6 +527,7 @@ function parseConversationMembershipResponse(
     slug: raw.slug,
     name: raw.name,
     purpose: raw.purpose,
+    groupPath: raw.groupPath ?? null,
     instructionVersion: raw.instructionVersion,
     archivedAt: raw.archivedAt,
     memberParticipantIds: raw.memberParticipantIds,
@@ -586,7 +630,10 @@ function parseIssueStreamTicketResponse(
 
 export async function listWorkspaces(
   accessToken: string,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<HumanWorkspacesResponseDto>> {
   return callApi({
     method: "GET",
@@ -595,6 +642,7 @@ export async function listWorkspaces(
     parse: parseHumanWorkspacesResponse,
     malformedMessage: "malformed workspace discovery response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
@@ -668,7 +716,10 @@ export async function loadShell(
   accessToken: string,
   workspaceId: string,
   query?: WorkspaceShellInputDto,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly onAnswer?: ((headers: Headers) => void) | undefined;
+  },
 ): Promise<ApiCallResult<WebWorkspaceShellResponse>> {
   return callApi({
     method: "GET",
@@ -677,6 +728,7 @@ export async function loadShell(
     workspaceId,
     query: {
       channelSlug: query?.channelSlug,
+      groupPrefix: query?.groupPrefix,
       conversationId: query?.conversationId,
       messageLimit:
         query?.messageLimit !== undefined
@@ -688,6 +740,7 @@ export async function loadShell(
     parse: parseWorkspaceShellResponse,
     malformedMessage: "malformed workspace shell response",
     signal: options?.signal,
+    onAnswer: options?.onAnswer,
   });
 }
 
@@ -702,13 +755,161 @@ export async function sendMessage(
     path: "/v1/messages",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, syncExternal: input.syncExternal ?? true },
     parse: parseSendMessageResponse,
     malformedMessage: "malformed send message response",
     signal: options?.signal,
   });
 }
 
+export function changeThreadPreference(
+  accessToken: string,
+  workspaceId: string,
+  threadRootMessageId: string,
+  change:
+    | { action: "snooze"; until: string }
+    | { action: "unsnooze" | "follow" | "unfollow" },
+  signal: AbortSignal,
+) {
+  const snooze = "/v1/inbox/snooze";
+  const follow = `/v1/inbox/threads/${encodeURIComponent(threadRootMessageId)}/follow`;
+  function route() {
+    switch (change.action) {
+      case "snooze":
+        return {
+          method: "POST",
+          path: snooze,
+          body: { threadRootMessageId, until: change.until },
+        } as const;
+      case "unsnooze":
+        return {
+          method: "DELETE",
+          path: snooze,
+          query: { threadRootMessageId },
+        } as const;
+      case "follow":
+        return { method: "PUT", path: follow, body: {} } as const;
+      case "unfollow":
+        return { method: "DELETE", path: follow } as const;
+      default:
+        return change satisfies never;
+    }
+  }
+  return callApi<ThreadPreferenceResponseDto>({
+    accessToken,
+    workspaceId,
+    signal,
+    ...route(),
+    parse(raw) {
+      const preference = parseThreadPreference(raw);
+      return isRecord(raw) &&
+        raw.threadRootMessageId === threadRootMessageId &&
+        preference
+        ? { threadRootMessageId, ...preference }
+        : undefined;
+    },
+    malformedMessage: "Unable to read your thread settings.",
+  });
+}
+
+export function changeThreadLabel(
+  accessToken: string,
+  workspaceId: string,
+  input: SetThreadLabelInputDto | RemoveThreadLabelInputDto,
+  signal: AbortSignal,
+) {
+  const { messageId, key, expectedValue } = input;
+  return callApi<SetThreadLabelResponseDto | RemoveThreadLabelResponseDto>({
+    accessToken,
+    workspaceId,
+    signal,
+    path: `/v1/messages/${encodeURIComponent(messageId)}/labels`,
+    ...("value" in input
+      ? {
+          method: "PUT",
+          body: {
+            key,
+            value: input.value,
+            expectedValue,
+            ifUnset: input.ifUnset,
+          },
+        }
+      : { method: "DELETE", query: { key, expectedValue } }),
+    parse(raw) {
+      if (
+        !isRecord(raw) ||
+        raw.messageId !== messageId ||
+        raw.key !== key ||
+        !isLabelList(raw.labels)
+      )
+        return undefined;
+      if ("value" in input)
+        return raw.value === input.value && typeof raw.changed === "boolean"
+          ? {
+              messageId,
+              key,
+              value: input.value,
+              changed: raw.changed,
+              labels: raw.labels,
+            }
+          : undefined;
+      return typeof raw.removed === "boolean"
+        ? { messageId, key, removed: raw.removed, labels: raw.labels }
+        : undefined;
+    },
+    malformedMessage: "Invalid label response",
+  });
+}
+
+function reactionRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  method: "POST" | "DELETE",
+  signal: AbortSignal,
+) {
+  return callApi<ReactToMessageResponseDto | UnreactToMessageResponseDto>({
+    method,
+    accessToken,
+    workspaceId,
+    signal,
+    path: `/v1/messages/${encodeURIComponent(input.messageId)}/reactions`,
+    ...(method === "POST"
+      ? { body: { reaction: input.reaction } }
+      : { query: { reaction: input.reaction } }),
+    parse: (raw) => {
+      if (
+        !isRecord(raw) ||
+        raw.messageId !== input.messageId ||
+        raw.reaction !== input.reaction ||
+        !isReactionList(raw.reactions)
+      )
+        return undefined;
+      if (method === "POST" && typeof raw.added === "boolean")
+        return { ...input, added: raw.added, reactions: raw.reactions };
+      if (method === "DELETE" && typeof raw.removed === "boolean")
+        return { ...input, removed: raw.removed, reactions: raw.reactions };
+      return undefined;
+    },
+    malformedMessage: "Invalid reaction response",
+  });
+}
+export function reactToMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  signal: AbortSignal,
+) {
+  return reactionRequest(accessToken, workspaceId, input, "POST", signal);
+}
+export function unreactToMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  signal: AbortSignal,
+) {
+  return reactionRequest(accessToken, workspaceId, input, "DELETE", signal);
+}
 export async function editMessage(
   accessToken: string,
   workspaceId: string,
@@ -732,16 +933,44 @@ export async function deleteMessage(
   workspaceId: string,
   conversationId: string,
   messageId: string,
-  options?: { readonly signal?: AbortSignal | undefined },
-): Promise<ApiCallResult<DeleteMessageResponseDto>> {
+  options?: {
+    readonly deleteFiles?: true | undefined;
+    readonly artefactIds?: readonly string[] | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
+): Promise<ApiCallResult<DeletedMessage>> {
   return callApi({
     method: "DELETE",
     path: "/v1/messages",
     accessToken,
     workspaceId,
-    query: { conversationId, messageId },
+    query: {
+      conversationId,
+      messageId,
+      deleteFiles: options?.deleteFiles === true ? "true" : undefined,
+      artefactIds: options?.artefactIds?.join(","),
+    },
     parse: parseDeleteMessageResponse,
     malformedMessage: "malformed delete message response",
+    signal: options?.signal,
+  });
+}
+
+export async function previewMessageDeletion(
+  accessToken: string,
+  workspaceId: string,
+  conversationId: string,
+  messageId: string,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<MessageDeletionPreview>> {
+  return callApi({
+    method: "GET",
+    path: "/v1/messages/deletion",
+    accessToken,
+    workspaceId,
+    query: { conversationId, messageId },
+    parse: parseMessageDeletionPreview,
+    malformedMessage: "malformed message deletion preview",
     signal: options?.signal,
   });
 }
@@ -802,6 +1031,7 @@ export async function searchMessages(
     query: {
       query: input.query,
       conversationId: input.conversationId,
+      groupPrefix: input.groupPrefix,
       senderParticipantId: input.senderParticipantId,
       limit: input.limit !== undefined ? String(input.limit) : undefined,
     },
@@ -892,7 +1122,7 @@ export async function createChannel(
     path: "/v1/channels",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, groupPath: input.groupPath },
     parse: parseConversationMembershipResponse,
     malformedMessage: "malformed create channel response",
     signal: options?.signal,
@@ -910,7 +1140,7 @@ export async function updateChannel(
     path: "/v1/channels",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, groupPath: input.groupPath },
     parse: parseConversationMembershipResponse,
     malformedMessage: "malformed update channel response",
     signal: options?.signal,
@@ -1859,6 +2089,9 @@ export async function listRequests(
         ? { conversationId: query.conversationId }
         : {}),
       ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.readyOnly === undefined
+        ? {}
+        : { readyOnly: String(query.readyOnly) }),
       ...(query.matchCapabilities === undefined
         ? {}
         : { matchCapabilities: String(query.matchCapabilities) }),
@@ -2160,6 +2393,50 @@ export async function publishArtefact(
   });
 }
 
+export async function startUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: StartUploadInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<StartUploadResponseDto>> {
+  const result = await callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseStartUploadResponse,
+    malformedMessage: "malformed start upload response",
+    signal: options?.signal,
+  });
+  const hasNoDoor =
+    !result.ok && result.status === 404 && result.message === NO_ERROR_BODY;
+  return hasNoDoor
+    ? {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "the API has no door for a large file",
+      }
+    : result;
+}
+
+export async function closeUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: CloseUploadInputDto,
+): Promise<ApiCallResult<CloseUploadResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads/close",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCloseUploadResponse,
+    malformedMessage: "malformed close upload response",
+  });
+}
+
 export async function uploadArtefactMultipart(
   accessToken: string,
   workspaceId: string,
@@ -2227,13 +2504,19 @@ export async function downloadArtefactBinary(
   workspaceId: string,
   artefactId: string,
   versionNumber?: number,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly pendingAnswerId?: string | undefined;
+  },
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   return downloadBinary(
     accessToken,
     workspaceId,
     `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    {
+      version: versionNumber?.toString(),
+      [HELD_TEXT_QUERY_NAME]: options?.pendingAnswerId,
+    },
     options?.signal,
   );
 }
@@ -2246,32 +2529,40 @@ export function downloadWorkspaceExport(
     ctx.accessToken,
     ctx.workspaceId,
     `/v1/exports/${encodeURIComponent(exportId)}/download`,
-    undefined,
+    {},
     signal,
   );
 }
-async function downloadBinary(
-  accessToken: string,
-  workspaceId: string,
-  path: string,
-  versionNumber: number | undefined,
-  signal: AbortSignal | undefined,
-): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+type ApiFailure = Extract<ApiCallResult<never>, { readonly ok: false }>;
+
+async function requestBinary(input: {
+  readonly accessToken: string;
+  readonly workspaceId: string;
+  readonly path: string;
+  readonly query: Readonly<Record<string, string | undefined>>;
+  readonly knownTag?: string | null | undefined;
+  readonly signal: AbortSignal | undefined;
+}): Promise<{ readonly ok: true; readonly response: Response } | ApiFailure> {
+  const { knownTag = null, signal } = input;
   try {
-    const url = new URL(path, getApiBaseUrl());
-    if (versionNumber !== undefined) {
-      url.searchParams.set("version", String(versionNumber));
+    const url = new URL(input.path, getApiBaseUrl());
+    for (const [name, value] of Object.entries(input.query)) {
+      if (value !== undefined) url.searchParams.set(name, value);
     }
     const response = await fetch(url.toString(), {
       method: "GET",
       headers: {
-        authorization: `Bearer ${accessToken}`,
-        "x-nech-workspace-id": workspaceId,
+        authorization: `Bearer ${input.accessToken}`,
+        "x-nech-workspace-id": input.workspaceId,
+        ...(knownTag !== null ? { "if-none-match": knownTag } : {}),
       },
       cache: "no-store",
       redirect: "manual",
       ...(signal !== undefined ? { signal } : {}),
     });
+    if (response.status === 304 && knownTag !== null) {
+      return { ok: true, response };
+    }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
       return {
@@ -2286,28 +2577,7 @@ async function downloadBinary(
       const err = parseErrorPayload(raw, response.status);
       return { ok: false, status: response.status, ...err };
     }
-    const contentType =
-      response.headers.get("content-type") ?? "application/octet-stream";
-    const contentDisposition =
-      response.headers.get("content-disposition") ??
-      'attachment; filename="artefact.bin"';
-    const rawLength = response.headers.get("content-length");
-    const contentLength =
-      rawLength !== null && /^\d+$/.test(rawLength.trim())
-        ? rawLength.trim()
-        : null;
-    return {
-      ok: true,
-      status: response.status,
-      data: {
-        body: response.body,
-        contentLength,
-        contentType,
-        contentDisposition,
-        sha256: response.headers.get("x-nech-sha256"),
-        versionNumber: response.headers.get("x-nech-artefact-version"),
-      },
-    };
+    return { ok: true, response };
   } catch {
     return {
       ok: false,
@@ -2316,6 +2586,98 @@ async function downloadBinary(
       message: "workspace service temporarily unavailable",
     };
   }
+}
+
+async function downloadBinary(
+  accessToken: string,
+  workspaceId: string,
+  path: string,
+  query: Readonly<Record<string, string | undefined>>,
+  signal: AbortSignal | undefined,
+): Promise<ApiCallResult<DownloadedArtefactBinary>> {
+  const answer = await requestBinary({
+    accessToken,
+    workspaceId,
+    path,
+    query,
+    signal,
+  });
+  if (!answer.ok) return answer;
+  const { response } = answer;
+  const contentType =
+    response.headers.get("content-type") ?? "application/octet-stream";
+  const contentDisposition =
+    response.headers.get("content-disposition") ??
+    'attachment; filename="artefact.bin"';
+  const rawLength =
+    response.headers.get("content-length") ??
+    response.headers.get("x-nech-size");
+  const contentLength =
+    rawLength !== null && /^\d+$/.test(rawLength.trim())
+      ? rawLength.trim()
+      : null;
+  return {
+    ok: true,
+    status: response.status,
+    data: {
+      body: response.body,
+      contentLength,
+      contentType,
+      contentDisposition,
+      sha256: response.headers.get("x-nech-sha256"),
+      versionNumber: response.headers.get("x-nech-artefact-version"),
+    },
+  };
+}
+
+export type ArtefactPicture =
+  | { readonly kind: "unchanged"; readonly etag: string | null }
+  | {
+      readonly kind: "changed";
+      readonly etag: string | null;
+      readonly body: ReadableStream<Uint8Array> | null;
+    };
+
+export async function fetchArtefactPicture(
+  accessToken: string,
+  workspaceId: string,
+  artefactId: string,
+  picture: {
+    readonly size: PictureSize;
+    readonly versionNumber: number | undefined;
+    readonly knownTag: string | null;
+    readonly pendingAnswerId?: string | undefined;
+  },
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<ArtefactPicture>> {
+  const answer = await requestBinary({
+    accessToken,
+    workspaceId,
+    path: `/v1/artefacts/${encodeURIComponent(artefactId)}/picture`,
+    query: {
+      version: picture.versionNumber?.toString(),
+      size: picture.size,
+      [HELD_TEXT_QUERY_NAME]: picture.pendingAnswerId,
+    },
+    knownTag: picture.knownTag,
+    signal: options?.signal,
+  });
+  if (!answer.ok) return answer;
+  const { status, headers, body } = answer.response;
+  const etag = headers.get("etag");
+  if (status === 304) {
+    return { ok: true, status, data: { kind: "unchanged", etag } };
+  }
+  if (headers.get("content-type") !== "image/webp") {
+    await body?.cancel().catch(() => undefined);
+    return {
+      ok: false,
+      status: 503,
+      code: "STORAGE_UNAVAILABLE",
+      message: "malformed picture response",
+    };
+  }
+  return { ok: true, status, data: { kind: "changed", etag, body } };
 }
 
 export async function revokeArtefact(
@@ -2625,9 +2987,10 @@ export function writeWorkspaceData<T>(
   path: string,
   body: object,
   parse: (raw: unknown) => T | undefined,
+  method: "POST" | "PATCH" = "POST",
 ) {
   return callApi({
-    method: "POST",
+    method,
     path,
     accessToken: ctx.accessToken,
     workspaceId: ctx.workspaceId,
@@ -2644,16 +3007,23 @@ export interface PublicApiResult {
   readonly retryAfter: string | null;
 }
 
+export interface ConnectGuest {
+  readonly headers: Headers;
+  readonly signal?: AbortSignal | undefined;
+}
+
 async function callPublicApi({
   method,
   path,
   body,
-  signal,
+  accessToken,
+  guest,
 }: {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body?: unknown;
-  readonly signal?: AbortSignal | undefined;
+  readonly accessToken?: string;
+  readonly guest: ConnectGuest;
 }): Promise<PublicApiResult> {
   try {
     const response = await fetch(new URL(path, getApiBaseUrl()).href, {
@@ -2663,9 +3033,15 @@ async function callPublicApi({
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(accessToken === undefined
+          ? {}
+          : { authorization: `Bearer ${accessToken}` }),
+        ...buildClientIpAttestationHeaders(
+          extractOriginalClientIp(guest.headers),
+        ),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(signal === undefined ? {} : { signal }),
+      ...(guest.signal === undefined ? {} : { signal: guest.signal }),
     });
     const data: unknown = await response.json();
     return {
@@ -2687,24 +3063,33 @@ async function callPublicApi({
   }
 }
 
-export function getConnectManifest(token: string, signal?: AbortSignal) {
+export function getConnectManifest(token: string, guest: ConnectGuest) {
   return callPublicApi({
     method: "GET",
     path: "/v1/connect/" + encodeURIComponent(token) + "/manifest",
-    signal,
+    guest,
   });
 }
 
 export function redeemConnectInvitation(
   token: string,
   body: Readonly<Record<string, unknown>>,
-  signal?: AbortSignal,
+  guest: ConnectGuest,
 ) {
   return callPublicApi({
     method: "POST",
     path: "/v1/connect/" + encodeURIComponent(token) + "/redeem",
     body,
-    signal,
+    guest,
+  });
+}
+
+export function leaveContact(accessToken: string, guest: ConnectGuest) {
+  return callPublicApi({
+    method: "POST",
+    path: "/v1/contact/leave",
+    accessToken,
+    guest,
   });
 }
 
@@ -2731,13 +3116,12 @@ export function createConnectManifestReader({
 }) {
   return async (
     token: string,
-    clientKey: string,
-    signal?: AbortSignal,
+    guest: ConnectGuest,
   ): Promise<PublicApiResult> => {
     if (!CONNECT_TOKEN_PATTERN.test(token))
       return { status: 404, body: INVITATION_UNAVAILABLE, retryAfter: null };
-    const retry = limiter(clientKey);
-    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, signal);
+    const retry = limiter(clientKeyOf(guest.headers));
+    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, guest);
   };
 }
 export const readConnectManifestForPage = createConnectManifestReader({
@@ -3704,7 +4088,147 @@ export async function downloadOversightArtefactBinary(
     accessToken,
     workspaceId,
     `/v1/oversight/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    { version: versionNumber?.toString() },
     options?.signal,
   );
 }
+
+const scheduledPath = "/v1/messages/scheduled";
+export function scheduleMessage(
+  ctx: WorkspaceCall,
+  input: ScheduleMessageInputDto,
+  signal: AbortSignal,
+) {
+  const {
+    conversationId,
+    blocks,
+    idempotencyKey,
+    threadRootMessageId,
+    broadcastToChannel,
+    mentionParticipantIds,
+    senderHarness,
+    sendAt,
+  } = input;
+  return callApi({
+    method: "POST",
+    path: scheduledPath,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: {
+      conversationId,
+      blocks,
+      idempotencyKey,
+      threadRootMessageId,
+      broadcastToChannel,
+      mentionParticipantIds,
+      senderHarness,
+      sendAt,
+    },
+    parse: (raw) =>
+      isRecord(raw) &&
+      typeof raw.scheduledMessageId === "string" &&
+      typeof raw.status === "string"
+        ? { scheduledMessageId: raw.scheduledMessageId, status: raw.status }
+        : undefined,
+    malformedMessage: "Nech could not confirm the schedule.",
+  });
+}
+export function listScheduledMessages(
+  ctx: WorkspaceCall,
+  input: ListScheduledMessagesInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "GET",
+    path: scheduledPath,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: {
+      conversationId: input.conversationId,
+      status: input.status,
+      limit: input.limit?.toString(),
+    },
+    parse: (raw) =>
+      isRecord(raw) && Array.isArray(raw.items)
+        ? { items: raw.items }
+        : undefined,
+    malformedMessage: "Nech could not read scheduled messages.",
+  });
+}
+export function cancelScheduledMessage(
+  ctx: WorkspaceCall,
+  scheduledMessageId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: scheduledPath + "/" + encodeURIComponent(scheduledMessageId),
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: (raw) =>
+      isRecord(raw) &&
+      raw.scheduledMessageId === scheduledMessageId &&
+      raw.status === "cancelled"
+        ? { scheduledMessageId, status: raw.status }
+        : undefined,
+    malformedMessage: "Nech could not confirm cancellation.",
+  });
+}
+
+export function listSandboxTokens(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-credentials/sandbox",
+    accessToken,
+    workspaceId,
+    query: { connectionId },
+    signal,
+    parse: parseSandboxList,
+    malformedMessage: "Invalid sandbox list",
+  });
+}
+export function createSandboxToken(
+  accessToken: string,
+  workspaceId: string,
+  body: CreateSandboxTokenInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "POST",
+    path: "/v1/connection-credentials/sandbox",
+    accessToken,
+    workspaceId,
+    body,
+    signal,
+    parse: parseSandboxReceipt,
+    malformedMessage: "Invalid sandbox token",
+  });
+}
+export function revokeSandboxToken(
+  accessToken: string,
+  workspaceId: string,
+  credentialId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/connection-credentials/sandbox/" + credentialId,
+    accessToken,
+    workspaceId,
+    signal,
+    parse: parseSandboxRevoked,
+    malformedMessage: "Invalid sandbox receipt",
+  });
+}
+export const channelSync = channelSyncClient(
+  readWorkspaceData,
+  writeWorkspaceData,
+);

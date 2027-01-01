@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createElement } from "react";
+import { mergedPullRequests } from "../../../tooling/merged-pull-requests";
 import Changelog from "../src/app/changelog/page";
+import { CHANGES as ENTRIES } from "../src/content/changelog";
 import type {
   ChangeDay,
   IsoDate,
@@ -8,11 +13,9 @@ import type {
 } from "../src/content/public-document";
 import { publicDocument } from "../src/content/registry";
 import { pageDates } from "../src/lib/public-page/dates";
-import { MERGED_PULL_REQUESTS } from "./merged-pull-requests.generated";
+import { CHANGES_WITHOUT_ENTRY } from "./changes-without-entry";
 import { pageText } from "./page-text";
 import { serverHtml } from "./server-html";
-
-const NOT_NOTICED_BY_A_USER = [50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 91, 97];
 
 const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
   (block) => (block.kind === "changelog" ? block.days : []),
@@ -20,9 +23,20 @@ const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
 const CHANGES = DAYS.flatMap(({ date, changes }) =>
   changes.map((change) => ({ ...change, date })),
 );
-const DAY_ON_MAIN = new Map(
-  MERGED_PULL_REQUESTS.map(({ number, merged }) => [number, merged]),
+const { GITHUB_EVENT_NAME, GITHUB_REF = "" } = process.env;
+const MERGED = mergedPullRequests(
+  GITHUB_EVENT_NAME === "merge_group" ? "HEAD" : "origin/main",
 );
+const DAY_ON_MAIN = new Map(
+  MERGED.map(({ number, merged }) => [number, merged]),
+);
+const OWN_NUMBERS = [...GITHUB_REF.matchAll(/^refs\/pull\/(\d+)\//g)].map(
+  ([, number]) => Number(number),
+);
+
+const DAY_MS = 86_400_000;
+const isNear = (date: string, other: string) =>
+  Math.abs(Date.parse(date) - Date.parse(other)) <= DAY_MS;
 
 const SENTENCE_END = /[.?!](?=\s|$)/g;
 const COMMIT_PREFIX = /^\w+(?:\([^)]*\))?: /;
@@ -37,13 +51,63 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
     expect(dates.at(-1)).toBe("2026-12-20");
   });
 
-  test("each entry stands on the day when its pull request merged", () => {
+  test("the entries and the changes without one stand in the order of their names", () => {
+    const ids = ENTRIES.map(({ id }) => id);
+    expect(ids).toEqual(ids.toSorted());
+    const names = Object.keys(CHANGES_WITHOUT_ENTRY);
+    expect(names).toEqual(names.toSorted());
+  });
+
+  test("[control:changelog-no-conflict] two branches that each add an entry join without a conflict", async () => {
+    const path = join(import.meta.dir, "../src/content/changelog.ts");
+    const base = await Bun.file(path).text();
+    const folder = mkdtempSync(join(tmpdir(), "changelog-"));
+    const withEntry = async (name: string, before: string) => {
+      const file = join(folder, name);
+      const entry = `  {\n    id: "${before}-${name}",\n    date: "2027-01-01",\n    label: "New",\n    title: "One",\n    text: "Two.",\n    pullRequest: 1,\n  },\n`;
+      const place = base.indexOf(`  {\n    id: "${before}"`);
+      expect(place).toBeGreaterThan(0);
+      await Bun.write(file, base.slice(0, place) + entry + base.slice(place));
+      return file;
+    };
+    const [first, , third] = ENTRIES.map(({ id }) => id);
+    const ours = await withEntry("ours", first ?? "");
+    const theirs = await withEntry("theirs", third ?? "");
+    const { exitCode, stdout } = Bun.spawnSync([
+      "git",
+      "merge-file",
+      "--stdout",
+      ours,
+      path,
+      theirs,
+    ]);
+    rmSync(folder, { recursive: true });
+    expect(exitCode).toBe(0);
+    expect(stdout.toString().match(/^ {4}id: /gm)).toHaveLength(
+      ENTRIES.length + 2,
+    );
+  });
+
+  test("a day shows the newest pull request first", () => {
+    for (const { changes } of DAYS) {
+      const numbers = changes.map(({ pullRequest }) => pullRequest);
+      expect(numbers).toEqual(numbers.toSorted((a, b) => b - a));
+    }
+  });
+
+  test("each entry stands at most one day beside the merge of its pull request", () => {
+    const today = OWN_NUMBERS.map(
+      (number) => [number, new Date().toISOString().slice(0, 10)] as const,
+    );
+    const days = new Map([...today, ...DAY_ON_MAIN]);
     expect(
       CHANGES.flatMap(({ pullRequest, date }) => {
-        const merged = DAY_ON_MAIN.get(pullRequest) ?? date;
-        return merged === date
+        const merged = days.get(pullRequest) ?? date;
+        return isNear(merged, date)
           ? []
-          : [`#${pullRequest} merged on ${merged}. Move its entry to that day`];
+          : [
+              `#${pullRequest} belongs to ${merged}. Move its entry to that day`,
+            ];
       }),
     ).toEqual([]);
   });
@@ -56,18 +120,20 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
     );
     expect(
       open.size,
-      `Run docs:generate, or correct a number: ${[...open].join(", ")}`,
+      `Fetch origin/main, or correct a number: ${[...open].join(", ")}`,
     ).toBeLessThanOrEqual(1);
   });
 
-  test("each pull request on main has an entry or stands on the list of changes that a user does not notice", () => {
+  test("each pull request on main and the one of this run have an entry, or stand on the list of changes without one", () => {
     const known = new Set([
-      ...NOT_NOTICED_BY_A_USER,
+      ...Object.values(CHANGES_WITHOUT_ENTRY),
       ...CHANGES.map(({ pullRequest }) => pullRequest),
     ]);
     expect(
-      [...DAY_ON_MAIN.keys()].filter((number) => !known.has(number)),
-      "Write an entry in changelog.ts, or add the number to NOT_NOTICED_BY_A_USER",
+      [...DAY_ON_MAIN.keys(), ...OWN_NUMBERS].filter(
+        (number) => !known.has(number),
+      ),
+      "Write an entry in changelog.ts, or add the number to changes-without-entry.ts",
     ).toEqual([]);
   });
 
@@ -96,9 +162,7 @@ describe("[control:public-changelog] the changelog for people who use Nech", () 
   });
 
   test("no title is the title of a pull request", () => {
-    const titles = new Set(
-      MERGED_PULL_REQUESTS.map(({ title }) => plain(title)),
-    );
+    const titles = new Set(MERGED.map(({ title }) => plain(title)));
     expect(CHANGES.filter(({ title }) => titles.has(plain(title)))).toEqual([]);
   });
 

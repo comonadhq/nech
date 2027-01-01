@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
-import { workspaceNavigation } from "../src/lib/navigation-model";
+import {
+  listPeopleShortcuts,
+  rulesShortcut,
+  workspaceNavigation,
+} from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
 
 function navigationViews(view: WorkspaceShellView) {
@@ -23,8 +27,10 @@ test("[control:b21-web-return-url] only known filters and valid ids survive", ()
       requestId: id,
       conversationId: id,
     },
-    connections: { tab: "held" },
+    connections: { tab: "held", agent: id },
+    communications: { kind: "dm", agent: id, includeMine: "true" },
     adapters: {},
+    chats: {},
   })) {
     const base = "/w/team/" + path;
     expect(sanitizeReturnUrl(base + "?secret=bad")).toBe(base);
@@ -65,9 +71,27 @@ test("[control:b21-web-nav] all members see governance and Connections while adm
       messages: [],
       nextBeforeSequence: null,
     };
-    const links = navigationViews(view).map((v) => v.href);
-    for (const path of ["approvals", "governance", "adapters", "connections"])
+    const links = [
+      ...navigationViews(view),
+      ...listPeopleShortcuts({ view, hasOwnedAgents: false }),
+    ].map((v) => v.href);
+    for (const path of ["settings", "adapters", "connections"])
       expect(links).toContain("/w/team/" + path);
     expect(links.includes("/w/team/activity")).toBe(canManageWorkspace);
   }
+});
+
+test.each([
+  "Settings",
+  "Rules for AI",
+  "Governance",
+  "Policy",
+  "wake",
+  "hop",
+  "chain",
+  "quiet hours",
+])("Quick switch finds Rules for AI under %s", (query) => {
+  expect(rulesShortcut("team", query)).toEqual([
+    { name: "Rules for AI", href: "/w/team/settings?open=rules" },
+  ]);
 });

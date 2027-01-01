@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { OnboardingView } from "../../components/onboarding-view";
-import { listWorkspaces } from "../../lib/api-client";
+import { listWorkspacesOnce } from "../../lib/workspace-shell";
 import { getAccessToken } from "../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ export default async function OnboardingPage() {
     redirect("/login?next=%2Fonboarding");
   }
 
-  const discovered = await listWorkspaces(session.accessToken);
+  const discovered = await listWorkspacesOnce(session.accessToken);
   if (!discovered.ok) {
     if (discovered.status === 401) {
       redirect("/login?next=%2Fonboarding");

@@ -20,14 +20,45 @@ import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { isRecord, readApiError, readJsonSafe } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
-export function NewDirectMessageDialog({
-  view,
-  onOpened,
-}: {
+export interface NewDirectMessageDialogProps {
   readonly view: WorkspaceShellView;
   readonly onOpened: (conversationId: string) => void;
-}): React.JSX.Element {
+}
+
+export function NewDirectMessageDialog(
+  props: NewDirectMessageDialogProps,
+): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
+  return (
+    <OpenNewDirectMessageDialog
+      {...props}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <DialogTrigger
+          aria-label="New direct message"
+          className="inline-flex h-6 w-6 items-center justify-center rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
+        >
+          <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
+        </DialogTrigger>
+      }
+    />
+  );
+}
+
+export function OpenNewDirectMessageDialog({
+  view,
+  onOpened,
+  open,
+  onOpenChange,
+  trigger,
+  findFocus,
+}: NewDirectMessageDialogProps & {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly trigger?: React.ReactNode;
+  readonly findFocus?: () => HTMLElement | null;
+}): React.JSX.Element {
   const [selectedIds, setSelectedIds] = React.useState<readonly string[]>([]);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
@@ -83,7 +114,7 @@ export function NewDirectMessageDialog({
     },
     onSuccess: (conversationId) => {
       if (conversationId !== null) {
-        setOpen(false);
+        onOpenChange(false);
         setSelectedIds([]);
         onOpened(conversationId);
       }
@@ -102,15 +133,13 @@ export function NewDirectMessageDialog({
   const submitting = openDmMutation.isPending;
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
-      <DialogTrigger
-        aria-label="New direct message"
-        className="inline-flex h-6 w-6 items-center justify-center rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
-      >
-        <MessageSquarePlus className="h-3.5 w-3.5" aria-hidden="true" />
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger}
       <DialogBackdrop />
-      <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
+      <DialogContent
+        {...(findFocus === undefined ? {} : { finalFocus: findFocus })}
+        className="max-h-[85vh] max-w-md overflow-y-auto"
+      >
         <DialogTitle>New direct message</DialogTitle>
         <DialogDescription>
           Pick one participant for a deduplicated 1-to-1 DM, or two or more for

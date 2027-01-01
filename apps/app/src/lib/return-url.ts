@@ -1,19 +1,29 @@
-import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
+import { AGENT_PRESET_SLUGS, WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
+import { buildWorkHref } from "./old-work-addresses";
+import { buildPeopleHref, readPeopleAddress } from "./people-address";
+import { SETTINGS_RULE_PANES } from "./rules-for-ai-panes";
+import { UUID_PATTERN } from "./uuid-pattern";
+
+export { UUID_PATTERN };
 export const DEFAULT_AUTH_RETURN_PATH = "/";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
-export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const PICTURE_KEY_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:\d{1,2}$/i;
 
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
+const WORK_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/work$/;
 const WORKSPACE_CONTACTS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/contacts$/;
+const PEOPLE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/agents$/;
 
 const detailFields = {
   approvals: "approvalId",
   governance: "",
+  settings: null,
   adapters: "",
   connections: "",
   requests: "requestId",
@@ -21,10 +31,11 @@ const detailFields = {
   handoffs: "handoffId",
   billing: "",
   activity: "auditEventId",
-  agents: "participantId",
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
   communications: "",
+  chats: "",
+  more: "",
 };
 export const oversightConversationTabs = [
   "messages",
@@ -85,13 +96,14 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return DEFAULT_AUTH_RETURN_PATH;
   }
   const trimmed = raw.trim();
+  const rawPath = trimmed.replace(/[?#].*/s, "");
   if (
     trimmed === "" ||
     !trimmed.startsWith("/") ||
     trimmed.startsWith("//") ||
     hasUnsafeControlOrBackslash(trimmed) ||
-    ENCODED_TRAVERSAL_PATTERN.test(trimmed) ||
-    trimmed.includes("..")
+    ENCODED_TRAVERSAL_PATTERN.test(rawPath) ||
+    rawPath.includes("..")
   ) {
     return DEFAULT_AUTH_RETURN_PATH;
   }
@@ -123,9 +135,25 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     return "/oauth/continue";
   }
 
-  if (WORKSPACE_CONTACTS_PATH_PATTERN.test(parsed.pathname)) {
-    return parsed.pathname;
+  const contacts = WORKSPACE_CONTACTS_PATH_PATTERN.exec(parsed.pathname);
+  if (contacts?.[1] !== undefined)
+    return buildPeopleHref(contacts[1], { show: "guests" });
+
+  const people = PEOPLE_PATH_PATTERN.exec(parsed.pathname);
+  if (people?.[1] !== undefined) {
+    const { searchParams } = parsed;
+    const single = [...searchParams].filter(
+      ([key]) => searchParams.getAll(key).length === 1,
+    );
+    return buildPeopleHref(
+      people[1],
+      readPeopleAddress(Object.fromEntries(single)),
+    );
   }
+
+  const work = WORK_PATH_PATTERN.exec(parsed.pathname);
+  if (work?.[1] !== undefined)
+    return buildWorkHref(work[1], Object.fromEntries(parsed.searchParams));
 
   const kept = new URLSearchParams();
   const keepId = (key: string) => {
@@ -133,6 +161,12 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     const id = values[0];
     if (values.length === 1 && id && UUID_PATTERN.test(id))
       kept.set(key, id.toLowerCase());
+  };
+  const keepPicture = (key: string) => {
+    const values = parsed.searchParams.getAll(key);
+    const picture = values[0];
+    if (values.length === 1 && picture && PICTURE_KEY_PATTERN.test(picture))
+      kept.set(key, picture.toLowerCase());
   };
   const keepEnum = (key: string, options: readonly string[]) => {
     const values = parsed.searchParams.getAll(key);
@@ -169,22 +203,31 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       }
       if (view === "billing") keepEnum("checkout", ["success", "cancel"]);
       if (key) keepId(key);
+      if (view === "artefacts") keepId("picture");
+      if (view === "knowledge") keepPicture("heldPicture");
       if (view === "approvals") {
         keepId("conversationId");
         keepEnum("tab", ["awaiting", "requested", "all"]);
         keepEnum("status", statuses);
       }
-      if (view === "governance") {
+      if (view === "governance" || view === "settings") {
+        keepEnum("open", ["rules"]);
         keepEnum("scope", ["workspace", "channel", "participant", "request"]);
         keepId("conversationId");
         keepId("requestId");
         keepId("participantId");
+        keepEnum("rule", SETTINGS_RULE_PANES);
       }
-      if (view === "connections")
+      if (view === "connections") {
         keepEnum("tab", ["connections", "deliveries", "held"]);
+        keepEnum("new", ["1"]);
+        keepEnum("preset", AGENT_PRESET_SLUGS);
+        keepId("agent");
+      }
       if (view === "communications") {
         keepEnum("kind", oversightConversationKinds);
         keepId("agent");
+        keepEnum("includeMine", ["true"]);
       }
       return target(parsed.pathname);
     }
@@ -206,8 +249,13 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       "view",
       dm ? conversationViews.filter((v) => v !== "audit") : conversationViews,
     );
+    if (!dm && kept.get("view") === "instructions") keepId("ai");
+    keepPicture("picture");
     keepId("thread");
-    if (kept.has("thread")) keepId("message");
+    if (kept.has("thread")) {
+      keepId("message");
+      keepPicture("threadPicture");
+    }
     return target(
       dm?.[2] ? "/w/" + dm[1] + "/dm/" + dm[2].toLowerCase() : parsed.pathname,
     );
@@ -224,6 +272,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     keepId("in");
     keepEnum("stage", WORKFLOW_STATUS_TAGS);
     keepId("report");
+    if (kept.has("report")) keepPicture("heldPicture");
     return target(parsed.pathname);
   }
 

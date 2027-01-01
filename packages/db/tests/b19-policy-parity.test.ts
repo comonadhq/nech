@@ -69,8 +69,8 @@ async function member(f: Fixture, human = false) {
     conn = randomUUID(),
     token = generateParticipantToken();
   const lookup = createPgCredentialLookupStore(f.db);
-  await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,capabilities,knowledge_domains)
- values(${id},${f.ws},${human ? "human" : "agent"},'member',${human ? user : null},'Reviewer',array['review'],array['architecture'])`;
+  await f.admin`insert into public.participants(id,workspace_id,kind,role,user_id,display_name,capabilities,knowledge_domains,owner_participant_id)
+ values(${id},${f.ws},${human ? "human" : "agent"},'member',${human ? user : null},'Reviewer',array['review'],array['architecture'],${human ? null : f.owner})`;
   await f.admin`insert into public.conversation_members(workspace_id,conversation_id,participant_id,role) values(${f.ws},${f.conv},${id},'member')`;
   if (human)
     return must(

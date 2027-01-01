@@ -31,13 +31,10 @@ import {
   type ApiContext,
   type ProcedureMeta,
 } from "../src/router";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
 const TEST_AUDIENCE = "authenticated";
 const PUBLIC_API_ORIGIN = "http://127.0.0.1:3701";
@@ -442,21 +439,21 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     }
   }, 30_000);
 
-  test("[control:b16-doors-parity] 162 projected doors, 92 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
+  test("[control:b16-doors-parity] 199 projected doors, 111 MCP tools, unique tool names across access kinds, self OpenAPI responses, and MCP auth challenges", async () => {
     const doors = listProjectedDoors(createAppRouter());
     const byAccess = new Map<string, number>();
     for (const door of doors) {
       byAccess.set(door.meta.access, (byAccess.get(door.meta.access) ?? 0) + 1);
     }
-    expect(doors).toHaveLength(162);
+    expect(doors).toHaveLength(199);
     expect(Object.fromEntries(byAccess)).toEqual({
-      participant: 87,
-      self: 1,
-      "workspace-admin": 31,
+      participant: 103,
+      self: 4,
+      "workspace-admin": 27,
       contact: 4,
-      human: 39,
+      human: 61,
     });
-    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(92);
+    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(111);
     const me = doors.find((door) => door.procedurePath === "participants.me");
     expect(me?.meta.access).toBe("self");
     expect(me?.meta.rest).toEqual({
@@ -487,14 +484,22 @@ describe("B16 participants.me, self access, and messages.list doors", () => {
     const participantMeta = (mcpName: string): ProcedureMeta => ({
       access: "participant",
       rest: { method: "GET", path: "/v1/synthetic/a", status: 200 },
-      mcp: { name: mcpName, description: "synthetic participant door" },
+      mcp: {
+        name: mcpName,
+        title: "Synthetic participant door",
+        description: "synthetic participant door",
+      },
       scope: "messages:read",
       contract,
     });
     const selfMeta = (mcpName: string): ProcedureMeta => ({
       access: "self",
       rest: { method: "GET", path: "/v1/synthetic/b", status: 200 },
-      mcp: { name: mcpName, description: "synthetic self door" },
+      mcp: {
+        name: mcpName,
+        title: "Synthetic self door",
+        description: "synthetic self door",
+      },
       contract,
     });
     const syntheticRouter = (aName: string, bName: string) =>

@@ -7,6 +7,7 @@ import {
   resolveGuestSessionFromRequest,
 } from "../../../../lib/guest-bff-helpers";
 import { parseListMessagesResponse } from "../../../../lib/m5-client-model";
+import { toTextBlocks } from "../../../../lib/pending-send";
 import { UUID_PATTERN } from "../../../../lib/return-url";
 import {
   jsonError,
@@ -99,13 +100,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const rawText = parsedBody.body.text;
   if (
     typeof rawText !== "string" ||
-    rawText.trim().length === 0 ||
     [...rawText].length > MAX_GUEST_MESSAGE_LENGTH
   ) {
     return jsonError(
       400,
       "INVALID_INPUT",
-      "Message text must be between 1 and 16,000 characters.",
+      "Message text can have 16,000 characters at most.",
       CONNECT_RESPONSE_HEADERS,
     );
   }
@@ -171,6 +171,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       artefactVersionIds = rawArtefactVersionIds;
     }
   }
+  const blocks = toTextBlocks(rawText.trim());
+  if (blocks.length === 0 && artefactVersionIds === undefined) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "Write a text or add a file first.",
+      CONNECT_RESPONSE_HEADERS,
+    );
+  }
 
   const keyResult = resolveGuestIdempotencyKey(parsedBody.body.idempotencyKey);
   if (!keyResult.ok) return keyResult.response;
@@ -183,7 +192,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         conversationId: ctx.session.conversationId,
         idempotencyKey,
-        blocks: [{ type: "text", text: rawText.trim() }],
+        blocks,
         ...(effectiveThreadRootId !== undefined
           ? { threadRootMessageId: effectiveThreadRootId }
           : {}),

@@ -25,23 +25,18 @@ import {
   type ArtefactScanProcessRuntime,
   type HandoffExportProcessRuntime,
 } from "../../worker/src";
-import { readLocalSupabaseStorageEnv } from "../../../packages/db/tests/test-env";
+import { FILE_STORE } from "../../../packages/db/tests/file-store-env";
 import {
   createApiApp,
   createJoseJwtVerifier,
   createRealtimeBroker,
   type RealtimeBroker,
 } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
-const WORKER_RUNTIME_URL =
-  process.env.NECH_TEST_WORKER_DB_URL ??
-  "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
+const WORKER_RUNTIME_URL = stackSetting("NECH_TEST_WORKER_DB_URL");
 const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
 const TEST_AUDIENCE = "authenticated";
 
@@ -136,7 +131,7 @@ describe("Milestone M4 end-to-end API acceptance: Requests + Artefacts + Handoff
   let memberJwt = "";
 
   beforeAll(async () => {
-    const storageEnv = readLocalSupabaseStorageEnv();
+    const storageEnv = FILE_STORE;
     const storageConfig = resolveSupabaseStorageConfigFromEnv({
       NECH_STORAGE_URL: storageEnv.url,
       NECH_STORAGE_SERVICE_KEY: storageEnv.serviceRoleKey,

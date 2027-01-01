@@ -5,6 +5,7 @@ import {
   type McpDeliveryClassification,
   type McpDeliveryHttpOutcome,
   type McpEventEnvelopeInput,
+  type McpEventName,
   type SerializedMcpEventEnvelope,
   type SubscriptionHistory,
 } from "../packages/domain/src/mcp-events";
@@ -52,3 +53,15 @@ export const mcpEventsComposites = {
     McpDeliveryClassification
   >,
 };
+
+export const eventNames = true satisfies Exact<
+  McpEventName,
+  | "message.created"
+  | "message.mentioned"
+  | "request.assigned"
+  | "request.ready"
+  | "handoff.assigned"
+  | "knowledge_request.received"
+  | "knowledge_request.answered"
+  | "approval.decided"
+>;

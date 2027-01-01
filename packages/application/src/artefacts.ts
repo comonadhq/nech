@@ -10,6 +10,7 @@ import {
   type MessageId,
   type ParticipantPrincipal,
   type RequestId,
+  type UploadAddressId,
   type WorkspaceId,
 } from "@nech/auth";
 import {
@@ -22,27 +23,28 @@ import {
   ArtefactRevoked,
   ArtefactScanFailed,
   ArtefactUnavailable,
+  canShowAsPicture,
   buildArtefactStorageObjectKey,
   computeArtefactScanRetryDelaySeconds,
   Conflict,
   ConversationUnavailable,
-  extractBoundedUtf8Preview,
   Forbidden,
   IdempotencyConflict,
   InvalidInput,
   isSafePreviewMimeType,
   LOCAL_MALWARE_SCANNER_ENGINE,
-  MAX_ARTEFACT_PREVIEW_BYTES,
   MAX_ARTEFACT_STORAGE_BYTES,
-  MAX_ARTEFACT_UPLOAD_BYTES,
   MessageUnavailable,
   PayloadTooLarge,
+  PICTURE_FORMS,
   RequestUnavailable,
   scanBytesWithLocalScanner,
   StorageUnavailable,
   Unauthenticated,
   type AdminRevokeArtefactCommand,
+  type ArtefactContent,
   type ArtefactDueWorkItem,
+  type ArtefactNotAPicture,
   type ArtefactPreviewUnavailableReason,
   type ArtefactScanDecision,
   type ArtefactScanResultStatus,
@@ -56,15 +58,42 @@ import {
   type ListArtefactsSnapshot,
   type MalwareScanInput,
   type MalwareScanOutcome,
+  type OnUploadPart,
+  type PictureShape,
+  type PictureSize,
+  type CloseUploadCommand,
+  type ClosedUploadSnapshot,
+  type CreatedUploadAddressSnapshot,
+  type CreateUploadAddressCommand,
+  type StartedUploadSnapshot,
+  type StartUploadCommand,
+  type UploadAddressPlace,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
+  type RateLimited,
   type RevokeArtefactCommand,
   type RevokedArtefactSnapshot,
   type ScanArtefactVersionInput,
   type ScanArtefactVersionResult,
+  type ViewArtefactQuery,
+  type ViewedArtefact,
+  type UploadAddressOwner,
+  type UploadPart,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
+import { createCallLimit } from "./call-limit";
+import { provesThatNothingWasSaved } from "./commit-proof";
 import { ParticipantInvocation } from "./messaging";
+import {
+  createPictureViews,
+  PictureMaker,
+  type ShownPicture,
+} from "./pictures";
+import {
+  openStoredFile,
+  readStoredText,
+  type StoredFileBody,
+} from "./stored-file";
 
 export type ArtefactMutationTxFailure =
   | InvalidInput
@@ -188,11 +217,13 @@ export interface PreflightPublishArtefactInput {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly idempotencyKey: IdempotencyKey;
+  readonly versionId: ArtefactVersionId;
+  readonly uploadAddress: UploadAddressPlace | null;
 }
 
 export interface PublishArtefactVersionTxInput extends PreflightPublishArtefactInput {
   readonly artefactId: ArtefactId;
-  readonly versionId: ArtefactVersionId;
+  readonly picture: PictureShape | null;
 }
 
 export type PreflightPublishOutcome =
@@ -210,6 +241,8 @@ export interface ResolvedArtefactDownload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
+  readonly picturePoints: number | null;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface GetArtefactMetaSnapshot {
@@ -225,7 +258,7 @@ export interface DownloadedArtefactPayload {
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
   readonly sha256: string;
-  readonly bytes: Uint8Array;
+  readonly body: StoredFileBody;
 }
 
 export interface ArtefactRepository {
@@ -235,7 +268,25 @@ export interface ArtefactRepository {
   readonly publishVersion: (
     input: PublishArtefactVersionTxInput,
   ) => Effect.Effect<PublishedArtefactSnapshot, ArtefactMutationTxFailure>;
+  readonly createUploadAddress: (
+    input: CreateUploadAddressCommand & { readonly tokenHash: string },
+  ) => Effect.Effect<CreatedUploadAddressSnapshot, ArtefactMutationTxFailure>;
+  readonly takeUploadTry: (
+    addressId: UploadAddressId,
+  ) => Effect.Effect<true, ArtefactMutationTxFailure>;
+  readonly startUpload: (
+    input: StartUploadCommand & { readonly tokenHash: string },
+  ) => Effect.Effect<StartedUploadSnapshot, ArtefactMutationTxFailure>;
+  readonly closeUpload: (
+    command: CloseUploadCommand,
+  ) => Effect.Effect<ClosedUploadSnapshot, ArtefactMutationTxFailure>;
   readonly resolveDownload: (input: {
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly recordAudit: boolean;
+  }) => Effect.Effect<ResolvedArtefactDownload, ArtefactDownloadTxFailure>;
+  readonly resolveHeldFile: (input: {
+    readonly pendingAnswerId: string;
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
     readonly recordAudit: boolean;
@@ -266,12 +317,54 @@ export class ArtefactUnitOfWork extends Context.Service<
   ArtefactUnitOfWorkService
 >()("@nech/application/ArtefactUnitOfWork") {}
 
+export const measurePart =
+  (part: UploadPart, onPart: OnUploadPart) =>
+  <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.suspend(() => {
+      const startedAt = performance.now();
+      return Effect.ensuring(
+        work,
+        Effect.sync(() => onPart(part, performance.now() - startedAt)),
+      );
+    });
+
 export interface ArtefactServiceShape {
   readonly publish: (
     command: PublishArtefactCommand,
+    onPart?: OnUploadPart,
   ) => Effect.Effect<
     PublishedArtefactSnapshot,
     Unauthenticated | ArtefactMutationTxFailure | PayloadTooLarge,
+    ParticipantInvocation
+  >;
+  readonly createUploadAddress: (
+    command: CreateUploadAddressCommand,
+    tokenHash: string,
+  ) => Effect.Effect<
+    CreatedUploadAddressSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly takeUploadTry: (
+    addressId: UploadAddressId,
+  ) => Effect.Effect<
+    true,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly startUpload: (
+    command: StartUploadCommand,
+    tokenHash: string,
+  ) => Effect.Effect<
+    StartedUploadSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly closeUpload: (
+    command: CloseUploadCommand,
+  ) => Effect.Effect<
+    ClosedUploadSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
     ParticipantInvocation
   >;
   readonly list: (
@@ -291,9 +384,28 @@ export interface ArtefactServiceShape {
   readonly download: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
+    readonly pendingAnswerId: string | null;
   }) => Effect.Effect<
     DownloadedArtefactPayload,
     Unauthenticated | ArtefactDownloadTxFailure,
+    ParticipantInvocation
+  >;
+  readonly picture: (input: {
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly pendingAnswerId: string | null;
+    readonly size: PictureSize;
+    readonly knownTag: string | null;
+  }) => Effect.Effect<
+    ShownPicture,
+    Unauthenticated | ArtefactDownloadTxFailure | ArtefactNotAPicture,
+    ParticipantInvocation
+  >;
+  readonly view: (
+    query: ViewArtefactQuery,
+  ) => Effect.Effect<
+    ViewedArtefact,
+    Unauthenticated | ArtefactDownloadTxFailure | RateLimited,
     ParticipantInvocation
   >;
   readonly revoke: (
@@ -316,6 +428,47 @@ export class ArtefactService extends Context.Service<
   ArtefactService,
   ArtefactServiceShape
 >()("@nech/application/ArtefactService") {}
+
+const VIEWS_OF_ONE_CALLER = { limit: 60, windowMs: 60_000 };
+
+function inWordsForAnAi(
+  failure: ArtefactDownloadTxFailure,
+): ArtefactDownloadTxFailure {
+  switch (failure._tag) {
+    case "ArtefactNotReady":
+      return new ArtefactNotReady({
+        reason:
+          "Nech still checks this file for viruses. Try again in some seconds.",
+      });
+    case "ArtefactQuarantined":
+      return new ArtefactQuarantined({
+        reason:
+          "Nech refused this file after its check, so nobody can open it. Ask the person who shared it for a different file.",
+      });
+    case "ArtefactScanFailed":
+      return new ArtefactScanFailed({
+        reason:
+          "Nech could not check this file for viruses, so nobody can open it. Ask the person who shared it to upload it again.",
+      });
+    case "ArtefactRevoked":
+      return new ArtefactRevoked({
+        reason: "Somebody took this file back, so nobody can open it.",
+      });
+    case "ArtefactUnavailable":
+      return new ArtefactUnavailable({
+        reason:
+          "This file does not exist, or it is not in the part of the chat that you can read.",
+      });
+    case "InvalidInput":
+    case "Forbidden":
+    case "StorageUnavailable":
+      return failure;
+    default: {
+      const unhandled: never = failure;
+      return unhandled;
+    }
+  }
+}
 
 function mapDownloadFailureToPreviewReason(
   error: ArtefactDownloadTxFailure,
@@ -345,13 +498,47 @@ function mapDownloadFailureToPreviewReason(
 export const ArtefactServiceLive: Layer.Layer<
   ArtefactService,
   never,
-  ArtefactUnitOfWork | ArtefactObjectStore
+  ArtefactUnitOfWork | ArtefactObjectStore | PictureMaker
 > = Layer.effect(
   ArtefactService,
   Effect.gen(function* () {
     const uow = yield* ArtefactUnitOfWork;
     const objectStore = yield* ArtefactObjectStore;
+    const pictures = createPictureViews(objectStore, yield* PictureMaker);
+    const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
     let bucketEnsured = false;
+
+    const resolveForReader = (
+      principal: ParticipantPrincipal,
+      {
+        artefactId,
+        versionNumber,
+        pendingAnswerId,
+      }: {
+        readonly artefactId: ArtefactId;
+        readonly versionNumber: number | null;
+        readonly pendingAnswerId: string | null;
+      },
+      recordAudit: boolean,
+    ) => {
+      if (pendingAnswerId === null) {
+        return uow.transaction(principal, (repo) =>
+          repo.resolveDownload({ artefactId, versionNumber, recordAudit }),
+        );
+      }
+      return principal.kind === "human"
+        ? uow.transaction(principal, (repo) =>
+            repo.resolveHeldFile({
+              pendingAnswerId,
+              artefactId,
+              versionNumber,
+              recordAudit,
+            }),
+          )
+        : Effect.fail(
+            new Forbidden({ reason: "human participant session required" }),
+          );
+    };
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
       Effect.suspend(() => {
@@ -373,7 +560,7 @@ export const ArtefactServiceLive: Layer.Layer<
         .pipe(Effect.catch(() => Effect.void));
 
     return {
-      publish: (command) =>
+      publish: (command, onPart = () => {}) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
@@ -383,32 +570,40 @@ export const ArtefactServiceLive: Layer.Layer<
             );
           }
 
-          const preflight = yield* uow.transaction(principal, (repo) =>
-            repo.preflightPublish({
-              conversationId: command.conversationId,
-              artefactId: command.artefactId,
-              isNewArtefact: command.isNewArtefact,
-              requestId: command.requestId,
-              sourceMessageId: command.sourceMessageId,
-              title: command.title,
-              description: command.description,
-              filename: command.filename,
-              declaredMimeType: command.declaredMimeType,
-              detectedMimeType: command.detectedMimeType,
-              sizeBytes: command.sizeBytes,
-              sha256: command.sha256,
-              idempotencyKey: command.idempotencyKey,
-            }),
+          const versionId = generateArtefactVersionId();
+          const preflight = yield* measurePart(
+            "rights",
+            onPart,
+          )(
+            uow.transaction(principal, (repo) =>
+              repo.preflightPublish({
+                conversationId: command.conversationId,
+                artefactId: command.artefactId,
+                isNewArtefact: command.isNewArtefact,
+                requestId: command.requestId,
+                sourceMessageId: command.sourceMessageId,
+                title: command.title,
+                description: command.description,
+                filename: command.filename,
+                declaredMimeType: command.declaredMimeType,
+                detectedMimeType: command.detectedMimeType,
+                sizeBytes: command.sizeBytes,
+                sha256: command.sha256,
+                idempotencyKey: command.idempotencyKey,
+                versionId,
+                uploadAddress: command.uploadAddress,
+              }),
+            ),
           );
           if (preflight._tag === "Replayed") {
             return preflight.value;
           }
 
           const artefactId =
-            command.isNewArtefact || command.artefactId === null
+            command.uploadAddress?.artefactId ??
+            (command.isNewArtefact || command.artefactId === null
               ? generateArtefactId()
-              : command.artefactId;
-          const versionId = generateArtefactVersionId();
+              : command.artefactId);
           const objectKey = buildArtefactStorageObjectKey(
             principal.workspaceId,
             artefactId,
@@ -427,6 +622,7 @@ export const ArtefactServiceLive: Layer.Layer<
                   contentType: command.detectedMimeType,
                 })
                 .pipe(
+                  measurePart("storage", onPart),
                   Effect.tapError((error) =>
                     error._tag === "StorageUnavailable"
                       ? cleanupOrphanBestEffort(objectKey)
@@ -470,10 +666,19 @@ export const ArtefactServiceLive: Layer.Layer<
                     detectedMimeType: command.detectedMimeType,
                     sizeBytes: command.sizeBytes,
                     sha256: command.sha256,
+                    picture: command.picture,
                     idempotencyKey: command.idempotencyKey,
+                    uploadAddress: command.uploadAddress,
                   }),
                 )
-                .pipe(Effect.onError(() => cleanupOrphanBestEffort(objectKey)));
+                .pipe(
+                  measurePart("transaction", onPart),
+                  Effect.onError((cause) =>
+                    provesThatNothingWasSaved(cause)
+                      ? cleanupOrphanBestEffort(objectKey)
+                      : Effect.void,
+                  ),
+                );
 
               if (published.replayed && published.version.id !== versionId) {
                 yield* cleanupOrphanBestEffort(objectKey);
@@ -481,6 +686,42 @@ export const ArtefactServiceLive: Layer.Layer<
 
               return published;
             }),
+          );
+        }),
+
+      createUploadAddress: (command, tokenHash) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.createUploadAddress({ ...command, tokenHash }),
+          );
+        }),
+
+      takeUploadTry: (addressId) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.takeUploadTry(addressId),
+          );
+        }),
+
+      startUpload: (command, tokenHash) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.startUpload({ ...command, tokenHash }),
+          );
+        }),
+
+      closeUpload: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.closeUpload(command),
           );
         }),
 
@@ -560,6 +801,10 @@ export const ArtefactServiceLive: Layer.Layer<
             contentTruncated: false,
             contentVersionNumber: targetVersion.versionNumber,
             previewUnavailableReason: reason,
+            ...((reason === "not_ready" || reason === "unsupported_mime") &&
+            targetVersion.picture !== undefined
+              ? { picture: targetVersion.picture }
+              : {}),
           });
 
           if (
@@ -612,42 +857,33 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const resolved = resolvedResult.success;
-          const fetched = yield* Effect.result(
-            objectStore.getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_UPLOAD_BYTES,
-            ),
+          const read = yield* Effect.result(
+            readStoredText(objectStore, resolved),
           );
-          if (fetched._tag === "Failure") {
+          if (read._tag === "Failure") {
             return unavailablePreview("storage_unavailable");
           }
-
-          const bytes = fetched.success.bytes;
-          if (
-            bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(bytes) !== resolved.sha256
-          ) {
-            return unavailablePreview("integrity_mismatch");
+          const stored = read.success;
+          switch (stored._tag) {
+            case "Changed":
+              return unavailablePreview("integrity_mismatch");
+            case "NotUtf8":
+              return unavailablePreview("invalid_utf8");
+            case "Text":
+              return {
+                artefact: meta.artefact,
+                versions: meta.versions,
+                content: stored.text,
+                contentEncoding: "utf8",
+                contentTruncated: stored.truncated,
+                contentVersionNumber: resolved.versionNumber,
+                previewUnavailableReason: null,
+              };
+            default: {
+              const unhandled: never = stored;
+              return unhandled;
+            }
           }
-
-          const preview = extractBoundedUtf8Preview(
-            bytes,
-            MAX_ARTEFACT_PREVIEW_BYTES,
-          );
-          if (!preview.ok) {
-            return unavailablePreview("invalid_utf8");
-          }
-
-          return {
-            artefact: meta.artefact,
-            versions: meta.versions,
-            content: preview.value.content,
-            contentEncoding: "utf8",
-            contentTruncated: preview.value.truncated,
-            contentVersionNumber: resolved.versionNumber,
-            previewUnavailableReason: null,
-          };
         }),
 
       download: (input) =>
@@ -660,55 +896,9 @@ export const ArtefactServiceLive: Layer.Layer<
             );
           }
 
-          const resolved = yield* uow.transaction(principal, (repo) =>
-            repo.resolveDownload({
-              artefactId: input.artefactId,
-              versionNumber: input.versionNumber,
-              recordAudit: true,
-            }),
-          );
+          const resolved = yield* resolveForReader(principal, input, true);
 
-          const fetched = yield* objectStore
-            .getObject(
-              resolved.storageBucket,
-              resolved.storageObjectKey,
-              MAX_ARTEFACT_STORAGE_BYTES,
-            )
-            .pipe(
-              Effect.mapError((error) => {
-                switch (error._tag) {
-                  case "ObjectNotFound":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is missing",
-                    });
-                  case "ObjectTooLarge":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob exceeds download cap",
-                    });
-                  case "ObjectAlreadyExists":
-                  case "StorageUnavailable":
-                    return new StorageUnavailable({
-                      reason: "stored artefact blob is unavailable",
-                    });
-                  default: {
-                    const unhandled: never = error;
-                    return unhandled;
-                  }
-                }
-              }),
-            );
-
-          if (
-            fetched.bytes.length !== resolved.sizeBytes ||
-            computeSha256Hex(fetched.bytes) !== resolved.sha256
-          ) {
-            return yield* Effect.fail(
-              new StorageUnavailable({
-                reason: "stored artefact integrity verification failed",
-              }),
-            );
-          }
-
+          const body = yield* openStoredFile(objectStore, resolved);
           return {
             artefactId: resolved.artefactId,
             versionId: resolved.versionId,
@@ -717,7 +907,105 @@ export const ArtefactServiceLive: Layer.Layer<
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
             sha256: resolved.sha256,
-            bytes: fetched.bytes,
+            body,
+          };
+        }),
+
+      picture: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          const resolved = yield* resolveForReader(principal, input, false);
+          return yield* pictures.show({
+            workspaceId: principal.workspaceId,
+            resolved,
+            form: PICTURE_FORMS[input.size],
+            knownTag: input.knownTag,
+          });
+        }),
+
+      view: (query) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (!principal.scopes.includes("artefacts:read")) {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "missing artefacts:read scope" }),
+            );
+          }
+          yield* limitViews(principal.participantId);
+          const resolved = yield* uow
+            .transaction(principal, (repo) =>
+              repo.resolveDownload({
+                artefactId: query.artefactId,
+                versionNumber: query.versionNumber,
+                recordAudit: true,
+              }),
+            )
+            .pipe(Effect.mapError(inWordsForAnAi));
+          const readContent = (): Effect.Effect<ArtefactContent> => {
+            if (canShowAsPicture(resolved.detectedMimeType)) {
+              return pictures
+                .copy({
+                  workspaceId: principal.workspaceId,
+                  resolved,
+                  form: PICTURE_FORMS[
+                    query.detail === "high" ? "aiHigh" : "ai"
+                  ],
+                })
+                .pipe(
+                  Effect.map(({ bytes }): ArtefactContent => ({
+                    _tag: "Picture",
+                    bytes,
+                    detail: query.detail,
+                  })),
+                  Effect.catchTags({
+                    ArtefactNotAPicture: () =>
+                      Effect.succeed<ArtefactContent>({
+                        _tag: "UnreadablePicture",
+                      }),
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
+                  }),
+                );
+            }
+            return isSafePreviewMimeType(resolved.detectedMimeType)
+              ? readStoredText(objectStore, resolved).pipe(
+                  Effect.map((stored): ArtefactContent => {
+                    switch (stored._tag) {
+                      case "Text":
+                        return stored;
+                      case "NotUtf8":
+                        return { _tag: "UnreadableText" };
+                      case "Changed":
+                        return { _tag: "NotNow" };
+                      default: {
+                        const unhandled: never = stored;
+                        return unhandled;
+                      }
+                    }
+                  }),
+                  Effect.catchTags({
+                    StorageUnavailable: () =>
+                      Effect.succeed<ArtefactContent>({ _tag: "NotNow" }),
+                  }),
+                )
+              : Effect.succeed({ _tag: "OtherType" });
+          };
+          return {
+            filename: resolved.filename,
+            versionNumber: resolved.versionNumber,
+            detectedMimeType: resolved.detectedMimeType,
+            sizeBytes: resolved.sizeBytes,
+            ...(resolved.uploadAddressOwner === undefined
+              ? {}
+              : { uploadAddressOwner: resolved.uploadAddressOwner }),
+            content: yield* readContent(),
           };
         }),
 

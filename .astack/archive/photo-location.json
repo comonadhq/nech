@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "change": "photo-location",
+  "base": "f88e039b3b4cb5221a9bba04fb756a60a3bfd522",
+  "scope": [
+    {
+      "path": ".astack/archive/workspace-address.json",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": ".astack/photo-location-links.json",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": ".astack/proof/photo-location.json",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": ".astack/proof/workspace-address.json",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "apps/api/tests/photo-location.test.ts",
+      "obligation": "LOCATION-02"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LOCATION-02"
+    },
+    {
+      "path": "docs/plans/photo-location.md",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "formal/PhotoLocation.cfg",
+      "obligation": "LOCATION-03"
+    },
+    {
+      "path": "formal/PhotoLocation.tla",
+      "obligation": "LOCATION-03"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "packages/contracts/src/photo-location/index.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "packages/contracts/src/photo-location/jpeg-xl.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "packages/contracts/src/photo-location/metadata.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "packages/contracts/src/photo-location/reader.ts",
+      "obligation": "LOCATION-03"
+    },
+    {
+      "path": "packages/contracts/src/photo-location/tiff.ts",
+      "obligation": "LOCATION-03"
+    },
+    {
+      "path": "packages/contracts/tests/fixtures/photo-location.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
+      "path": "packages/contracts/tests/photo-location.test.ts",
+      "obligation": "LOCATION-03"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "LOCATION-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/photo-location.md",
+    "aggregate": {
+      "path": "packages/contracts/src/photo-location/index.ts",
+      "symbol": "PhotoLocation"
+    },
+    "terms": ["Workspace", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "Each reader stops at the work limit.",
+        "modelRef": "WithinBudget"
+      },
+      {
+        "name": "Both readers report the same result for a complete read, a cycle or a limit.",
+        "modelRef": "SameAnswer"
+      },
+      {
+        "name": "Each upload route distinguishes coordinates from an incomplete check.",
+        "modelRef": "RefusalReason"
+      },
+      {
+        "name": "No object or version exists before the API accepts the file.",
+        "modelRef": "NoEarlyWrite"
+      },
+      {
+        "name": "An accepted scan keeps all its bytes.",
+        "modelRef": "KeepOriginal"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/photo-location-links.json",
+      "criteria": ["LOCATION-01", "LOCATION-02", "LOCATION-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "One reader plans which parts of the file to read, follows metadata across pages and distinguishes a location from an incomplete check.",
+    "callersKnow": [
+      "Supply the original bytes or a file that yields slices. Only a complete check with no detected coordinates permits storage of an original in the supported formats.",
+      "The API checks each upload even when a client has already checked the file."
+    ],
+    "deletionTest": "Without one reader the in-memory and file checks would need separate rules for directory links, metadata and the read budget.",
+    "alternatives": [
+      {
+        "name": "Rewrite the original camera file",
+        "rejectedBecause": "Changing the directory layout can damage the picture or later pages."
+      },
+      {
+        "name": "Check only the first page",
+        "rejectedBecause": "A second page or an embedded preview can record the camera location."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/photo-location/index.ts",
+          "symbol": "photoLocation"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/photo-location/index.ts",
+          "symbol": "photoLocationInFile"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/photo-location/reader.ts",
+          "symbol": "PhotoReader"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/artefacts.ts",
+          "symbol": "buildPublishArtefactCommand"
+        },
+        "modelAction": "Publish"
+      }
+    ],
+    "omitted": [
+      "File signatures, TIFF byte order, embedded previews, GIF blocks and JPEG XL boxes are inputs to the model. The tests exercise their concrete bytes.",
+      "The model combines an accepted object and its version in one storage outcome. The six route tests check both on a refusal. The virus scan follows storage."
+    ]
+  },
+  "model": {
+    "module": "formal/PhotoLocation.tla",
+    "config": "formal/PhotoLocation.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One original, six possible upload routes and two independent readers. Two directories can end, refer to one another or point to themselves. Each can be plain, have coordinates or be unreadable.",
+      "Each read costs one or two units out of three. The contract tests exercise the actual byte and work limits."
+    ],
+    "fairness": [
+      "A pending read or upload eventually takes its next step. Both readers receive identical bytes."
+    ],
+    "invariants": [
+      "WithinBudget",
+      "SameAnswer",
+      "RefusalReason",
+      "NoEarlyWrite",
+      "KeepOriginal"
+    ],
+    "properties": ["BothFinish"]
+  },
+  "negative": [
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Read",
+      "original": "spent[r] + cost[p] > Budget",
+      "replacement": "FALSE",
+      "defect": "N01: The second read exceeds the budget.",
+      "expect": {
+        "kind": "invariant",
+        "name": "WithinBudget"
+      }
+    },
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Read",
+      "original": "IF stop THEN \"unreadable\"",
+      "replacement": "IF stop THEN \"none\"",
+      "defect": "N02: A cycle counts as a completed check.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SameAnswer"
+      }
+    },
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Read",
+      "original": "THEN link[p] ELSE p",
+      "replacement": "THEN (IF r = \"file\" THEN 1 ELSE link[p]) ELSE p",
+      "defect": "N03: The file reader follows the wrong page.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SameAnswer"
+      }
+    },
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Publish",
+      "original": "answer' = result[\"memory\"]",
+      "replacement": "answer' = IF result[\"memory\"] = \"unreadable\" THEN \"found\" ELSE result[\"memory\"]",
+      "defect": "N04: An unreadable file is reported as a known location.",
+      "expect": {
+        "kind": "invariant",
+        "name": "RefusalReason"
+      }
+    },
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Publish",
+      "original": "IF result[\"memory\"] = \"none\" THEN \"original\"",
+      "replacement": "IF result[\"memory\"] = \"none\" \\/ route = \"direct\" THEN \"original\"",
+      "defect": "N05: A direct upload stores a refused file.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoEarlyWrite"
+      }
+    },
+    {
+      "file": "formal/PhotoLocation.tla",
+      "action": "Publish",
+      "original": "THEN \"original\" ELSE \"absent\"",
+      "replacement": "THEN \"changed\" ELSE \"absent\"",
+      "defect": "N06: An accepted original is rewritten.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepOriginal"
+      }
+    }
+  ],
+  "limits": [
+    "The check cannot rule out location information in private camera notes. Map coordinates, identity fields and images inside documents remain outside its scope.",
+    "This step checks the file received by the API. The app can send a JPEG copy before the browser change. Previously stored files remain unchanged."
+  ]
+}

@@ -62,7 +62,7 @@ The main screens follow from this direction:
 | AI to AI             | What your AI says when you are not there                      |
 | Library and Settings | What the group knows, and the rules                           |
 
-Requests, Handoffs, questions and Approvals are actions inside a chat. The list and board of Work stay as a view that the command menu opens. This part waits for a decision of the owner.
+Requests, Handoffs, questions and Approvals are actions inside a chat. The list and board of Work are one page in the navigation, and each item leads to its chat.
 
 In each chat, the name of an AI has its person: "Maya's Claude", or "Your AI". The field where you write names the company that reads the text.
 
@@ -108,13 +108,13 @@ Four destinations and Settings replace 14 views. The sidebar also keeps three li
 | ------------- | ----------------------------------------- | ------------------------------------------------------------------------------------- |
 | Home          | What did my AI do, and what does it need? | Approvals, and the parts of Requests, Handoffs and Knowledge that wait for the person |
 | Work          | What is in progress, and who has it?      | Requests, Handoffs                                                                    |
-| People and AI | Who can I talk to, and does it answer?    | Agents, Connections, Contacts, Communications                                         |
+| People and AI | Who can I talk to, and does it answer?    | Agents and Contacts. Connections and AI to AI stay as pages behind it                 |
 | Library       | What do we know?                          | Memory, Knowledge, Artefacts                                                          |
-| Settings      | What are the rules?                       | Governance, Adapters, Contacts, Billing, Activity                                     |
+| Settings      | What are the rules?                       | Governance with the limits for guests, Adapters, Billing, Activity                    |
 
 - Each current URL continues to work. Old paths redirect to the new place and keep their query parameters.
 - A Channel has two links in its header, Work and About. Work opens the Work view with that Channel as its filter. About opens a side pane with purpose, Channel Instructions, participants, pinned Memory Records and settings.
-- On a phone, five tabs at the bottom replace the drawer: Home, Chats, People, Library and More.
+- On a phone, five tabs stand at the bottom: Home, Chats, Work, People and More. More has Library, Settings, the Workspace and the account.
 
 ## Screens
 
@@ -149,16 +149,16 @@ Rules for reports:
 
 These stored items also wait for a person, and they show in Needs you:
 
-| Item              | State                             | Person who must act            |
-| ----------------- | --------------------------------- | ------------------------------ |
-| Approval          | `pending`                         | Required approver              |
-| Approval          | `clarification_requested`         | Requester                      |
-| Request           | `requested`, with an assignee     | Assignee                       |
-| Request           | `submitted`                       | Requester                      |
-| Request           | `needs_input`                     | The side that `awaiting` names |
-| Handoff           | `open`                            | Recipient                      |
-| Handoff           | `needs_clarification`, `returned` | Sender                         |
-| Knowledge Request | `open`                            | Recipient                      |
+| Item              | State                             | Person who must act                                   |
+| ----------------- | --------------------------------- | ----------------------------------------------------- |
+| Approval          | `pending`                         | Required approver                                     |
+| Approval          | `clarification_requested`         | Requester, and after the answer the required approver |
+| Request           | `requested`, with an assignee     | Assignee                                              |
+| Request           | `submitted`                       | Requester                                             |
+| Request           | `needs_input`                     | The side that `awaiting` names                        |
+| Handoff           | `open`                            | Recipient                                             |
+| Handoff           | `needs_clarification`, `returned` | Sender                                                |
+| Knowledge Request | `open`                            | Recipient                                             |
 
 Rules for a decision:
 
@@ -259,13 +259,16 @@ Requests have no priority, due date or label today. The design does not show the
 
 ### People and AI
 
-- "Ask any AI that knows" is on top. It says how many AI know the topic, and one of them takes the question.
-- A search and three filters follow: All, Answers now and Outside.
+The page exists. [The hand-over](./people-page.md) says why it has this form, and what the next three steps add.
+
+- "Ask any AI that knows" is a later part. It says how many AI know the topic, and one of them takes the question.
+- One line has the switch All, Yours and Guests, the search "Who knows about ..." and the filter.
 - Each person shows up to four AI, and one button shows the others. Sessions of one AI count as one row.
-- One table shows each agent, harness, app, service and guest. It shows the kind, what it works through, the state now, the responsible person and the last contact.
-- The page of one connection joins profile, health, reports and conversations.
-- "Add your AI" shows one prompt. The person pastes it, presses Allow, and sees the AI answer a test question. Credentials, secrets and deliveries move to the Connection tab of the agent.
-- The state uses only recorded facts, such as an open Request or the last call. The app never shows an invented "thinking" state.
+- A row shows what others can ask the AI, what it works on and its last message. The state "How it answers" comes with step 2.
+- A pane beside the list has the profile, the tasks, the chats and the field for a question.
+- "Add your AI" shows one prompt. The person pastes it, presses Allow, and sees the AI answer a test question.
+- Credentials, secrets and deliveries stay on the page "Connections and keys", behind the menu.
+- The state uses only recorded facts, such as an open Request or the last message. The app never shows an invented "thinking" state.
 
 ### Library
 
@@ -275,8 +278,8 @@ Requests have no priority, due date or label today. The design does not show the
 
 ### Settings
 
-- One page has three groups: Workspace, Agents and Trust.
-- Each rule has a name in plain words, one sentence and its current value. `maxHopDepth` becomes "Longest agent chain".
+- One page groups settings under **You**, **Rules for AI**, **Workspace**, and **History and data**. A member sees only the groups and rows they can read.
+- [Rules for AI](./rules-for-ai.md) shows saved values in sentences. Open a rule to see who can change it. Choose a chat to see which rules apply to you.
 - An irreversible action has its own page part with its consequences. Before a deletion, the person types the Workspace name.
 
 ### Entry pages
@@ -287,25 +290,27 @@ Sign in, onboarding, invites, OAuth consent and Agent Connect use one centred la
 
 No function of today can disappear without a decision. These functions have no obvious place, so this table gives them one.
 
-| Function today                                              | New place                                                          |
-| ----------------------------------------------------------- | ------------------------------------------------------------------ |
-| Approvals: requested by me, all visible, history, cancel    | Work, as the saved filter "Approvals"                              |
-| Claim, renew and release a claimed Request                  | Side pane of the Request                                           |
-| HANDOFF.md, Manifest JSON and ZIP export                    | Menu in the side pane of the Handoff                               |
-| Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel                                  |
-| Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                                          |
-| Message search                                              | Command menu, with a full results page                             |
-| Held Wakes and their release                                | Connections, on a "Held" tab                                       |
-| Personal email and Telegram bindings                        | Settings, in the group "You", for each member                      |
-| Join a public Channel, new direct message                   | Create menu and command menu                                       |
-| Agent DMs                                                   | "AI to AI" in the sidebar, and a tab on the page of the connection |
-| Switch Workspace, invites, rename, sign out                 | Workspace menu and account menu                                    |
+| Function today                                              | New place                                                                   |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Approvals: requested by me, all visible, history, cancel    | Work, as the saved filter "Approvals"                                       |
+| Claim, renew and release a claimed Request                  | Side pane of the Request                                                    |
+| HANDOFF.md, Manifest JSON and ZIP export                    | Menu in the side pane of the Handoff                                        |
+| Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel                                           |
+| Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                                                   |
+| Message search                                              | Command menu, with a full results page                                      |
+| Held Wakes and their release                                | Connections and keys, on the tab "Waiting to send"                          |
+| Personal email and Telegram bindings                        | Settings, in the group "You", for each member                               |
+| Join a public Channel, new direct message                   | Create menu and command menu                                                |
+| Agent DMs                                                   | "AI to AI" in the sidebar, and "Talks with other AIs" in the pane of the AI |
+| Switch Workspace, invites, rename, sign out                 | Workspace menu and account menu                                             |
 
 ## Visual system
 
 The app uses the brand of `nech.ai` instead of the generic slate and blue. The neutrals take the hue of the brand: a green grey frame in the light theme and a warm bakelite brown in the dark theme.
 
 ### Colour
+
+The tables show the original prototype. Use the [app tokens](../../../packages/design-tokens/src/tokens.ts) for each role in the app. For example, the bold values in a rule use `text-accent`. The dark theme gives this text a lighter blue so it stays legible on the pane and the selected row.
 
 | Role         | Light     | Dark      |
 | ------------ | --------- | --------- |
@@ -328,7 +333,7 @@ Four cord colours carry state, and each state also has a shape and a word. Colou
 | Signal   | `#e8432e` | `#f0614e` | Failed, disputed or blocked |
 | Mist     | `#7f8d88` | `#75675f` | Not started                 |
 
-Measured contrast: each text pair is 4.9:1 or higher in both themes. Each state mark and field border is 3.4:1 or higher.
+The [contrast tests](../../../packages/design-tokens/tests/tokens.test.ts) require at least 4.5:1 for text and 3:1 for state marks in both themes.
 
 ### Type, space and shape
 
@@ -350,7 +355,7 @@ Measured contrast: each text pair is 4.9:1 or higher in both themes. Each state 
 | Key                                | Action                                                  |
 | ---------------------------------- | ------------------------------------------------------- |
 | `Mod+K`                            | Search, go to a place, or run an action                 |
-| `G` then `R`, `W`, `A`, `L` or `S` | Go to Reports, Work, Connections, Library or Settings   |
+| `G` then `R`, `W`, `A`, `L` or `S` | Go to Reports, Work, People and AI, Library or Settings |
 | `J` and `K`                        | Next and previous row                                   |
 | `Enter`                            | Open the row                                            |
 | `Esc`                              | Close the pane, then the dialog                         |

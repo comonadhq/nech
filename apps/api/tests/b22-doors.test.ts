@@ -5,11 +5,11 @@ import { API_ERROR_CODES } from "@nech/contracts";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 const doors = listProjectedDoors(createAppRouter());
 test("[control:b22-door-counts] door totals and billing migration", () => {
-  expect(doors).toHaveLength(162);
-  expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(92);
-  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(39);
+  expect(doors).toHaveLength(199);
+  expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(111);
+  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(61);
   expect(doors.filter((d) => d.meta.access === "workspace-admin")).toHaveLength(
-    31,
+    27,
   );
   expect(API_ERROR_CODES).toHaveLength(43);
   const migrations = readdirSync(
@@ -17,7 +17,7 @@ test("[control:b22-door-counts] door totals and billing migration", () => {
   )
     .filter((name) => name.endsWith(".sql"))
     .sort();
-  expect(migrations).toHaveLength(36);
-  expect(migrations.at(-1)).toBe("20270103000100_agent_owner_change.sql");
+  expect(migrations).toHaveLength(89);
+  expect(migrations.at(-1)).toBe("20270210000200_channel_sync_validate.sql");
   expect(migrations.filter((name) => name.includes("_b21_"))).toEqual([]);
 });

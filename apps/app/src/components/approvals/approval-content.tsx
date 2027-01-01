@@ -10,141 +10,293 @@ import {
   FieldLabel,
   Textarea,
 } from "@nech/ui";
+import * as React from "react";
+import type { ApprovalTalk, RequesterPlace } from "../../lib/approval-talk";
+import type { ApprovalText } from "../../lib/approval-text";
 import {
   approvalViewControls,
   type ApprovalCardView,
-  type ApprovalStatus,
+  type DecisionDraft,
   type DecisionPayload,
 } from "../../lib/approvals-model";
-import { ConfirmAction } from "../workspace-chrome";
+import { mayDecide, type DecisionGuard } from "../../lib/decision-guard";
+import { APPROVAL_WORDS, formatExpiry } from "../../lib/item-words";
+import { nameWhoLeft, startSentence } from "../../lib/participant-name";
+import { formatUtcDateTime } from "../../lib/shared";
+import { usePressCheck } from "../use-press-check";
+import { KeysHint } from "../keys-hint";
+import { ApprovalDecision } from "./approval-decision";
+import { ApprovalQuestion } from "./approval-question";
+import { ApprovalTalkView } from "./approval-talk-view";
+import { ApprovalTextView } from "./approval-text-view";
+import { useSeenEnd } from "./use-seen-end";
 
-function statusTone(status: ApprovalStatus) {
-  switch (status) {
-    case "pending":
-      return "warning";
-    case "clarification_requested":
-      return "accent";
-    case "approved":
-      return "success";
-    case "declined":
-      return "danger";
-    case "consumed":
-    case "expired":
-    case "cancelled":
-      return "neutral";
-  }
-  const unreachable: never = status;
-  return unreachable;
+export interface ApprovalContentProps {
+  readonly view: ApprovalCardView | undefined;
+  readonly text: ApprovalText | undefined;
+  readonly viewer: string;
+  readonly nameOf: (participantId: string) => string;
+  readonly nowMs: number | null;
+  readonly workspaceSlug: string;
+  readonly place: "home" | "work" | "chat";
+  readonly talk: ApprovalTalk | null;
+  readonly threadHref: string | null;
+  readonly guard: DecisionGuard;
+  readonly draft: DecisionDraft;
+  readonly hasReadFailed: boolean;
+  readonly isClosed: boolean;
+  readonly isReadOnly: boolean;
+  readonly requesterPlace: RequesterPlace;
+  readonly canAsk: boolean;
+  readonly onOpenText: () => void;
+  readonly onMoveText: () => void;
+  readonly setNote: (note: string) => void;
+  readonly decide: (decision: DecisionPayload["decision"]) => void;
+  readonly sendAgain: () => void;
+  readonly cancel: () => void;
+  readonly load: () => void;
+  readonly frame?: ApprovalFrame | undefined;
 }
+
+export type ApprovalFrame = (
+  body: React.ReactNode,
+  foot: React.ReactNode,
+) => React.JSX.Element;
 
 export function ApprovalContent({
   view,
+  text,
   viewer,
-  note,
+  nameOf,
+  nowMs,
+  workspaceSlug,
+  place,
+  talk,
+  threadHref,
+  guard,
+  draft,
+  hasReadFailed,
+  isClosed,
+  isReadOnly,
+  requesterPlace,
+  canAsk,
+  onOpenText,
+  onMoveText,
   setNote,
-  notice,
-  busy,
-  submit,
+  decide,
+  sendAgain,
+  cancel,
   load,
-}: {
-  readonly view: ApprovalCardView | undefined;
-  readonly viewer: string;
-  readonly note: string;
-  readonly setNote: (n: string) => void;
-  readonly notice: string;
-  readonly busy: boolean;
-  readonly submit: (decision: DecisionPayload["decision"] | "cancel") => void;
-  readonly load: () => void;
-}) {
+  frame,
+}: ApprovalContentProps): React.JSX.Element {
+  const noteRef = React.useRef<HTMLTextAreaElement>(null);
+  const [hasFocus, setHasFocus] = React.useState(false);
+  const readinessId = React.useId();
+  const { note, unresolved, notice } = draft;
+  const isBusy = draft.sending !== null || draft.isCancelling;
+  const open =
+    view === undefined || isClosed
+      ? undefined
+      : approvalViewControls(view, viewer);
+  const controls = {
+    approve: open?.approve === true && !isReadOnly && text?.isRemoved === false,
+    decline: open?.decline === true,
+    ask:
+      open?.requestClarification === true &&
+      !isReadOnly &&
+      canAsk &&
+      requesterPlace === "here",
+    cancel: open?.cancel === true,
+  };
+  const press = usePressCheck(controls.decline || unresolved !== null);
+  const {
+    place: endPlace,
+    endRef,
+    showEnd,
+  } = useSeenEnd(
+    frame !== undefined && view?.kind === "loaded",
+    `${view?.kind === "loaded" ? view.card.approvalId : ""} ${guard.isTextOpen}`,
+  );
+  const inFrame = (body: React.JSX.Element) =>
+    frame === undefined ? body : frame(body, null);
+
   if (view?.kind === "unavailable") {
-    return <p>This Approval is no longer available.</p>;
+    return inFrame(<p>This Approval is no longer available.</p>);
   }
   const card = view?.card;
-  const controls = view && approvalViewControls(view, viewer);
+  if (card === undefined || text === undefined) {
+    return inFrame(
+      <Card className="p-4 text-ink">
+        {hasReadFailed ? (
+          <Alert tone="danger">
+            <AlertDescription>
+              Unable to read this Approval.{" "}
+              <Button variant="secondary" size="sm" onClick={load}>
+                Try again
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : (
+          "Loading approval…"
+        )}
+      </Card>,
+    );
+  }
+  const words = APPROVAL_WORDS[card.status];
+  const requester = nameOf(card.requesterParticipantId);
+  const isOpenState =
+    card.status === "pending" || card.status === "clarification_requested";
+  const isOpen = isOpenState && !isClosed;
+  const isInPane = place !== "chat";
+  const Frame = isInPane ? "div" : Card;
 
-  return (
-    <Card className="space-y-3 break-words p-4 text-ink">
-      {notice ? (
-        <Alert>
+  const decision = (
+    <ApprovalDecision
+      card={card}
+      text={text}
+      controls={controls}
+      guard={guard}
+      draft={draft}
+      endPlace={endPlace}
+      isInFoot={frame !== undefined}
+      isQuiet={place === "chat" && !hasFocus}
+      hasReadFailed={hasReadFailed}
+      press={press}
+      noteRef={noteRef}
+      readinessId={readinessId}
+      decide={decide}
+      sendAgain={sendAgain}
+      cancel={cancel}
+      load={load}
+      onShowRest={() => {
+        showEnd();
+        onMoveText();
+      }}
+    />
+  );
+  const hasDecision =
+    Object.values(controls).includes(true) ||
+    unresolved !== null ||
+    notice !== null ||
+    hasReadFailed;
+  const body = (
+    <Frame
+      className={`space-y-4 text-ink [overflow-wrap:anywhere] ${isInPane ? "" : "p-4"}`}
+      onFocus={() => setHasFocus(true)}
+    >
+      {isInPane ? (
+        isOpen || place === "work" ? null : (
+          <p className="flex items-center gap-2 text-sm text-ink-secondary">
+            {isOpenState ? null : <Badge tone={words.tone}>{words.text}</Badge>}{" "}
+            This Approval no longer waits for you.
+          </p>
+        )
+      ) : (
+        <>
+          <h3 className="flex flex-wrap items-center gap-2 font-semibold">
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {card.action}
+            </span>{" "}
+            <Badge tone={words.tone}>{words.text}</Badge>
+          </h3>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-secondary">
+            <span>
+              From {requester} to {nameOf(card.requiredApproverParticipantId)}.
+            </span>
+            {isOpen ? (
+              <time
+                dateTime={card.expiresAt}
+                title={`${formatUtcDateTime(card.expiresAt)} UTC`}
+              >
+                {formatExpiry(card.expiresAt, nowMs)}.
+              </time>
+            ) : null}
+          </p>
+        </>
+      )}
+      {talk === null ? null : (
+        <ApprovalTalkView talk={talk} threadHref={threadHref} />
+      )}
+      {requesterPlace === "here" || !controls.approve ? null : (
+        <p className="text-sm font-medium text-warning">
+          {requesterPlace === "removed"
+            ? `${nameWhoLeft(requester)} left. Nobody can use this Approval after you approve it.`
+            : `${startSentence(requester)} is not in this chat now. It can use this Approval if it comes back before the expiry.`}
+        </p>
+      )}
+      {isReadOnly && controls.decline ? (
+        <p className="text-sm font-medium text-warning">
+          This Workspace is read-only now. You can only decline.
+        </p>
+      ) : null}
+      {isReadOnly && controls.cancel ? (
+        <p className="text-sm font-medium text-warning">
+          This Workspace is read-only now. Nobody can answer or approve, and you
+          can cancel.
+        </p>
+      ) : null}
+      {text.isRemoved ? (
+        <Alert tone="warning">
           <AlertDescription>
-            {notice} <Button onClick={() => void load()}>Refresh</Button>
+            The content of this Approval was removed. Nobody can see what it
+            permits, so you cannot approve it.
           </AlertDescription>
         </Alert>
-      ) : null}
-      {card && controls ? (
-        <>
-          <h3 className="font-semibold">
-            {card.action}{" "}
-            <Badge tone={statusTone(card.status)}>{card.status}</Badge>
-          </h3>
-          <p>Reason: {card.reason}</p>
-          <p>Consequences: {card.consequences}</p>
-          <p>
-            Parameters SHA-256:{" "}
-            <code className="break-all">{card.parametersSha256}</code>
-          </p>
-          {card.artefact ? (
-            <p className="break-all">
-              Artefact {card.artefact.versionId} · {card.artefact.sha256}
-            </p>
-          ) : null}
-          {card.anchor.kind === "request" ? (
-            <p>Request {card.anchor.requestId}</p>
-          ) : card.anchor.kind === "handoff" ? (
-            <p>Handoff {card.anchor.handoffId}</p>
-          ) : null}
-          <p>Expires {card.expiresAt}</p>
-          <p>
-            Requester {card.requesterParticipantId} · Approver{" "}
-            {card.requiredApproverParticipantId}
-          </p>
-          {controls.approve ? (
-            <Field>
-              <FieldLabel>Decision note</FieldLabel>
-              <Textarea
-                aria-label="Decision note"
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                disabled={busy}
-              />
-            </Field>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
-            {controls.approve ? (
-              <Button disabled={busy} onClick={() => void submit("approve")}>
-                Approve
-              </Button>
-            ) : null}
-            {controls.decline ? (
-              <Button
-                disabled={busy}
-                variant="secondary"
-                onClick={() => void submit("decline")}
-              >
-                Decline
-              </Button>
-            ) : null}
-            {controls.requestClarification ? (
-              <Button
-                disabled={busy}
-                variant="secondary"
-                onClick={() => void submit("request_clarification")}
-              >
-                Request clarification
-              </Button>
-            ) : null}
-            {controls.cancel ? (
-              <ConfirmAction
-                label="Cancel"
-                disabled={busy}
-                onConfirm={() => void submit("cancel")}
-              />
-            ) : null}
-          </div>
-        </>
-      ) : notice ? null : (
-        "Loading approval…"
+      ) : (
+        <ApprovalTextView
+          card={card}
+          text={text}
+          isOpen={guard.itemId === card.approvalId && guard.isTextOpen}
+          onOpen={onOpenText}
+          workspaceSlug={workspaceSlug}
+          requester={requester}
+          endRef={endRef}
+          hasActionInTitle={!isInPane}
+          headingLevel={isInPane ? "h3" : "h4"}
+          title={
+            controls.approve
+              ? "You approve exactly this"
+              : isOpen
+                ? "This Approval permits exactly this"
+                : "This Approval was about this"
+          }
+        />
       )}
-    </Card>
+      {controls.decline || note !== "" ? (
+        <Field>
+          <FieldLabel>
+            {controls.ask || !controls.decline
+              ? `Note or question for ${requester}`
+              : `Note for ${requester}`}
+          </FieldLabel>
+          <Textarea
+            ref={noteRef}
+            value={note}
+            readOnly={!controls.decline || isBusy || unresolved !== null}
+            onChange={(event) => {
+              setNote(event.target.value);
+              press.setHint(null);
+            }}
+          />
+        </Field>
+      ) : null}
+      {controls.ask ? (
+        <ApprovalQuestion
+          note={note}
+          noteRef={noteRef}
+          canPress={
+            mayDecide(guard, card.approvalId) && !isBusy && unresolved === null
+          }
+          onAsk={() => decide("request_clarification")}
+        />
+      ) : null}
+      {frame === undefined ? decision : null}
+      {isInPane && controls.decline ? (
+        <KeysHint first={controls.approve ? "Approve" : null} hasDecline />
+      ) : null}
+    </Frame>
   );
+  return frame === undefined
+    ? body
+    : frame(body, hasDecision ? decision : null);
 }

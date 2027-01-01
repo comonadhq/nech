@@ -30,7 +30,10 @@ const config: NextConfig = {
       afterFiles: [
         { source: "/index.md", destination: "/md/home" },
         { source: "/:path*/full.md", destination: "/md/full/:path*" },
-        { source: "/:path*.md", destination: "/md/page/:path*" },
+        {
+          source: "/:path((?!skill(?:/|\\.md$)).+).md",
+          destination: "/md/page/:path*",
+        },
       ],
       fallback: [{ source: "/md/:path*", destination: "/md-404" }],
     };
@@ -77,6 +80,24 @@ const config: NextConfig = {
         source: "/start",
         has: [{ type: "host", value: "docs.nech.ai" }],
         destination: "https://nech.ai/start",
+        statusCode: 301,
+      },
+      ...["/skill.md", "/skill/:path*"].map((source) => ({
+        source,
+        has: [{ type: "host" as const, value: "docs.nech.ai" }],
+        destination: `https://nech.ai${source}`,
+        statusCode: 301 as const,
+      })),
+      {
+        source: "/robots.txt",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/robots.txt",
+        statusCode: 301,
+      },
+      {
+        source: "/sitemap.xml",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/sitemap.xml",
         statusCode: 301,
       },
       {

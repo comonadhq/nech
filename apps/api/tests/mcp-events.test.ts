@@ -5,8 +5,10 @@ import * as https from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  authenticateHumanJwt,
   createSecretCipher,
   parseSecretKeyRing,
+  parseWorkspaceId,
   type Result,
   type SecretCipher,
 } from "@nech/auth";
@@ -33,13 +35,10 @@ import { createApiApp, createJoseJwtVerifier } from "../src";
 import { createMcpSessionManager } from "../src/mcp-sessions";
 import { createRealtimeBroker } from "../src/realtime";
 import { createAppRouter, listProjectedDoors } from "../src/router";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 type CallbackMode =
   | { readonly kind: "echo" }
@@ -57,12 +56,10 @@ function makeSecret(seed: string): string {
 }
 
 function must<T>(
-  res: Result<T, { readonly reason?: string; readonly _tag?: string }>,
+  res: Result<T, { readonly reason?: string; readonly _tag?: string } | string>,
 ): T {
   if (!res.ok) {
-    throw new Error(
-      `unexpected failure: ${res.error._tag ?? "error"} ${res.error.reason ?? ""}`,
-    );
+    throw new Error(`unexpected failure: ${JSON.stringify(res.error)}`);
   }
   return res.value;
 }
@@ -82,7 +79,10 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     Record<string, string | string[] | undefined>
   > = {};
   let lastCallbackBody = "";
-  let signHumanJwt: (userId: string) => Promise<string>;
+  let signHumanJwt: (
+    userId: string,
+    expiresAt?: string | Date,
+  ) => Promise<string>;
   let jwtVerifier: ReturnType<typeof createJoseJwtVerifier>;
   let runtime: NechProcessRuntime;
   let realtimeBroker: ReturnType<typeof createRealtimeBroker>;
@@ -222,13 +222,13 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       audience: "authenticated",
       jwks: { keys: [jwk] },
     });
-    signHumanJwt = async (userId: string) =>
+    signHumanJwt = async (userId, expiresAt = "1h") =>
       new SignJWT({ sub: userId, role: "authenticated" })
         .setProtectedHeader({ alg: "ES256", kid })
         .setIssuer("https://auth.nech.test/auth/v1")
         .setAudience("authenticated")
         .setIssuedAt()
-        .setExpirationTime("1h")
+        .setExpirationTime(expiresAt)
         .sign(privateKey);
 
     runtime = createProcessRuntime(
@@ -459,7 +459,13 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       workspaceId,
       {
         connectionId,
-        scopes: ["messages:read", "requests:read", "handoffs:read"],
+        scopes: [
+          "messages:read",
+          "requests:read",
+          "handoffs:read",
+          "knowledge:read",
+          "approvals:read",
+        ],
       },
     );
     expect(credFullRes.status).toBe(201);
@@ -568,7 +574,11 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
         "message.mentioned",
         "message.created",
         "request.assigned",
+        "request.ready",
         "handoff.assigned",
+        "knowledge_request.received",
+        "knowledge_request.answered",
+        "approval.decided",
       ]);
       const firstFull = fullEvents[0];
       expect(isRecord(firstFull) ? firstFull.delivery : null).toEqual([
@@ -601,6 +611,25 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       ]);
 
       const badPayloads = [
+        ...[
+          { thread_root_message_id: randomUUID() },
+          {
+            conversation_id: f.channelId,
+            thread_root_message_id: randomUUID(),
+            roots_only: true,
+          },
+        ].map((args) => ({
+          method: "events/subscribe",
+          params: {
+            name: "message.created",
+            arguments: args,
+            delivery: {
+              mode: "webhook",
+              url: "https://example.com/event",
+              secret: makeSecret("valid-32-byte-secret-aaaaaaaaaaa"),
+            },
+          },
+        })),
         { method: "events/list", params: { unknownKey: 1 } },
         { method: "events/subscribe", params: { name: "invalid.event" } },
         {
@@ -1021,6 +1050,71 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     }
   });
 
+  test("[control:event-api-filters] both message filters persist and unsubscribe by identity", async () => {
+    const f = await createFixture();
+    callbackMode = { kind: "echo" };
+    const { json } = await restJson(
+      "POST",
+      "/v1/messages",
+      f.ownerJwt,
+      f.workspaceId,
+      {
+        conversationId: f.channelId,
+        idempotencyKey: randomUUID(),
+        blocks: [{ type: "text", text: "Travel dates" }],
+      },
+    );
+    if (!isRecord(json) || typeof json.id !== "string")
+      throw new Error("missing root");
+    const delivery = {
+      mode: "webhook",
+      url: `https://localhost:${callbackPort}/filters`,
+    };
+    for (const filter of [
+      { roots_only: true },
+      { thread_root_message_id: json.id },
+    ]) {
+      const identity = {
+        name: "message.created",
+        arguments: { conversation_id: f.channelId, ...filter },
+        delivery,
+      };
+      const result = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "events/subscribe",
+        params: {
+          ...identity,
+          delivery: {
+            ...delivery,
+            secret: makeSecret("thread-subscription-0123456789012"),
+          },
+        },
+      });
+      expect(await result.json()).toMatchObject({
+        result: { id: expect.stringMatching(/^sub_/) },
+      });
+      const rows =
+        await admin`select thread_root_message_id,roots_only from private.mcp_event_subscriptions where workspace_id=${f.workspaceId} and revoked_at is null`;
+      expect([...rows]).toEqual([
+        {
+          thread_root_message_id: filter.thread_root_message_id ?? null,
+          roots_only: filter.roots_only ?? false,
+        },
+      ]);
+      const removed = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "events/unsubscribe",
+        params: identity,
+      });
+      expect(await removed.json()).toMatchObject({ result: {} });
+    }
+    expect(
+      await admin`select id from private.mcp_event_subscriptions where workspace_id=${f.workspaceId} and revoked_at is null`,
+    ).toHaveLength(0);
+  });
+
   test("[control:mcp-auth-api] [control:mcp-auth-adapter] [control:mcp-comp-readonly] hides missing vs unauthorized conversations uniformly, enforces scopes, rejects adapter and read-only subscribe, and allows read-only unsubscribe", async () => {
     const f = await createFixture();
     callbackMode = { kind: "echo" };
@@ -1061,25 +1155,51 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     });
     expect(callbackHits).toBe(0);
 
-    const noScopeRes = await postMcp(
+    const missingThread = await postMcp(
       appStateless,
-      f.narrowToken,
+      f.agentToken,
       f.workspaceId,
       {
         jsonrpc: "2.0",
-        id: 41,
+        id: 40,
         method: "events/subscribe",
         params: {
-          name: "request.assigned",
+          name: "message.created",
+          arguments: {
+            conversation_id: f.channelId,
+            thread_root_message_id: randomUUID(),
+          },
           delivery: { mode: "webhook", url: cbUrl, secret: sec },
         },
       },
     );
-    expect(await noScopeRes.json()).toMatchObject({
-      error: { code: -32000, data: { code: "FORBIDDEN" } },
-    });
-    expect(callbackHits).toBe(0);
-
+    expect(await missingThread.json()).toEqual(missingJson);
+    for (const name of [
+      "request.assigned",
+      "request.ready",
+      "knowledge_request.received",
+      "knowledge_request.answered",
+      "approval.decided",
+    ]) {
+      const noScopeRes = await postMcp(
+        appStateless,
+        f.narrowToken,
+        f.workspaceId,
+        {
+          jsonrpc: "2.0",
+          id: 41,
+          method: "events/subscribe",
+          params: {
+            name,
+            delivery: { mode: "webhook", url: cbUrl, secret: sec },
+          },
+        },
+      );
+      expect(await noScopeRes.json()).toMatchObject({
+        error: { code: -32000, data: { code: "FORBIDDEN" } },
+      });
+      expect(callbackHits).toBe(0);
+    }
     const created = await postMcp(appStateless, f.agentToken, f.workspaceId, {
       jsonrpc: "2.0",
       id: 42,
@@ -1171,6 +1291,7 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       "message.mentioned",
       "message.created",
       "request.assigned",
+      "request.ready",
     ]);
     const firstContactEvent = contactEvents[0];
     expect(
@@ -1226,6 +1347,102 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     );
     expect(adapterUnsub.ok).toBe(false);
     if (!adapterUnsub.ok) expect(adapterUnsub.error._tag).toBe("Forbidden");
+  });
+
+  test("[control:event-access-person] a subscription of a person ends with the JWT of the call", async () => {
+    const f = await createFixture();
+    callbackMode = { kind: "echo" };
+    const params = (path: string, ttlMs?: number) => ({
+      name: "message.created",
+      arguments: { conversation_id: f.channelId },
+      delivery: {
+        mode: "webhook",
+        url: `https://localhost:${callbackPort}/${path}`,
+        secret: `whsec_${randomBytes(32).toString("base64")}`,
+      },
+      ...(ttlMs === undefined ? {} : { ttlMs }),
+    });
+    const stored = async (id: string) => {
+      const [row] = await admin<
+        { expires_at: Date; refresh_before: Date }[]
+      >`select expires_at, refresh_before from private.mcp_event_subscriptions where workspace_id = ${f.workspaceId} and id = ${id}`;
+      if (row === undefined) throw new Error("missing subscription");
+      return row;
+    };
+    const [owner] = await admin<
+      { user_id: string }[]
+    >`select user_id from public.participants where workspace_id = ${f.workspaceId} and role = 'owner'`;
+    if (owner === undefined) throw new Error("missing owner");
+
+    for (const seconds of [30, 180, 3600]) {
+      const endsAt = new Date((Math.floor(Date.now() / 1000) + seconds) * 1000);
+      const res = await postMcp(
+        appStateless,
+        await signHumanJwt(owner.user_id, endsAt),
+        f.workspaceId,
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "events/subscribe",
+          params: params(`life-${seconds}`),
+        },
+      );
+      const answer: unknown = await res.json();
+      if (!isRecord(answer) || !isRecord(answer.result))
+        throw new Error(JSON.stringify(answer));
+      const row = await stored(String(answer.result.id));
+      expect(row.expires_at).toEqual(endsAt);
+      expect(row.refresh_before.getTime()).toBeLessThan(endsAt.getTime());
+      expect(answer.result.refreshBefore).toBe(
+        row.refresh_before.toISOString(),
+      );
+    }
+
+    const short = await postMcp(appStateless, f.ownerJwt, f.workspaceId, {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "events/subscribe",
+      params: params("short", 300_000),
+    });
+    const shortAnswer: unknown = await short.json();
+    if (!isRecord(shortAnswer) || !isRecord(shortAnswer.result))
+      throw new Error(JSON.stringify(shortAnswer));
+    expect(
+      (await stored(String(shortAnswer.result.id))).expires_at.getTime(),
+    ).toBeLessThanOrEqual(Date.now() + 300_000);
+
+    const agent = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+      jsonrpc: "2.0",
+      id: 3,
+      method: "events/subscribe",
+      params: params("agent"),
+    });
+    const agentAnswer: unknown = await agent.json();
+    if (!isRecord(agentAnswer) || !isRecord(agentAnswer.result))
+      throw new Error(JSON.stringify(agentAnswer));
+    expect(
+      (await stored(String(agentAnswer.result.id))).expires_at.getTime(),
+    ).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+
+    const earlier = new Date(Date.now() - 7_200_000);
+    const over = must(
+      await authenticateHumanJwt(
+        jwtVerifier,
+        createPgCredentialLookupStore(rlsDb),
+        await signHumanJwt(
+          owner.user_id,
+          new Date(earlier.getTime() + 3_600_000),
+        ),
+        must(parseWorkspaceId(f.workspaceId)),
+        () => earlier,
+      ),
+    );
+    expect(
+      await runtime.runMcpEventsSubscribe(over, params("over")),
+    ).toMatchObject({ ok: false, error: { _tag: "Unauthenticated" } });
+    const [left] =
+      await admin`select count(*)::int n from private.mcp_event_subscriptions where workspace_id = ${f.workspaceId} and callback_url like '%/over'`;
+    expect(left).toEqual({ n: 0 });
   });
 
   test("[control:mcp-rot-outbound] imports strict whsec_ outbound signing secret with zero echo and keeps generated mode intact", async () => {

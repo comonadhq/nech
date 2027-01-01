@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/named-test-database.md"],
+  "tests": ["tests/named-stack.test.ts"],
+  "links": [
+    {
+      "criterion": "NAMED-STACK-01",
+      "controls": ["stack-run-stops", "stack-no-default", "stack-stops-first"]
+    },
+    {
+      "criterion": "NAMED-STACK-02",
+      "controls": [
+        "stack-one-command",
+        "stack-in-ci",
+        "stack-choice",
+        "stack-pgtap"
+      ]
+    },
+    {
+      "criterion": "NAMED-STACK-03",
+      "controls": [
+        "stack-no-mix",
+        "stack-own-ports",
+        "stack-other-ports",
+        "stack-unit-origins"
+      ]
+    }
+  ],
+  "exemptions": []
+}

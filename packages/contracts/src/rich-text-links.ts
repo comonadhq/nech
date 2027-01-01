@@ -25,6 +25,10 @@ export const WORKFLOW_STATUS_TAGS = [
 
 export type WorkflowStatusTag = (typeof WORKFLOW_STATUS_TAGS)[number];
 
+export const REPORT_TAGS = [...WORKFLOW_STATUS_TAGS, "STEP"] as const;
+
+export type ReportTag = (typeof REPORT_TAGS)[number];
+
 export const DEFAULT_WORKSPACE_ORIGINS: readonly string[] = [
   "https://app.nech.ai",
   "http://localhost:3700",
@@ -112,7 +116,7 @@ export type RichInline =
     }
   | {
       readonly kind: "status";
-      readonly tag: WorkflowStatusTag;
+      readonly tag: ReportTag;
     };
 
 export type RichAlign = "left" | "center" | "right" | null;
@@ -929,8 +933,6 @@ export function trimBareUrl(raw: string): string {
   return raw.slice(0, end);
 }
 
-export function isWorkflowStatusTag(
-  value: string | undefined,
-): value is WorkflowStatusTag {
-  return WORKFLOW_STATUS_TAGS.some((tag) => tag === value);
+export function isReportTag(value: string | undefined): value is ReportTag {
+  return REPORT_TAGS.some((tag) => tag === value);
 }

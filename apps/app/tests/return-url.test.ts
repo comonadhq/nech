@@ -803,6 +803,19 @@ test("login preserves only typed workspace navigation and thread targets", () =>
       sanitizeReturnUrl(path + "?view=other&thread=no&message=" + id),
     ).toBe(path);
     expect(sanitizeReturnUrl(path + "?message=" + id)).toBe(path);
+    const picture = encodeURIComponent(id + ":1");
+    for (const kept of [
+      "?picture=" + picture,
+      "?thread=" + id + "&threadPicture=" + picture,
+    ])
+      expect(sanitizeReturnUrl(path + kept)).toBe(path + kept);
+    for (const refused of [
+      "?threadPicture=" + picture,
+      "?picture=" + id,
+      "?picture=" + id + ":x",
+      "?picture=" + picture + "&picture=" + picture,
+    ])
+      expect(sanitizeReturnUrl(path + refused)).toBe(path);
   }
   for (const [view, field] of [
     ["agents", "participantId"],
@@ -1103,4 +1116,34 @@ test("regression (S7): extracts original client IP, builds signed attestation he
   expect(res.status).toBe(200);
   expect(seenValidateIps).toEqual(["203.0.113.55"]);
   expect(seenApproveIps).toEqual(["203.0.113.55"]);
+});
+
+test("[control:library-picture-return] signing in keeps a single picture version on the file page", () => {
+  const id = "abcdef12-3456-4789-abcd-123456789012";
+  const version = "abcd4567-3456-4789-abcd-123456789012";
+  const file = `/w/team/artefacts?artefactId=${id}`;
+  expect(sanitizeReturnUrl(`${file}&picture=${version}`)).toBe(
+    `${file}&picture=${version}`,
+  );
+  for (const value of ["bad", `${version}&picture=${version}`]) {
+    expect(sanitizeReturnUrl(`${file}&picture=${value}`)).toBe(file);
+  }
+});
+
+test("[control:held-picture-sign-in] a sign-in keeps the large picture of a waiting text on Home and on Knowledge", () => {
+  const id = "abcdef12-3456-4789-abcd-123456789012";
+  const picture = `heldPicture=${encodeURIComponent(`${id}:1`)}`;
+  for (const kept of [
+    `/w/team?report=${id}&${picture}`,
+    `/w/team/knowledge?${picture}`,
+    `/w/team/knowledge?knowledgeRequestId=${id}&${picture}`,
+  ])
+    expect(sanitizeReturnUrl(kept)).toBe(kept);
+  for (const [address, clean] of [
+    [`/w/team?${picture}`, "/w/team"],
+    [`/w/team/memory?${picture}`, "/w/team/memory"],
+    [`/w/team/knowledge?heldPicture=${id}`, "/w/team/knowledge"],
+    [`/w/team/knowledge?${picture}&${picture}`, "/w/team/knowledge"],
+  ] as const)
+    expect(sanitizeReturnUrl(address)).toBe(clean);
 });

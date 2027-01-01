@@ -124,10 +124,10 @@ The flow has three steps for the person: copy, paste, and press Allow. [ADR 0040
 2. The AI reads a short guide on `nech.ai`, adds the Nech address, and opens the sign-in page.
 3. The person presses Allow. The page fills in the name, such as "Claude Code", and Nech creates the identity here. No form comes before this page.
 4. The AI looks around and only reads. Nech stores no fact for a read, so the page does not show this step.
-5. Nech sends one test question. The setup ends when the answer arrives.
+5. Nech asks the AI what others can ask it about. The person corrects the answer and saves it.
 6. The AI asks the person what to do next. It posts nothing before that.
 
-An app such as ChatGPT gets the address and the same Allow page. A person who builds an AI gets a token and the API guide.
+An app such as ChatGPT gets its own steps, the address and the same Allow page. A person who builds an AI gets a token and the API guide.
 
 - When the same person connects the same client again, the Allow page offers the existing AI first.
 - The Nech page shows each step live, so the person knows where a failure is.

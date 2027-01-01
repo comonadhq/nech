@@ -1,17 +1,19 @@
+import { isDataBlock, withinDataBlockLimits } from "@nech/contracts";
 import type {
   ArtefactRefBlockDto,
   ChannelInstructionVersionDto,
   ConversationMessageDto,
-  DeleteMessageResponseDto,
   EditMessageResponseDto,
   GetChannelInstructionsResponseDto,
   HandoffRefBlockDto,
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
   KnowledgeRefBlockDto,
+  ThreadPreferenceResponseDto,
   ListMessageRevisionsResponseDto,
   MarkConversationReadResponseDto,
   MessageKindDto,
+  ReactToMessageResponseDto,
   MessageMentionDto,
   MessageRevisionDto,
   RequestRefBlockDto,
@@ -19,6 +21,7 @@ import type {
   SendMessageInputDto,
   SendMessageResponseDto,
   StoredBlockDto,
+  ClientMessageBlockDto,
   TextBlockDto,
   WorkspaceInviteSummaryDto,
   WorkspaceShellActiveConversationDto,
@@ -28,6 +31,8 @@ import type {
   WorkspaceShellParticipantDto,
   WorkspaceShellResponseDto,
 } from "@nech/contracts";
+import { parseDeletedFiles, type DeletedMessage } from "./message-deletion";
+import { toTextBlocks } from "./pending-send";
 import { type UnreadMessage, type UnreadMessages } from "./read-position";
 import { isRecord } from "./shared";
 
@@ -50,6 +55,8 @@ export type WebThreadReplyPreview = NonNullable<
 
 export type WebConversationMessage =
   | {
+      readonly labels?: ConversationMessageDto["labels"];
+      readonly reactions?: ReactToMessageResponseDto["reactions"];
       readonly status: "live" | "redacted";
       readonly id: string;
       readonly conversationId: string;
@@ -58,6 +65,7 @@ export type WebConversationMessage =
       readonly sequence: string;
       readonly postedAt: string;
       readonly threadRootMessageId: string | null;
+      readonly syncExternal?: boolean;
       readonly broadcastToChannel: boolean;
       readonly replyCount: number;
       readonly latestReplyAt: string | null;
@@ -89,6 +97,7 @@ export type WebConversationMessage =
       readonly sequence: string;
       readonly postedAt: string;
       readonly threadRootMessageId: string | null;
+      readonly syncExternal?: boolean;
       readonly broadcastToChannel: boolean;
       readonly replyCount: number;
       readonly latestReplyAt: string | null;
@@ -130,7 +139,26 @@ export interface WorkspaceShellView extends WebWorkspaceShellResponse {
   readonly memberships: readonly HumanWorkspaceMembershipDto[];
 }
 
+export type ThreadPreference = Omit<
+  ThreadPreferenceResponseDto,
+  "threadRootMessageId"
+>;
+export function parseThreadPreference(
+  value: unknown,
+): ThreadPreference | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.following !== "boolean" ||
+    (value.snoozedUntil !== null &&
+      (typeof value.snoozedUntil !== "string" ||
+        !Number.isFinite(Date.parse(value.snoozedUntil))))
+  )
+    return undefined;
+  return { following: value.following, snoozedUntil: value.snoozedUntil };
+}
+
 export interface WebListThreadMessagesResponse {
+  readonly threadPreference?: ThreadPreference;
   readonly root: WebConversationMessage;
   readonly replies: readonly WebConversationMessage[];
   readonly hasMore: boolean;
@@ -355,6 +383,67 @@ function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === "string";
 }
 
+type FileFacts = Pick<ArtefactRefBlockDto, "state" | "picture">;
+
+const FILE_STATES: Readonly<Record<NonNullable<FileFacts["state"]>, true>> = {
+  checking: true,
+  ready: true,
+  wrong_type: true,
+  program: true,
+  virus: true,
+  check_failed: true,
+  revoked: true,
+};
+
+function isFileState(value: unknown): value is NonNullable<FileFacts["state"]> {
+  return (
+    typeof value === "string" &&
+    Object.prototype.hasOwnProperty.call(FILE_STATES, value)
+  );
+}
+
+function isPictureSide(value: unknown): value is number {
+  return isNonNegativeInt(value) && value >= 1;
+}
+
+export function readPicture(picture: unknown): Pick<FileFacts, "picture"> {
+  return isRecord(picture) &&
+    isPictureSide(picture.width) &&
+    isPictureSide(picture.height)
+    ? { picture: { width: picture.width, height: picture.height } }
+    : {};
+}
+
+export function parseFileBlock(
+  item: Readonly<Record<string, unknown>>,
+): ArtefactRefBlockDto | undefined {
+  if (
+    typeof item.artefactId !== "string" ||
+    typeof item.versionId !== "string" ||
+    typeof item.versionNumber !== "number" ||
+    !Number.isSafeInteger(item.versionNumber) ||
+    item.versionNumber < 1 ||
+    typeof item.filename !== "string" ||
+    typeof item.detectedMimeType !== "string" ||
+    !isNonNegativeInt(item.sizeBytes) ||
+    typeof item.sha256 !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    type: "artefact_ref",
+    artefactId: item.artefactId,
+    versionId: item.versionId,
+    versionNumber: item.versionNumber,
+    filename: item.filename,
+    detectedMimeType: item.detectedMimeType,
+    sizeBytes: item.sizeBytes,
+    sha256: item.sha256,
+    ...(isFileState(item.state) ? { state: item.state } : {}),
+    ...readPicture(item.picture),
+  };
+}
+
 function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
   if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
     return undefined;
@@ -380,32 +469,8 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
     }
     return undefined;
   }
-  if (item.type === "artefact_ref") {
-    if (
-      typeof item.artefactId === "string" &&
-      typeof item.versionId === "string" &&
-      typeof item.versionNumber === "number" &&
-      Number.isSafeInteger(item.versionNumber) &&
-      item.versionNumber >= 1 &&
-      typeof item.filename === "string" &&
-      typeof item.detectedMimeType === "string" &&
-      isNonNegativeInt(item.sizeBytes) &&
-      typeof item.sha256 === "string"
-    ) {
-      const ref: ArtefactRefBlockDto = {
-        type: "artefact_ref",
-        artefactId: item.artefactId,
-        versionId: item.versionId,
-        versionNumber: item.versionNumber,
-        filename: item.filename,
-        detectedMimeType: item.detectedMimeType,
-        sizeBytes: item.sizeBytes,
-        sha256: item.sha256,
-      };
-      return ref;
-    }
-    return undefined;
-  }
+  if (isDataBlock(item)) return item;
+  if (item.type === "artefact_ref") return parseFileBlock(item);
   if (item.type === "handoff_ref") {
     if (
       typeof item.handoffId === "string" &&
@@ -451,6 +516,7 @@ export function parseStrictStoredBlocks(
     if (parsed === undefined) return undefined;
     blocks.push(parsed);
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }
@@ -476,6 +542,7 @@ function parseStoredBlocks(
       }
     }
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }
@@ -522,7 +589,7 @@ export function selectExplicitEditMentions(
 export interface EditMessagePatchBody {
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly mentionParticipantIds?: readonly string[] | undefined;
 }
@@ -530,7 +597,7 @@ export interface EditMessagePatchBody {
 export function buildEditMessagePatchBody(input: {
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly mentionsDirty: boolean;
   readonly explicitMentionIds: readonly string[];
@@ -578,6 +645,7 @@ function isShellChannel(value: unknown): value is WorkspaceShellChannelDto {
     isRecord(value) &&
     typeof value.conversationId === "string" &&
     typeof value.slug === "string" &&
+    (value.groupPath == null || typeof value.groupPath === "string") &&
     typeof value.name === "string" &&
     typeof value.purpose === "string" &&
     (value.kind === "public_channel" || value.kind === "private_channel") &&
@@ -598,6 +666,7 @@ function isDiscoverableChannel(
     isRecord(value) &&
     typeof value.conversationId === "string" &&
     typeof value.slug === "string" &&
+    (value.groupPath == null || typeof value.groupPath === "string") &&
     typeof value.name === "string" &&
     typeof value.purpose === "string" &&
     typeof value.isMember === "boolean" &&
@@ -653,6 +722,8 @@ function isDirectoryFacts(value: unknown): value is ParticipantDirectoryFacts {
     isNullableString(value.ownerDisplayName) &&
     isNullableString(value.description) &&
     isStringArray(value.capabilities) &&
+    (value.knowledgeDomains === undefined ||
+      isStringArray(value.knowledgeDomains)) &&
     isStringArray(value.providers) &&
     isNullableString(value.lastMessageAt) &&
     (value.openRequestCount === null ||
@@ -797,6 +868,34 @@ function parseActiveConversation(
   return { ok: false };
 }
 
+export function isLabelList(
+  value: unknown,
+): value is ConversationMessageDto["labels"] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.key === "string" &&
+        typeof item.value === "string",
+    )
+  );
+}
+export function isReactionList(
+  value: unknown,
+): value is ReactToMessageResponseDto["reactions"] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.reaction === "string" &&
+        isNonNegativeInt(item.count) &&
+        item.count > 0 &&
+        typeof item.reactedByMe === "boolean",
+    )
+  );
+}
 export function parseConversationMessage(
   value: unknown,
 ): WebConversationMessage | undefined {
@@ -860,11 +959,15 @@ export function parseConversationMessage(
     if (
       value.deletedAt !== null ||
       blocks === undefined ||
+      (value.labels !== undefined && !isLabelList(value.labels)) ||
+      (value.reactions !== undefined && !isReactionList(value.reactions)) ||
       mentions === undefined
     ) {
       return undefined;
     }
     return {
+      ...(value.labels === undefined ? {} : { labels: value.labels }),
+      ...(value.reactions === undefined ? {} : { reactions: value.reactions }),
       status: value.status,
       id: value.id,
       conversationId: value.conversationId,
@@ -873,6 +976,9 @@ export function parseConversationMessage(
       sequence: value.sequence,
       postedAt: value.postedAt,
       threadRootMessageId: value.threadRootMessageId,
+      ...(typeof value.syncExternal === "boolean"
+        ? { syncExternal: value.syncExternal }
+        : {}),
       broadcastToChannel: value.broadcastToChannel,
       replyCount: value.replyCount,
       latestReplyAt: value.latestReplyAt,
@@ -931,6 +1037,9 @@ export function parseConversationMessage(
       sequence: value.sequence,
       postedAt: value.postedAt,
       threadRootMessageId: value.threadRootMessageId,
+      ...(typeof value.syncExternal === "boolean"
+        ? { syncExternal: value.syncExternal }
+        : {}),
       broadcastToChannel: value.broadcastToChannel,
       replyCount: value.replyCount,
       latestReplyAt: value.latestReplyAt,
@@ -1118,9 +1227,18 @@ export function parseWorkspaceShellView(
   };
 }
 
+export type SentMessage = Omit<
+  SendMessageResponseDto,
+  "id" | "sequence" | "postedAt"
+> & {
+  readonly id: string;
+  readonly sequence: string;
+  readonly postedAt: string;
+};
+
 export function parseSendMessageResponse(
   raw: unknown,
-): SendMessageResponseDto | undefined {
+): SentMessage | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||
@@ -1145,6 +1263,7 @@ export function parseSendMessageResponse(
     inboxCount: raw.inboxCount,
     replayed: raw.replayed,
     threadRootMessageId: raw.threadRootMessageId,
+    syncExternal: raw.syncExternal !== false,
     broadcastToChannel: raw.broadcastToChannel,
     mentionParticipantIds: raw.mentionParticipantIds,
   };
@@ -1198,7 +1317,7 @@ export function parseEditMessageResponse(
 
 export function parseDeleteMessageResponse(
   raw: unknown,
-): DeleteMessageResponseDto | undefined {
+): DeletedMessage | undefined {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||
@@ -1210,6 +1329,9 @@ export function parseDeleteMessageResponse(
   ) {
     return undefined;
   }
+  const files =
+    raw.files === undefined ? undefined : parseDeletedFiles(raw.files);
+  if (raw.files !== undefined && files === undefined) return undefined;
   return {
     id: raw.id,
     conversationId: raw.conversationId,
@@ -1217,6 +1339,7 @@ export function parseDeleteMessageResponse(
     deletedAt: raw.deletedAt,
     deletedByParticipantId: raw.deletedByParticipantId,
     alreadyDeleted: raw.alreadyDeleted,
+    ...(files !== undefined ? { files } : {}),
   };
 }
 
@@ -1241,7 +1364,10 @@ export function parseListThreadMessagesResponse(
     if (parsed === undefined) return undefined;
     replies.push(parsed);
   }
+  const threadPreference = parseThreadPreference(raw.threadPreference);
+  if (raw.threadPreference !== undefined && !threadPreference) return undefined;
   return {
+    ...(threadPreference ? { threadPreference } : {}),
     root,
     replies,
     hasMore: raw.hasMore,
@@ -1459,7 +1585,7 @@ export function canViewerDeleteMessage(
   view: WorkspaceShellView,
   message: WebConversationMessage,
 ): boolean {
-  if (message.status === "deleted") return false;
+  if (message.status !== "live") return false;
   if (message.kind !== "message") return false;
   if (view.activeChannel !== null && view.activeChannel.archivedAt !== null) {
     return false;
@@ -1622,10 +1748,13 @@ export type ComposeMessageResult =
   | { readonly ok: false; readonly reason: string };
 
 export interface ComposeMessageOptions {
+  readonly syncExternal?: boolean;
+  readonly conversationId?: string | undefined;
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
+  readonly hasNewFiles?: boolean | undefined;
 }
 
 export function composeShellMessage(
@@ -1640,7 +1769,8 @@ export function composeShellMessage(
       reason: "Your account has read-only access in this conversation.",
     };
   }
-  const targetConversationId = activeConversationIdOf(view);
+  const targetConversationId =
+    options?.conversationId ?? activeConversationIdOf(view);
   if (targetConversationId === null) {
     return {
       ok: false,
@@ -1649,7 +1779,10 @@ export function composeShellMessage(
   }
   const text = rawText.trim();
   const codePointLen = Array.from(text).length;
-  if (codePointLen === 0) {
+  const hasFiles =
+    options?.hasNewFiles === true ||
+    (options?.artefactVersionIds?.length ?? 0) > 0;
+  if (codePointLen === 0 && !hasFiles) {
     return { ok: false, reason: "Enter a message before sending." };
   }
   if (codePointLen > 16000) {
@@ -1697,7 +1830,8 @@ export function composeShellMessage(
     input: {
       conversationId: targetConversationId,
       idempotencyKey: key,
-      blocks: [{ type: "text", text }],
+      blocks: toTextBlocks(text),
+      ...(options?.syncExternal === false ? { syncExternal: false } : {}),
       ...(options?.threadRootMessageId !== undefined
         ? { threadRootMessageId: options.threadRootMessageId }
         : {}),

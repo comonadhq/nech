@@ -1,0 +1,763 @@
+{
+  "version": 1,
+  "change": "access-rules",
+  "base": "5a22923b92961821d217a69d29c4ae25293641ef",
+  "scope": [
+    {
+      "path": ".astack/access-rules-links.json",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": ".astack/archive/public-pages-for-agents.json",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": ".astack/proof/access-rules.json",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": ".astack/proof/public-pages-for-agents.json",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "apps/api/src/adapters.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/api/src/errors.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/api/tests/adapter-account.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "apps/api/tests/b19-policies.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/api/tests/b20-adapter-doors.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/api/tests/b20-email.test.ts",
+      "obligation": "RULE-EMAIL-01"
+    },
+    {
+      "path": "apps/api/tests/b21-cli-acceptance.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-events.test.ts",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-adapters.spec.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapter-credential-dialog.tsx",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapter-form-card.tsx",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapters-api.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapters-view.tsx",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/contacts-tab-panel.tsx",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view.tsx",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-governance-data.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/app/src/lib/adapters-model.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/app/tests/b18-contacts-web.test.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/b21-adapters-web.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "apps/app/tests/b21-governance-web.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "apps/worker/tests/b20-adapter-delivery.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "docs/adr/0018-stateful-mcp-subscriptions-connect-ui-and-cli.md",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "docs/adr/0020-a2a-email-and-telegram-adapters-and-auth.md",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "docs/adr/0048-each-access-of-an-ai-comes-from-its-present-agent-owner.md",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "docs/adr/0049-the-owner-of-a-private-channel-decides-its-policy.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "docs/adr/0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "docs/plans/access-rules-of-channels-guests-events-adapters.md",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "formal/AccessRules.cfg",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "formal/AccessRules.tla",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/application/src/adapters.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/application/src/agent-connect.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/contracts/src/adapter-account.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/src/access-refusal.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/src/adapters.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/governance.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/adapter-account.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-db.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/db/tests/b20-auth-mode-sql.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b20-lock-order.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/guest-token-managers.test.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/mcp-event-access.test.ts",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/db/tests/support/adapter-secrets.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/domain/src/adapters.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/domain/src/agent-connect.ts",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/protocols/src/email.ts",
+      "obligation": "RULE-EMAIL-01"
+    },
+    {
+      "path": "packages/protocols/tests/b20-email.test.ts",
+      "obligation": "RULE-EMAIL-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/runtime/src/telegram-bot.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/runtime/tests/telegram-bot.test.ts",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/sdk/cli/README.md",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270104000100_channel_policy.sql",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270105000100_guest_token_managers.sql",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270106000100_event_subscription_access.sql",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270107000100_adapter_account.sql",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99r_channel_policy.sql",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99s_guest_token_managers.sql",
+      "obligation": "RULE-GUEST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99t_event_subscription_access.sql",
+      "obligation": "RULE-EVENTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99u_adapter_account.sql",
+      "obligation": "RULE-ADAPTER-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "RULE-POLICY-01"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "RULE-GUEST-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/access-rules-of-channels-guests-events-adapters.md",
+    "aggregate": {
+      "path": "packages/db/src/governance.ts",
+      "symbol": "GovernanceDbFailure"
+    },
+    "terms": [
+      "Workspace",
+      "Channel",
+      "Policy",
+      "Request",
+      "Participant",
+      "External Contact",
+      "Connection",
+      "MCP Event Subscription",
+      "Adapter",
+      "Adapter Binding",
+      "Audit Event"
+    ],
+    "invariants": [
+      {
+        "name": "A person who manages a Channel decides its Policy",
+        "modelRef": "AManagerDecidesThePolicy"
+      },
+      {
+        "name": "A paused Workspace sends no webhook wake",
+        "modelRef": "APausedWorkspaceSendsNoWake"
+      },
+      {
+        "name": "A person who manages each Channel of a guest replaces its token",
+        "modelRef": "AManagerOfEachChannelReplacesTheToken"
+      },
+      {
+        "name": "A revoked guest has no token and no Channel",
+        "modelRef": "ARevokedGuestHasNoToken"
+      },
+      {
+        "name": "An event leaves only while the access of its subscription lives",
+        "modelRef": "AnEventLeavesOnlyWithLiveAccess"
+      },
+      {
+        "name": "A refresh keeps the subscription",
+        "modelRef": "ARefreshKeepsTheSubscription"
+      },
+      {
+        "name": "A linked person stays with one provider account",
+        "modelRef": "ALinkKeepsItsAccount"
+      },
+      {
+        "name": "An admin turns an Adapter off in each state",
+        "modelRef": "TurningOffAlwaysWorks"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/access-rules-links.json",
+      "criteria": [
+        "RULE-POLICY-01",
+        "RULE-GUEST-01",
+        "RULE-EVENTS-01",
+        "RULE-EVENTS-02",
+        "RULE-ADAPTER-01",
+        "RULE-STOPS-01",
+        "RULE-EMAIL-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0049-the-owner-of-a-private-channel-decides-its-policy.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0049-the-owner-of-a-private-channel-decides-its-policy.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0049-the-owner-of-a-private-channel-decides-its-policy.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0050-a-person-who-manages-each-channel-of-a-guest-replaces-its-token.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0051-an-event-subscription-lives-as-long-as-the-access-that-made-it.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0052-one-adapter-serves-one-provider-account.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which Channels, tokens, sign-ins and provider accounts a right depends on, and the locks that keep the answer true until the end of the transaction.",
+    "callersKnow": [
+      "A refused call names the persons who can help, and it stores nothing.",
+      "The database decides, and each page asks it or uses the same rule.",
+      "The worker asks at the moment of each delivery, so a function that ends an access needs no new step."
+    ],
+    "deletionTest": "Without these functions, each door, page and worker step repeats the question, and one copy that differs gives a right to the wrong person or takes one from the right person.",
+    "alternatives": [
+      {
+        "name": "A check only in the API",
+        "rejectedBecause": "The worker and the API of the last release do not go through it."
+      },
+      {
+        "name": "A step in each function that ends an access",
+        "rejectedBecause": "An end by time calls no function, and a later path can miss the step."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/governance.ts",
+          "symbol": "setPolicyInTx"
+        },
+        "modelAction": "SavePolicy"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "rotateContactCredentialInTx"
+        },
+        "modelAction": "ReplaceToken"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "revokeContactInTx"
+        },
+        "modelAction": "RevokeGuest"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "upsertMcpEventSubscriptionInTx"
+        },
+        "modelAction": "Subscribe"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "expandMcpEventsOutboxInTx"
+        },
+        "modelAction": "Expand"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "claimMcpEventDeliveryInTx"
+        },
+        "modelAction": "Claim"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/oauth.ts",
+          "symbol": "refreshToken"
+        },
+        "modelAction": "Refresh"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "setTelegramBotInTx"
+        },
+        "modelAction": "SaveAccount"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/adapters.ts",
+          "symbol": "setAdapter"
+        },
+        "modelAction": "Turn"
+      }
+    ],
+    "omitted": [
+      "The end of a subscription by time and the JWT of a person are not in the model. The controls event-access-expiry and event-access-person prove them.",
+      "The model has one Channel of each kind and one guest. The controls guest-token-managers, guest-token-first-channel and guest-token-archived prove more Channels.",
+      "The calls to Telegram and the Audit Events are not in the model. The controls adapter-provider-calls-order, adapter-audit and event-access-audit prove them.",
+      "A second delivery of one mail is not in the model. The control adapter-mail-once proves it."
+    ]
+  },
+  "model": {
+    "module": "formal/AccessRules.tla",
+    "config": "formal/AccessRules.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three people, two Channels, one guest, three sign-ins with two refreshes each, two provider accounts. Each start state selects one of the four rules."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AManagerDecidesThePolicy",
+      "APausedWorkspaceSendsNoWake",
+      "AManagerOfEachChannelReplacesTheToken",
+      "ARevokedGuestHasNoToken",
+      "ALinkKeepsItsAccount",
+      "TurningOffAlwaysWorks",
+      "AnEventLeavesOnlyWithLiveAccess",
+      "ARefreshKeepsTheSubscription"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "SavePolicy",
+      "original": "  /\\ Manages(person, Closed)\n",
+      "replacement": "",
+      "defect": "N01: A Policy that each person can save",
+      "expect": {
+        "kind": "invariant",
+        "name": "AManagerDecidesThePolicy"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "Wake",
+      "original": "  /\\ ~paused\n",
+      "replacement": "",
+      "defect": "N02: A pause of the Workspace that stops nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "APausedWorkspaceSendsNoWake"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "ReplaceToken",
+      "original": "  /\\ \\A channel \\in guest : Manages(person, channel)\n",
+      "replacement": "  /\\ \\E channel \\in guest : Manages(person, channel)\n",
+      "defect": "N03: A new token from a person who manages one Channel of the guest",
+      "expect": {
+        "kind": "invariant",
+        "name": "AManagerOfEachChannelReplacesTheToken"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "RevokeGuest",
+      "original": "!.by = Nobody, !.revoked = TRUE",
+      "replacement": "!.revoked = TRUE",
+      "defect": "N04: A revoke that leaves a token",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARevokedGuestHasNoToken"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "Claim",
+      "original": "out |-> Continues",
+      "replacement": "out |-> TRUE",
+      "defect": "N05: A delivery that does not ask if the access continues",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnEventLeavesOnlyWithLiveAccess"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "Refresh",
+      "original": "[signin EXCEPT !.refreshes = @ + 1]",
+      "replacement": "[signin EXCEPT !.refreshes = @ + 1, !.live = FALSE]",
+      "defect": "N06: A refresh that ends the subscription",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefreshKeepsTheSubscription"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "SaveAccount",
+      "original": "  /\\ account = adapter.account \\/ link = Nobody\n",
+      "replacement": "",
+      "defect": "N07: A different account behind a linked person",
+      "expect": {
+        "kind": "invariant",
+        "name": "ALinkKeepsItsAccount"
+      }
+    },
+    {
+      "file": "formal/AccessRules.tla",
+      "action": "Turn",
+      "original": "  /\\ rule = \"adapter\"\n",
+      "replacement": "  /\\ rule = \"adapter\"\n  /\\ on \\/ link = Nobody\n",
+      "defect": "N08: An Adapter that nobody can turn off while a person is linked",
+      "expect": {
+        "kind": "invariant",
+        "name": "TurningOffAlwaysWorks"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the four rules, and not the SQL. The database controls and the race controls prove the SQL.",
+    "No call went to a real Telegram bot or a real Resend account. A local receiver stands in for both.",
+    "For some minutes in the deploy, the database is new and the API is old. A refused save then shows a general text."
+  ]
+}

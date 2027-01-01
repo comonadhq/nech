@@ -1,11 +1,31 @@
 import { chargeContactMessage } from "./agent-connect";
-import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
+import type {
+  ConversationId,
+  ParticipantId,
+  MessageId,
+  ParticipantPrincipal,
+} from "@nech/auth";
 import {
+  addReportHistories,
   classifyAgentReport,
   pageAgentReports,
+  selectWaitingItems,
+  type AgentReportConversation,
+  type AgentReport,
   type AgentReportFactsSnapshot,
   type AgentReportListing,
   type AgentReportQuery,
+  type HandoffUnavailable,
+  type RequestUnavailable,
+  type TaskReplies,
+  type HeldTextsSnapshot,
+  type WaitingItemsSnapshot,
+  type WorkItemDetail,
+  type WorkItemRef,
+  type WorkLineQuery,
+  type WorkLineTexts,
+  type WorkQuery,
+  type WorkSnapshot,
 } from "@nech/domain";
 import { Forbidden, InvalidInput } from "@nech/domain";
 import type {
@@ -23,6 +43,24 @@ import type {
   DeletedMessageSnapshot,
   DeleteMessageCommand,
   EditedMessageSnapshot,
+  ChannelSyncListResponse,
+  ChannelSyncListInput,
+  ChannelSyncListDeliveriesInput,
+  ChannelSyncListDeliveriesResponse,
+  ChannelSyncWrite,
+  ChannelSyncReceipt,
+  ScheduleMessage,
+  ScheduleMessageResponse,
+  ListScheduledMessagesInput,
+  ListScheduledMessagesResponse,
+  CancelScheduledMessageInput,
+  CancelScheduledMessageResponse,
+  ChangeThreadPreference,
+  ThreadPreference,
+  ChangeThreadLabel,
+  LabelChange,
+  ChangeMessageReaction,
+  ReactionChange,
   EditMessageCommand,
   InboxPollQuery,
   InboxPollSnapshot,
@@ -35,10 +73,13 @@ import type {
   ListThreadMessagesQuery,
   LoadWorkspaceShellQuery,
   MarkConversationReadCommand,
+  MessageDeletionPreviewSnapshot,
   MessageMutationFailure,
   MessageQueryFailure,
   MessageRevisionsListSnapshot,
+  HeldMessage,
   PostedMessage,
+  PreviewMessageDeletionQuery,
   PublishChannelInstructionsCommand,
   ReadCursorSnapshot,
   RemoveConversationMemberCommand,
@@ -105,7 +146,28 @@ export class ParticipantInvocation extends Context.Service<
   ParticipantInvocationService
 >()("@nech/application/ParticipantInvocation") {}
 
+export type WorkReadFailure =
+  Forbidden | RequestUnavailable | HandoffUnavailable | StorageUnavailable;
+
 export interface MessageReadScope {
+  readonly channelSyncListDeliveries: (
+    input: ChannelSyncListDeliveriesInput,
+  ) => Effect.Effect<
+    ChannelSyncListDeliveriesResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly channelSyncList: (
+    input: ChannelSyncListInput,
+  ) => Effect.Effect<
+    ChannelSyncListResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly listScheduledMessages: (
+    command: ListScheduledMessagesInput,
+  ) => Effect.Effect<
+    ListScheduledMessagesResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
   ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
@@ -121,10 +183,36 @@ export interface MessageReadScope {
     ThreadMessagesSnapshot,
     MessageQueryFailure | StorageUnavailable
   >;
-  readonly listAgentReportFacts: (
-    query: AgentReportQuery,
+  readonly previewMessageDeletion: (
+    query: PreviewMessageDeletionQuery,
   ) => Effect.Effect<
-    AgentReportFactsSnapshot,
+    MessageDeletionPreviewSnapshot,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly listHomeFacts: (query: AgentReportQuery) => Effect.Effect<
+    {
+      readonly tasks: AgentReportFactsSnapshot;
+      readonly items: WaitingItemsSnapshot;
+      readonly held: HeldTextsSnapshot;
+    },
+    MessageQueryFailure | StorageUnavailable
+  >;
+  readonly readWork: (
+    query: WorkQuery,
+  ) => Effect.Effect<WorkSnapshot, WorkReadFailure>;
+  readonly readWorkLines: (
+    lines: readonly WorkLineQuery[],
+  ) => Effect.Effect<WorkLineTexts, WorkReadFailure>;
+  readonly readWorkItem: (
+    ref: WorkItemRef,
+  ) => Effect.Effect<WorkItemDetail, WorkReadFailure>;
+  readonly listSharedChats: (
+    participantId: ParticipantId,
+  ) => Effect.Effect<readonly AgentReportConversation[], WorkReadFailure>;
+  readonly listReportReplies: (
+    reports: readonly AgentReport[],
+  ) => Effect.Effect<
+    ReadonlyMap<MessageId, TaskReplies>,
     MessageQueryFailure | StorageUnavailable
   >;
   readonly pollInbox: (
@@ -142,9 +230,45 @@ export interface MessageReadScope {
 }
 
 export interface MessageTransactionScope extends MessageReadScope {
+  readonly writeChannelSync: (
+    input: ChannelSyncWrite,
+  ) => Effect.Effect<
+    ChannelSyncReceipt,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly cancelScheduledMessage: (
+    command: CancelScheduledMessageInput,
+  ) => Effect.Effect<
+    CancelScheduledMessageResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly scheduleMessage: (
+    command: ScheduleMessage,
+  ) => Effect.Effect<
+    ScheduleMessageResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly appendMessage: (
     command: SendMessage,
-  ) => Effect.Effect<PostedMessage, AppendFailure | StorageUnavailable>;
+  ) => Effect.Effect<
+    PostedMessage | HeldMessage,
+    AppendFailure | StorageUnavailable
+  >;
+  readonly changeThreadPreference: (
+    command: ChangeThreadPreference,
+  ) => Effect.Effect<
+    ThreadPreference,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly changeLabel: (
+    command: ChangeThreadLabel,
+  ) => Effect.Effect<LabelChange, MessageMutationFailure | StorageUnavailable>;
+  readonly changeReaction: (
+    command: ChangeMessageReaction,
+  ) => Effect.Effect<
+    ReactionChange,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly editMessage: (
     command: EditMessageCommand,
   ) => Effect.Effect<
@@ -242,7 +366,7 @@ export class UnitOfWork extends Context.Service<
 export function sendMessage(
   command: SendMessage,
 ): Effect.Effect<
-  PostedMessage,
+  PostedMessage | HeldMessage,
   SendFailure,
   ParticipantInvocation | UnitOfWork
 > {
@@ -328,22 +452,34 @@ export function listAgentReports(
     const invocation = yield* ParticipantInvocation;
     const principal = yield* invocation.currentPrincipal;
     const unitOfWork = yield* UnitOfWork;
-    const { facts, hasOlderReports } = yield* unitOfWork.readSnapshot(
-      principal,
-      (scope) => scope.listAgentReportFacts(query),
-    );
     const viewer = {
       participantId: principal.participantId,
       observedAt: query.cursor?.observedAt ?? now,
     };
-    return {
-      ...pageAgentReports(
-        facts.map((fact) => classifyAgentReport(fact, viewer)),
-        query,
-        viewer,
-      ),
-      hasOlderReports,
-    };
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      Effect.gen(function* () {
+        const { tasks, items, held } = yield* scope.listHomeFacts(query);
+        const page = pageAgentReports(
+          tasks.facts.map((fact) => classifyAgentReport(fact, viewer)),
+          query,
+          viewer,
+          selectWaitingItems(items.facts, viewer),
+          held.texts,
+        );
+        return {
+          ...(query.includeSteps
+            ? addReportHistories(
+                page,
+                tasks.facts,
+                yield* scope.listReportReplies(page.reports),
+              )
+            : page),
+          hasOlderReports:
+            tasks.hasOlderReports || items.hasMoreItems || held.hasMoreTexts,
+          isReadOnly: items.isReadOnly,
+        };
+      }),
+    );
   });
 }
 
@@ -377,6 +513,23 @@ export function deleteMessage(
     const unitOfWork = yield* UnitOfWork;
     return yield* unitOfWork.transaction(principal, (tx) =>
       tx.deleteMessage(command),
+    );
+  });
+}
+
+export function previewMessageDeletion(
+  query: PreviewMessageDeletionQuery,
+): Effect.Effect<
+  MessageDeletionPreviewSnapshot,
+  Unauthenticated | MessageMutationFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.previewMessageDeletion(query),
     );
   });
 }
@@ -467,9 +620,76 @@ export function pollInbox(
 }
 
 export interface MessagingServiceShape {
+  readonly writeChannelSync: (
+    input: ChannelSyncWrite,
+  ) => Effect.Effect<
+    ChannelSyncReceipt,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
+  readonly channelSyncListDeliveries: (
+    input: ChannelSyncListDeliveriesInput,
+  ) => Effect.Effect<
+    ChannelSyncListDeliveriesResponse,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
+  readonly channelSyncList: (
+    input: ChannelSyncListInput,
+  ) => Effect.Effect<
+    ChannelSyncListResponse,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
+  readonly scheduleMessage: (
+    command: ScheduleMessage,
+  ) => Effect.Effect<
+    ScheduleMessageResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly listScheduledMessages: (
+    command: ListScheduledMessagesInput,
+  ) => Effect.Effect<
+    ListScheduledMessagesResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly cancelScheduledMessage: (
+    command: CancelScheduledMessageInput,
+  ) => Effect.Effect<
+    CancelScheduledMessageResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly send: (
     command: SendMessage,
-  ) => Effect.Effect<PostedMessage, SendFailure, ParticipantInvocation>;
+  ) => Effect.Effect<
+    PostedMessage | HeldMessage,
+    SendFailure,
+    ParticipantInvocation
+  >;
+  readonly changeThreadPreference: (
+    command: ChangeThreadPreference,
+  ) => Effect.Effect<
+    ThreadPreference,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly changeLabel: (
+    command: ChangeThreadLabel,
+  ) => Effect.Effect<
+    LabelChange,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly changeReaction: (
+    command: ChangeMessageReaction,
+  ) => Effect.Effect<
+    ReactionChange,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly edit: (
     command: EditMessageCommand,
   ) => Effect.Effect<
@@ -481,6 +701,13 @@ export interface MessagingServiceShape {
     command: DeleteMessageCommand,
   ) => Effect.Effect<
     DeletedMessageSnapshot,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly previewDeletion: (
+    query: PreviewMessageDeletionQuery,
+  ) => Effect.Effect<
+    MessageDeletionPreviewSnapshot,
     Unauthenticated | MessageMutationFailure | StorageUnavailable,
     ParticipantInvocation
   >;
@@ -561,12 +788,88 @@ export const MessagingServiceLive: Layer.Layer<
         sendMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      channelSyncList: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.channelSyncList(input),
+          );
+        }),
+      channelSyncListDeliveries: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.channelSyncListDeliveries(input),
+          );
+        }),
+      writeChannelSync: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.writeChannelSync(input),
+          );
+        }),
+      scheduleMessage: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.scheduleMessage(command),
+          );
+        }),
+      listScheduledMessages: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.listScheduledMessages(command),
+          );
+        }),
+      cancelScheduledMessage: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.cancelScheduledMessage(command),
+          );
+        }),
+      changeThreadPreference: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.changeThreadPreference(command),
+          );
+        }),
+      changeLabel: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.changeLabel(command),
+          );
+        }),
+      changeReaction: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.changeReaction(command),
+          );
+        }),
       edit: (command) =>
         editMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       delete: (command) =>
         deleteMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      previewDeletion: (query) =>
+        previewMessageDeletion(query).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       list: (query) =>

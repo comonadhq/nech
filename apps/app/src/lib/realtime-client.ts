@@ -232,6 +232,11 @@ export type RealtimeEvent =
       readonly threadRootMessageId?: string | undefined;
     }
   | {
+      readonly type: "pending_message.updated";
+      readonly workspaceId: string;
+      readonly participantId: string;
+    }
+  | {
       readonly type: "membership.changed" | "read_cursor.updated";
       readonly workspaceId: string;
       readonly conversationId: string;
@@ -368,6 +373,15 @@ export function parseRealtimeEventFrame(
         };
       }
       return undefined;
+    case "pending_message.updated":
+      return typeof parsed.workspaceId === "string" &&
+        typeof parsed.participantId === "string"
+        ? {
+            type: frame.event,
+            workspaceId: parsed.workspaceId,
+            participantId: parsed.participantId,
+          }
+        : undefined;
     case "membership.changed":
     case "read_cursor.updated":
       if (

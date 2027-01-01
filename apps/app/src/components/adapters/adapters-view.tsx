@@ -1,4 +1,5 @@
 "use client";
+import { Subpage } from "../chrome/subpage";
 
 import type {
   ListAdapterBindingsResponseDto,
@@ -7,8 +8,9 @@ import type {
 } from "@nech/contracts";
 import { Alert, AlertDescription, Button, Card } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePageRefresh } from "../chrome/page-refresh";
+import { LINK_READERS } from "../../lib/adapters-model";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalQueryClient } from "../providers";
 import { ConfirmAction, TextField } from "../workspace-chrome";
@@ -34,7 +36,7 @@ export function AdaptersClient({
   adapters,
   bindings,
 }: AdaptersClientProps) {
-  const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useOptionalQueryClient();
   const copy = useCopyOnce();
   const [emails, setEmails] = useState<Readonly<Record<string, string>>>({});
@@ -82,7 +84,7 @@ export function AdaptersClient({
           return;
         case "updated":
           setNotice("Binding updated.");
-          router.refresh();
+          refreshPage();
           return;
         case "not-found":
           setNotice("This adapter is not available.");
@@ -103,13 +105,17 @@ export function AdaptersClient({
   const busy = bindingMutation.isPending;
 
   function bindingRows(items: Bindings, prefix: string) {
+    const isOff = (b: Bindings[number]) =>
+      b.status === "active" &&
+      !available.some(({ adapterId }) => adapterId === b.adapterId);
     return items.map((b) => (
       <div
         className="flex flex-wrap items-center justify-between gap-2"
         key={b.bindingId}
       >
         <p>
-          {b.emailAddress ?? b.telegramUserId} · {b.status}
+          {b.emailAddress ?? b.telegramUserId} ·{" "}
+          {isOff(b) ? "Adapter is off" : b.status}
         </p>
         {!b.revokedAt ? (
           <ConfirmAction
@@ -128,84 +134,89 @@ export function AdaptersClient({
   }
 
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-4 sm:p-6 text-ink">
-      <h1 className="text-2xl font-semibold">Adapters</h1>
-      {notice ? (
-        <Alert>
-          <AlertDescription>{notice}</AlertDescription>
-        </Alert>
-      ) : null}
-      <h2 className="text-lg font-semibold">My bindings</h2>
-      {bindingRows(mine, "me/")}
-      {available.length ? (
-        available.map(({ adapterId, displayName, kind }) => (
-          <Card key={adapterId} className="space-y-3 p-4">
-            <h3>{displayName}</h3>
-            {kind === "email" ? (
-              <>
-                <TextField
-                  label="Email"
-                  value={emails[adapterId] ?? ""}
-                  onChange={(email) =>
-                    setEmails({ ...emails, [adapterId]: email })
-                  }
-                />
+    <main>
+      <Subpage title="Adapters" className="max-w-4xl">
+        {notice ? (
+          <Alert>
+            <AlertDescription>{notice}</AlertDescription>
+          </Alert>
+        ) : null}
+        <h2 className="text-lg font-semibold">My bindings</h2>
+        {bindingRows(mine, "me/")}
+        {available.length ? (
+          available.map(({ adapterId, displayName, kind, ...bot }) => (
+            <Card key={adapterId} className="space-y-3 p-4">
+              <h3>{displayName}</h3>
+              {bot.telegramBotUsername ? (
+                <p>Telegram bot: @{bot.telegramBotUsername}</p>
+              ) : null}
+              <p>{LINK_READERS[kind]}</p>
+              {kind === "email" ? (
+                <>
+                  <TextField
+                    label="Email"
+                    value={emails[adapterId] ?? ""}
+                    onChange={(email) =>
+                      setEmails({ ...emails, [adapterId]: email })
+                    }
+                  />
+                  <Button
+                    disabled={busy || !emails[adapterId]}
+                    onClick={() =>
+                      void post("me/adapters/" + adapterId + "/email-binding", {
+                        email: emails[adapterId],
+                      })
+                    }
+                  >
+                    Bind email
+                  </Button>
+                </>
+              ) : (
                 <Button
-                  disabled={busy || !emails[adapterId]}
+                  disabled={busy}
                   onClick={() =>
-                    void post("me/adapters/" + adapterId + "/email-binding", {
-                      email: emails[adapterId],
-                    })
+                    void post("me/adapters/" + adapterId + "/link-code", {})
                   }
                 >
-                  Bind email
+                  Create Telegram link code
                 </Button>
-              </>
-            ) : (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void post("me/adapters/" + adapterId + "/link-code", {})
-                }
-              >
-                Create Telegram link code
-              </Button>
-            )}
-          </Card>
-        ))
-      ) : (
-        <p>No available adapters.</p>
-      )}
-      {adapters ? (
-        <>
-          <h2 className="text-lg font-semibold">Workspace adapters</h2>
-          <Card className="space-y-3 p-5">
-            <h3>New adapter</h3>
-            <AdapterFormCard workspaceSlug={workspaceSlug} />
-          </Card>
-          {adapters.map((a) => (
-            <Card key={a.adapterId} className="space-y-4 p-5">
-              <h3>
-                {a.displayName} · {a.kind}
-              </h3>
-              <AdapterFormCard
-                key={a.version}
-                workspaceSlug={workspaceSlug}
-                adapter={a}
-              />
-              <AdapterCredentialDialog
-                workspaceSlug={workspaceSlug}
-                adapter={a}
-              />
-              {bindingRows(
-                bindings.filter((b) => b.adapterId === a.adapterId),
-                "",
               )}
             </Card>
-          ))}
-        </>
-      ) : null}
-      {copy.dialog}
-    </section>
+          ))
+        ) : (
+          <p>No available adapters.</p>
+        )}
+        {adapters ? (
+          <>
+            <h2 className="text-lg font-semibold">Workspace adapters</h2>
+            <Card className="space-y-3 p-5">
+              <h3>New adapter</h3>
+              <AdapterFormCard workspaceSlug={workspaceSlug} />
+            </Card>
+            {adapters.map((a) => (
+              <Card key={a.adapterId} className="space-y-4 p-5">
+                <h3>
+                  {a.displayName} · {a.kind}
+                </h3>
+                <AdapterFormCard
+                  key={a.version}
+                  workspaceSlug={workspaceSlug}
+                  adapter={a}
+                />
+                <AdapterCredentialDialog
+                  workspaceSlug={workspaceSlug}
+                  adapter={a}
+                />
+                {bindingRows(
+                  bindings.filter((b) => b.adapterId === a.adapterId),
+                  "",
+                )}
+              </Card>
+            ))}
+          </>
+        ) : null}
+        {copy.dialog}
+      </Subpage>
+    </main>
   );
 }

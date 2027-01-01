@@ -10,11 +10,13 @@ import { Alert, AlertDescription } from "@nech/ui";
 import type * as React from "react";
 import {
   describeEndedAccess,
+  hasOnlyEndedAccess,
   resolveConnectionAccess,
   type ConnectionPerson,
 } from "../../lib/connection-access-model";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
+import { SandboxTokens } from "./sandbox-tokens";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionIdentity } from "./connection-identity";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
@@ -52,6 +54,11 @@ export function SelectedConnectionPanel({
   const endedAccess = admin.loadingCredentials
     ? null
     : describeEndedAccess(connection, admin.credentials, Date.now());
+  const isStopped = hasOnlyEndedAccess(
+    admin.connections.filter(
+      ({ participantId }) => participantId === connection.participantId,
+    ),
+  );
   const presetSlug =
     connection.participantKind === "agent" && connection.status === "active"
       ? isAgentPresetSlug(connection.provider)
@@ -71,28 +78,7 @@ export function SelectedConnectionPanel({
           <AlertDescription>{endedAccess}</AlertDescription>
         </Alert>
       ) : null}
-      {onboarding.createdGuide === null &&
-      canGiveAccess &&
-      presetSlug !== null ? (
-        <AgentSetupGuideCard
-          key={connection.connectionId}
-          workspaceId={connection.workspaceId}
-          channels={channels}
-          connectionId={connection.connectionId}
-          agentName={connection.participantDisplayName}
-          presetSlug={presetSlug}
-          provider={connection.provider}
-          transport={connection.transport}
-          workspaceSlug={workspaceSlug}
-          apiOrigin={apiOrigin}
-          docsOrigin={docsOrigin}
-          mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
-          mintPatError={onboarding.getMintPatError(connection.connectionId)}
-          onMintRecommendedPat={onboarding.handleMintRecommendedPat}
-        />
-      ) : null}
-
-      {connection.status === "active" &&
+      {(connection.status === "active" || (isStopped && canGiveAccess)) &&
       (connection.participantKind === "agent" ||
         (connection.participantKind === "service" &&
           viewer.role !== "member")) ? (
@@ -101,6 +87,7 @@ export function SelectedConnectionPanel({
           workspaceSlug={workspaceSlug}
           connection={connection}
           canAddConnection={canGiveAccess}
+          isStopped={isStopped}
           onCreated={async (id, originId) => {
             const refreshed = await admin.refreshConnections();
             if (
@@ -117,6 +104,27 @@ export function SelectedConnectionPanel({
           }}
         />
       ) : null}
+      {onboarding.createdGuide === null &&
+      canGiveAccess &&
+      presetSlug !== null ? (
+        <AgentSetupGuideCard
+          key={connection.connectionId}
+          participantId={connection.participantId}
+          channels={channels}
+          connectionId={connection.connectionId}
+          agentName={connection.participantDisplayName}
+          presetSlug={presetSlug}
+          provider={connection.provider}
+          transport={connection.transport}
+          workspaceSlug={workspaceSlug}
+          apiOrigin={apiOrigin}
+          docsOrigin={docsOrigin}
+          mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
+          mintPatError={onboarding.getMintPatError(connection.connectionId)}
+          onMintRecommendedPat={onboarding.handleMintRecommendedPat}
+        />
+      ) : null}
+
       <ConnectionDestinationCard
         connection={connection}
         canGiveAccess={canGiveAccess}
@@ -133,6 +141,18 @@ export function SelectedConnectionPanel({
         onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
       />
 
+      {canGiveAccess &&
+      connection.status === "active" &&
+      connection.participantKind !== "external_contact" ? (
+        <SandboxTokens
+          key={"sandbox-" + connection.connectionId}
+          connection={connection}
+          workspaceSlug={workspaceSlug}
+          credentials={admin.credentials}
+          channels={channels}
+          apiOrigin={apiOrigin}
+        />
+      ) : null}
       <ConnectionCredentialsCard
         connection={connection}
         canGiveAccess={canGiveAccess}

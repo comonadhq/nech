@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/files-and-mockups.md"],
+  "tests": [
+    "packages/domain/tests/file-types.test.ts",
+    "packages/domain/tests/private-file-data.test.ts",
+    "apps/app/tests/file-words.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "FILES-KEEP-01",
+      "controls": ["files-unknown-type"]
+    },
+    {
+      "criterion": "FILES-HIDDEN-01",
+      "controls": ["files-hidden-content"]
+    },
+    {
+      "criterion": "FILES-PRIVATE-01",
+      "controls": ["files-private-data", "files-upload-hash"]
+    },
+    {
+      "criterion": "FILES-DAMAGED-01",
+      "controls": ["files-damaged-photo", "files-bounded-work"]
+    },
+    {
+      "criterion": "FILES-WORDS-01",
+      "controls": ["files-state-words"]
+    },
+    {
+      "criterion": "FILES-LIMIT-01",
+      "controls": ["files-app-limit"]
+    }
+  ],
+  "exemptions": []
+}

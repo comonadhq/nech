@@ -50,7 +50,7 @@ export function complianceApi(f: Fixture) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { runtime, request, storage };
+  return { runtime, app, request, storage };
 }
 export async function lockWorkspace(f: Fixture) {
   await f.admin`update public.billing_subscriptions set plan='personal',status='trialing',trial_ends_at=now()-interval '1 second' where workspace_id=${f.ws}`;

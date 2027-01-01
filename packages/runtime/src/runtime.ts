@@ -19,7 +19,11 @@ import {
   revokeAgent,
   type BillingFailure,
 } from "@nech/application";
-import { QuotaExceeded, type ParticipantUnavailable } from "@nech/domain";
+import {
+  QuotaExceeded,
+  refusalForOutsider,
+  type ParticipantUnavailable,
+} from "@nech/domain";
 import { makeBillingStores } from "./rls";
 import { makeBillingLayer, type BillingLayerOptions } from "./billing-adapter";
 class BillingEvents extends Context.Service<
@@ -44,11 +48,21 @@ import {
   type AdapterFailure,
 } from "@nech/application";
 import {
+  COMMIT_OUTCOME_UNKNOWN,
+  TELEGRAM_REPLIES_OFF,
+  TELEGRAM_TOKEN_REPLACED,
+} from "@nech/contracts";
+import {
   Forbidden,
+  telegramBotAccount,
   type AdapterEventClaim,
   type OAuthClientIdentifier,
 } from "@nech/domain";
-import { parseAdapterId, type JwtHumanPrincipal } from "@nech/auth";
+import {
+  parseAdapterId,
+  type AdapterSecretPurpose,
+  type JwtHumanPrincipal,
+} from "@nech/auth";
 import * as store from "@nech/db";
 import {
   ApprovalStore,
@@ -85,6 +99,7 @@ import {
   RateLimited,
   ArtefactObjectStore,
   ArtefactService,
+  measurePart,
   ArtefactServiceLive,
   ArtefactUnitOfWork,
   ConnectionService,
@@ -101,8 +116,12 @@ import {
   MemoryService,
   MemoryServiceLive,
   MemoryUnitOfWork,
+  listSharedChats,
   MessagingService,
   MessagingServiceLive,
+  readWork,
+  readWorkItem,
+  type WorkFailure,
   OAuthService,
   OAuthServiceLive,
   OAuthStore,
@@ -126,6 +145,8 @@ import {
   WorkspaceServiceLive,
   type AiModelService,
   type DownloadedArtefactPayload,
+  type PictureMaker,
+  type ShownPicture,
   type OAuthAuthorizeValidationOutcome,
   type OAuthAuthorizeValidationRequest,
   type OAuthRegisterClientOutcome,
@@ -145,9 +166,15 @@ import {
   type SecretCipher,
   type UserId,
   type WorkspaceId,
+  createUploadAddressTokens,
+  openUploadAddress,
+  type OpenedUploadAddress,
+  type UploadAddressTokens,
 } from "@nech/auth";
 import {
+  lookupUploadAddress,
   previewInvitation,
+  leaveAsContact,
   redeemInvitation,
   createPgCredentialLookupStore,
   type RlsDb,
@@ -167,13 +194,26 @@ import {
   requiredScopeForMcpEvent,
   type McpEventCatalogItem,
   type OutputEncodingFailure,
+  type ArtefactNotAPicture,
+  type PictureSize,
   buildPublishArtefactCommand,
+  declaredTypeOfFilename,
+  describeUploadAddress,
+  parseCloseUploadCommand,
+  parseCreateUploadAddressCommand,
+  parseStartUploadCommand,
+  type CloseUploadResponse,
+  type StartUploadResponse,
+  type CreateUploadAddressResponse,
+  type UploadAddressPlace,
+  type OnUploadPart,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
   StorageUnavailable,
   Unauthenticated,
   type AdminCancelRequestResponse,
   type AdminRevokeArtefactResponse,
+  type DescribeAgentResponse,
   type RenameAgentResponse,
   type AdminUpdateParticipantProfileResponse,
   type AnswerKnowledgeResponse,
@@ -196,18 +236,38 @@ import {
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
   type CreateHandoffResponse,
+  type CreateRequestBatchResponse,
   type CreateRequestResponse,
   type CreateWorkspaceResponse,
   type RenameWorkspaceResponse,
   type DeleteMessageResponse,
+  type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
+  parseScheduleMessage,
+  type ChannelSyncListResponse,
+  type ChannelSyncListDeliveriesResponse,
+  type ChannelSyncReceipt,
+  type ScheduleMessageResponse,
+  type ListScheduledMessagesResponse,
+  type CancelScheduledMessageResponse,
+  type ThreadPreferenceResponse,
+  type ThreadAction,
+  parseThreadPreference,
+  type SetThreadLabelResponse,
+  type RemoveThreadLabelResponse,
+  type ReactToMessageResponse,
+  type UnreactToMessageResponse,
+  parseThreadLabel,
+  parseMessageReaction,
   type EditMessageResponse,
   type ExportHandoffResponse,
   type ExtractMemoriesResponse,
   type FindAgentsResponse,
   type FindKnowledgeSourcesResponse,
   type GetArtefactResponse,
+  type ViewArtefactFailure,
+  type ViewArtefactResponse,
   type GetChannelInstructionsResponse,
   type GetHandoffExportResponse,
   type GetHandoffResponse,
@@ -221,6 +281,9 @@ import {
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
+  type CreateSandboxTokenResponse,
+  type ListSandboxTokensResponse,
+  type RevokeSandboxTokenResponse,
   type IssueCredentialResponse,
   type IssueStreamTicketFailure,
   type IssueStreamTicketResponse,
@@ -241,6 +304,9 @@ import {
   type ListRequestsResponse,
   type ListSigningSecretsResponse,
   type ListAgentReportsResponse,
+  type ListWorkChatsResponse,
+  type OpenWorkItemResponse,
+  type ReadWorkResponse,
   type ListMessagesResponse,
   type ListThreadMessagesResponse,
   type ListWorkspaceInvitesResponse,
@@ -299,6 +365,7 @@ import {
   decodeAdminCancelHandoffInput,
   decodeAdminCancelRequestInput,
   decodeAdminRevokeArtefactInput,
+  decodeDescribeAgentInput,
   decodeRenameAgentInput,
   decodeAdminUpdateParticipantProfileInput,
   requestApprovalContract,
@@ -307,6 +374,11 @@ import {
   consumeApprovalContract,
   cancelApprovalContract,
   decideApprovalContract,
+  decidePendingAnswerContract,
+  endAnswerPermissionContract,
+  listAnswerPermissionsContract,
+  listHeldFilesContract,
+  listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
   getAuditEventContract,
@@ -373,13 +445,33 @@ import {
   decodeCreateDirectMessageInput,
   decodeCreateHandoffInput,
   decodeCreateMemoryInput,
+  decodeCreateRequestBatchInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
   decodeRenameWorkspaceInput,
   decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
+  decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  channelSyncCreateContract,
+  channelSyncListContract,
+  channelSyncUpdateContract,
+  channelSyncSetCredentialsContract,
+  channelSyncListDeliveriesContract,
+  channelSyncApproveDeliveryContract,
+  channelSyncRejectDeliveryContract,
+  scheduleMessageContract,
+  listScheduledMessagesContract,
+  cancelScheduledMessageContract,
+  snoozeContract,
+  unsnoozeContract,
+  followThreadContract,
+  unfollowThreadContract,
+  setThreadLabelContract,
+  removeThreadLabelContract,
+  reactToMessageContract,
+  unreactToMessageContract,
   decodeEditMessageInput,
   decodeExportHandoffInput,
   decodeExtractMemoriesInput,
@@ -387,6 +479,8 @@ import {
   decodeFindAgentsInput,
   decodeFindKnowledgeSourcesInput,
   decodeGetArtefactInput,
+  decodeViewArtefactInput,
+  encodeViewArtefact,
   decodeGetChannelInstructionsInput,
   decodeGetHandoffExportInput,
   decodeGetHandoffInput,
@@ -395,7 +489,11 @@ import {
   decodeGetParticipantInput,
   decodeGetRequestStatusInput,
   decodeGetSelfProfileInput,
+  decodeInboxWaitInput,
   decodeInboxPollInput,
+  createSandboxTokenContract,
+  listSandboxTokensContract,
+  revokeSandboxTokenContract,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
   decodeIssueWorkspaceInviteInput,
@@ -411,6 +509,9 @@ import {
   decodeListMemoryVersionsInput,
   decodeListMessageRevisionsInput,
   decodeListAgentReportsInput,
+  decodeListWorkChatsInput,
+  decodeOpenWorkItemInput,
+  decodeReadWorkInput,
   decodeListMessagesInput,
   decodeListRequestsInput,
   decodeListSigningSecretsInput,
@@ -449,6 +550,7 @@ import {
   decodeUpdateParticipantProfileInput,
   decodeWorkspaceShellInput,
   encodeAdminCancelRequest,
+  encodeDescribeAgent,
   encodeRenameAgent,
   encodeAdminUpdateParticipantProfile,
   encodeAnswerKnowledge,
@@ -465,8 +567,10 @@ import {
   encodeCreatedWorkspace,
   encodeRenamedWorkspace,
   encodeCreateHandoff,
+  encodeCreateRequestBatch,
   encodeCreateRequest,
   encodeDeletedMessage,
+  encodeMessageDeletionPreview,
   encodeEditedMessage,
   encodeExportHandoff,
   encodeExtractMemories,
@@ -494,6 +598,9 @@ import {
   encodeListMemoryVersions,
   encodeListMessageRevisions,
   encodeListAgentReports,
+  encodeListWorkChats,
+  encodeOpenWorkItem,
+  encodeReadWork,
   encodeListMessages,
   encodeListRequests,
   encodeListSigningSecrets,
@@ -539,7 +646,15 @@ import {
   listConnectionApprovalsContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
+  closeUploadContract,
+  createUploadAddressContract,
+  startUploadContract,
 } from "./contracts";
+import {
+  readTelegramBot,
+  setTelegramWebhook,
+  type TelegramProviderOptions,
+} from "./telegram-bot";
 import { makeInternalAiLayer } from "./ai-adapter";
 import type {
   OutboundWebhookSignedHeaders,
@@ -566,6 +681,7 @@ import {
   makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
   makeArtefactUnitOfWorkLayer,
+  type UploadRoom,
   makeConnectionUnitOfWorkLayer,
   makeHandoffUnitOfWorkLayer,
   makeKnowledgeUnitOfWorkLayer,
@@ -578,6 +694,7 @@ import {
   makeUnitOfWorkLayer,
   makeWorkspaceBootstrapLayer,
 } from "./rls";
+import { PictureMakerLive } from "./picture-maker";
 import type { ArtefactObjectStoreClient } from "./storage-client";
 
 export { ParticipantInvocation, type ParticipantInvocationService };
@@ -614,6 +731,13 @@ interface PublicConnectMethods {
   readonly redeemInvitation: (
     input: Parameters<typeof redeemInvitation>[1],
   ) => ReturnType<typeof redeemInvitation>;
+  readonly leaveAsContact: (
+    tokenHash: string,
+  ) => ReturnType<typeof leaveAsContact>;
+  readonly openUploadAddress: (
+    rawToken: string,
+    graceSeconds: number,
+  ) => ReturnType<typeof openUploadAddress>;
 }
 class PublicConnect extends Context.Service<
   PublicConnect,
@@ -621,8 +745,17 @@ class PublicConnect extends Context.Service<
 >()("@nech/runtime/PublicConnect") {}
 class AdapterStore extends Context.Service<
   AdapterStore,
-  { db?: RlsDb; cipher?: SecretCipher | undefined }
+  {
+    db?: RlsDb;
+    cipher?: SecretCipher | undefined;
+    telegram?: TelegramProviderOptions | undefined;
+  }
 >()("AdapterStore") {}
+type AdapterWork<T> = (
+  tx: store.RlsTx,
+  actor: JwtHumanPrincipal,
+  cipher: SecretCipher | undefined,
+) => Promise<T>;
 class McpEventsStore extends Context.Service<
   McpEventsStore,
   {
@@ -725,6 +858,9 @@ function mapVerificationEgressFailure(
   }
 }
 
+export type WorkOperationFailure =
+  WorkFailure | InvalidInput | OutputEncodingFailure | QuotaExceeded;
+
 export type ProcessRuntimeServices =
   | ComplianceStore
   | BillingStore
@@ -751,6 +887,7 @@ export type ProcessRuntimeServices =
   | RequestUnitOfWork
   | ArtefactUnitOfWork
   | ArtefactObjectStore
+  | PictureMaker
   | HandoffUnitOfWork
   | ParticipantProfileUnitOfWork
   | KnowledgeUnitOfWork
@@ -1044,6 +1181,8 @@ export interface CreateRlsProcessLayerOptions {
   readonly artefactObjectStore?: ArtefactObjectStoreClient | undefined;
   readonly aiModel?: AiModelService | undefined;
   readonly aiTimeoutMs?: number | undefined;
+  readonly telegram?: TelegramProviderOptions | undefined;
+  readonly uploadRoom?: UploadRoom | undefined;
 }
 
 export function createProcessLayer(
@@ -1076,6 +1215,14 @@ export function createProcessLayer(
   publicMethods: PublicConnectMethods = {
     previewInvitation: publicUnavailable,
     redeemInvitation: publicUnavailable,
+    leaveAsContact: publicUnavailable,
+    openUploadAddress: async () => ({
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "upload addresses are not configured",
+      },
+    }),
   },
   governanceStore: Layer.Layer<GovernanceStore> = unavailableGovernanceStore,
   approvalStore: Layer.Layer<ApprovalStore> = unavailableApprovalStore,
@@ -1125,9 +1272,10 @@ export function createProcessLayer(
     RequestServiceLive,
     requestUnitOfWorkLayer,
   );
-  const artefactDeps = Layer.merge(
+  const artefactDeps = Layer.mergeAll(
     artefactUnitOfWorkLayer,
     artefactObjectStoreLayer,
+    PictureMakerLive,
   );
   const artefactServices = Layer.provideMerge(
     ArtefactServiceLive,
@@ -1201,7 +1349,7 @@ export function createRlsProcessLayer(
   options?: CreateRlsProcessLayerOptions,
 ): Layer.Layer<ProcessRuntimeServices> {
   return createProcessLayer(
-    makeUnitOfWorkLayer(rlsDb),
+    makeUnitOfWorkLayer(rlsDb, options?.secretCipher),
     makeWorkspaceBootstrapLayer(rlsDb, options?.billing?.mode),
     makeConnectionUnitOfWorkLayer(rlsDb, options?.secretCipher),
     makeDestinationResolverLayer({
@@ -1210,7 +1358,7 @@ export function createRlsProcessLayer(
     }),
     makeOAuthStoreLayer(rlsDb),
     makeRequestUnitOfWorkLayer(rlsDb),
-    makeArtefactUnitOfWorkLayer(rlsDb),
+    makeArtefactUnitOfWorkLayer(rlsDb, options?.uploadRoom),
     options?.artefactObjectStore !== undefined
       ? makeArtefactObjectStoreLayer(options.artefactObjectStore)
       : unavailableArtefactObjectStoreLayer,
@@ -1229,10 +1377,21 @@ export function createRlsProcessLayer(
     {
       previewInvitation: (hash) => previewInvitation(rlsDb, hash),
       redeemInvitation: (input) => redeemInvitation(rlsDb, input),
+      leaveAsContact: (tokenHash) => leaveAsContact(rlsDb, tokenHash),
+      openUploadAddress: (rawToken, graceSeconds) =>
+        openUploadAddress(
+          (hash, grace) => lookupUploadAddress(rlsDb, hash, grace),
+          rawToken,
+          graceSeconds,
+        ),
     },
     makeGovernanceStoreLayer(rlsDb),
     makeApprovalStoreLayer(rlsDb),
-    Layer.succeed(AdapterStore, { db: rlsDb, cipher: options?.secretCipher }),
+    Layer.succeed(AdapterStore, {
+      db: rlsDb,
+      cipher: options?.secretCipher,
+      telegram: options?.telegram,
+    }),
     options?.billing,
     rlsDb,
     Layer.succeed(McpEventsStore, {
@@ -1275,6 +1434,7 @@ type TenantOperation<
   Result<Parameters<C["encodeOutput"]>[0], E | OutputEncodingFailure>
 >;
 export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly uploadAddressTokens: UploadAddressTokens;
   readonly runListAuditEvents: TenantOperation<
     typeof listAuditEventsContract,
     ComplianceFailure
@@ -1416,6 +1576,26 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   ) => ReturnType<
     TenantOperation<typeof decideApprovalContract, ApprovalFailure>
   >;
+  readonly runListHeldFiles: TenantOperation<
+    typeof listHeldFilesContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runListPendingAnswers: TenantOperation<
+    typeof listPendingAnswersContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runDecidePendingAnswer: TenantOperation<
+    typeof decidePendingAnswerContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runListAnswerPermissions: TenantOperation<
+    typeof listAnswerPermissionsContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runEndAnswerPermission: TenantOperation<
+    typeof endAnswerPermissionContract,
+    KnowledgeOperationFailure
+  >;
   readonly runSetPolicy: TenantOperation<
     typeof setPolicyContract,
     GovernanceFailure
@@ -1524,6 +1704,84 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runChannelSyncCreate: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncList: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncListResponse, MessageOperationFailure>>;
+  readonly runChannelSyncUpdate: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncSetCredentials: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncListDeliveries: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ChannelSyncListDeliveriesResponse, MessageOperationFailure>
+  >;
+  readonly runChannelSyncApproveDelivery: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncRejectDelivery: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runScheduleMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ScheduleMessageResponse, MessageOperationFailure>>;
+  readonly runListScheduledMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListScheduledMessagesResponse, MessageOperationFailure>>;
+  readonly runCancelScheduledMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CancelScheduledMessageResponse, MessageOperationFailure>>;
+  readonly runThreadPreference: (
+    principal: ParticipantPrincipal,
+    action: "snooze" | ThreadAction,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ThreadPreferenceResponse, MessageOperationFailure>>;
+  readonly runSetThreadLabel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<SetThreadLabelResponse, MessageOperationFailure>>;
+  readonly runRemoveThreadLabel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RemoveThreadLabelResponse, MessageOperationFailure>>;
+  readonly runReactToMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ReactToMessageResponse, MessageOperationFailure>>;
+  readonly runUnreactToMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<UnreactToMessageResponse, MessageOperationFailure>>;
   readonly runEditMessage: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1534,11 +1792,31 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runPreviewMessageDeletion: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<PreviewMessageDeletionResponse, MessageOperationFailure>>;
   readonly runListAgentReports: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<ListAgentReportsResponse, MessageOperationFailure>>;
+  readonly runReadWork: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ReadWorkResponse, WorkOperationFailure>>;
+  readonly runReadWorkItem: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<OpenWorkItemResponse, WorkOperationFailure>>;
+  readonly runListWorkChats: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListWorkChatsResponse, WorkOperationFailure>>;
   readonly runListMessages: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1569,6 +1847,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<MarkConversationReadResponse, MessageOperationFailure>>;
+  readonly runCheckInboxWait: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<
+      InboxPollResponse & { readonly recheckAfterMs?: number },
+      MessageOperationFailure
+    >
+  >;
   readonly runPollInbox: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1724,6 +2012,25 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RevokeConnectionResponse, ConnectionAdminDomainFailure>>;
+  readonly runCreateSandboxToken: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<CreateSandboxTokenResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runListSandboxTokens: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListSandboxTokensResponse, ConnectionAdminDomainFailure>>;
+  readonly runRevokeSandboxToken: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<RevokeSandboxTokenResponse, ConnectionAdminDomainFailure>
+  >;
   readonly runIssueCredential: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1833,6 +2140,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RedriveDeliveriesResponse, DeliveryAdminDomainFailure>>;
+  readonly runCreateRequestBatch: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateRequestBatchResponse, RequestOperationFailure>>;
   readonly runCreateRequest: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1922,6 +2234,31 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     bytes: Uint8Array,
     options?: RunInvocationOptions,
   ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
+  readonly runCreateUploadAddress: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateUploadAddressResponse, ArtefactOperationFailure>>;
+  readonly runStartUpload: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<StartUploadResponse, ArtefactOperationFailure>>;
+  readonly runCloseUpload: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CloseUploadResponse, ArtefactOperationFailure>>;
+  readonly runTakeUploadTry: (
+    address: OpenedUploadAddress,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<true, ArtefactOperationFailure>>;
+  readonly runUploadToAddress: (
+    address: OpenedUploadAddress,
+    filename: string | null,
+    bytes: Uint8Array,
+    options?: RunInvocationOptions & { readonly onPart?: OnUploadPart },
+  ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
   readonly runListArtefacts: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1947,9 +2284,28 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     input: {
       readonly artefactId: string;
       readonly versionNumber?: number | undefined;
+      readonly pendingAnswerId?: string | undefined;
     },
     options?: RunInvocationOptions,
   ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
+  readonly runViewArtefact: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ViewArtefactResponse, ViewArtefactFailure>>;
+  readonly runShowPicture: (
+    principal: ParticipantPrincipal,
+    input: {
+      readonly artefactId: string;
+      readonly versionNumber: number | null;
+      readonly pendingAnswerId?: string | undefined;
+      readonly size: PictureSize;
+      readonly knownTag: string | null;
+    },
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ShownPicture, ArtefactOperationFailure | ArtefactNotAPicture>
+  >;
   readonly runRevokeArtefact: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2057,6 +2413,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RenameAgentResponse, ParticipantProfileFailure>>;
+  readonly runDescribeAgent: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<DescribeAgentResponse, ParticipantProfileFailure>>;
   readonly runAdminUpdateParticipantProfile: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2252,6 +2613,8 @@ export type HandoffExportNotifier = (
 export interface CreateProcessRuntimeOptions {
   readonly publicApiOrigin?: string;
   readonly publicConnectOrigin?: string;
+  readonly webOrigin?: string;
+  readonly uploadAddressTokens?: UploadAddressTokens | undefined;
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
   readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
@@ -2262,6 +2625,15 @@ export interface CreateProcessRuntimeOptions {
   readonly onArtefactScanNotifyError?: ((reason: string) => void) | undefined;
   readonly onHandoffExportNotifyError?: ((reason: string) => void) | undefined;
   readonly mcpEvents?: McpEventsRuntimeOptions | undefined;
+}
+
+function withoutNumbers({ refusal }: QuotaExceeded): QuotaExceeded {
+  return new QuotaExceeded({
+    refusal:
+      refusal.kind === "dimension"
+        ? { ...refusal, used: null, limit: null }
+        : refusal,
+  });
 }
 
 export function createProcessRuntime(
@@ -2363,7 +2735,55 @@ export function createProcessRuntime(
     options?: RunInvocationOptions,
   ): Promise<Result<A, E | Unauthenticated | StorageUnavailable>> => {
     const exit = await runWithPrincipal(principal, program, options);
-    return exitToResult(exit, fallbackMessage);
+    const result = exitToResult(exit, fallbackMessage);
+    if (
+      principal.kind === "human" ||
+      result.ok ||
+      !(result.error instanceof StorageUnavailable) ||
+      result.error.quota === undefined
+    )
+      return result;
+    return {
+      ok: false,
+      error: new StorageUnavailable({
+        reason: "quota exceeded",
+        quota: withoutNumbers(result.error.quota),
+      }),
+    };
+  };
+  const runUpload = (
+    principal: ParticipantPrincipal,
+    metadata: UploadArtefactMetadataInput,
+    bytes: Uint8Array,
+    uploadAddress: UploadAddressPlace | null,
+    options?: RunInvocationOptions & { readonly onPart?: OnUploadPart },
+  ) => {
+    const onPart = options?.onPart ?? (() => {});
+    const program = Effect.suspend(() =>
+      buildPublishArtefactCommand(metadata, bytes, MAX_ARTEFACT_UPLOAD_BYTES),
+    ).pipe(
+      measurePart("check", onPart),
+      Effect.flatMap((command) =>
+        Effect.gen(function* () {
+          const artefacts = yield* ArtefactService;
+          return yield* artefacts.publish(
+            { ...command, uploadAddress },
+            onPart,
+          );
+        }),
+      ),
+      Effect.tap((published) =>
+        !published.replayed
+          ? enqueueArtefactScanNotification({
+              workspaceId: principal.workspaceId,
+              artefactVersionId: published.version.id,
+              idempotencyKey: `artefact-scan:${published.version.id}`,
+            })
+          : Effect.void,
+      ),
+      Effect.flatMap(encodePublishedArtefact),
+    );
+    return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
   };
   const runTenant = async <A, E>(
     principal: ParticipantPrincipal,
@@ -2383,14 +2803,43 @@ export function createProcessRuntime(
       fallbackMessage,
       options,
     );
-    if (
-      !result.ok &&
-      result.error instanceof StorageUnavailable &&
-      result.error.quota
-    )
-      return { ok: false, error: result.error.quota };
-    return result;
+    if (result.ok) return result;
+    const refused =
+      result.error instanceof StorageUnavailable
+        ? result.error.quota
+        : result.error instanceof QuotaExceeded
+          ? result.error
+          : undefined;
+    if (refused === undefined) return result;
+    return {
+      ok: false,
+      error:
+        principal.kind === "external-contact"
+          ? new QuotaExceeded({ refusal: refusalForOutsider(refused.refusal) })
+          : refused,
+    };
   };
+  function inboxRead(
+    decode: typeof decodeInboxPollInput,
+  ): NechProcessRuntime["runCheckInboxWait"] {
+    return (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        const query = yield* decode(rawInput);
+        const messaging = yield* MessagingService;
+        const snapshot = yield* messaging.pollInbox(query);
+        const page = yield* encodeInboxPoll(snapshot);
+        return snapshot.recheckAfterMs === undefined
+          ? page
+          : { ...page, recheckAfterMs: snapshot.recheckAfterMs };
+      });
+      return runTenant(
+        principal,
+        program,
+        "inbox read interrupted or failed",
+        options,
+      );
+    };
+  }
   const enqueuePostCommitNotification = <N>(
     label: string,
     notifier:
@@ -2570,6 +3019,9 @@ export function createProcessRuntime(
   const publicApiOrigin = new URL(
     runtimeOptions?.publicApiOrigin ?? "https://api.nech.ai",
   ).origin;
+  const webOrigin = runtimeOptions?.webOrigin ?? "http://localhost:3700";
+  const uploadAddressTokens =
+    runtimeOptions?.uploadAddressTokens ?? createUploadAddressTokens();
   const publicConnectOrigin = new URL(
     runtimeOptions?.publicConnectOrigin ?? publicApiOrigin,
   ).origin;
@@ -2631,91 +3083,204 @@ export function createProcessRuntime(
     }
     return { bindings };
   }
+  function adapterTransaction<T>(
+    admin: boolean,
+    run: AdapterWork<Result<T, AdapterFailure>>,
+  ) {
+    return Effect.gen(function* () {
+      const actor = yield* adapterActor();
+      const { db, cipher } = yield* AdapterStore;
+      if (db === undefined)
+        return yield* Effect.fail(
+          new StorageUnavailable({ reason: "adapter storage unavailable" }),
+        );
+      const result = yield* Effect.tryPromise({
+        try: () =>
+          store.withRlsTransaction<T, AdapterFailure>(db, actor, async (tx) => {
+            if (admin) {
+              const check = await store.isWorkspaceAdminInTx(tx);
+              if (check.ok === false) throw Error("Admin lookup failed");
+              if (check.value === false)
+                return {
+                  ok: false,
+                  error: new Forbidden({
+                    reason: "workspace administrator required",
+                  }),
+                };
+            }
+            return run(tx, actor, cipher);
+          }),
+        catch: () =>
+          new StorageUnavailable({ reason: "adapter storage failure" }),
+      });
+      if (result.ok === false)
+        return yield* Effect.fail(
+          result.error._tag === "QuotaExceeded"
+            ? new QuotaExceeded({ refusal: result.error.refusal })
+            : result.error._tag === "StorageUnavailable"
+              ? new StorageUnavailable({ reason: result.error.reason })
+              : result.error,
+        );
+      return result.value;
+    });
+  }
+  function adapterCall<I, O>(
+    contract: ContractBridge<I, O>,
+    admin: boolean,
+    work: AdapterWork<object>,
+  ) {
+    return adapterTransaction<O>(admin, async (tx, actor, cipher) => {
+      const data = await work(tx, actor, cipher);
+      if (data === outOfRange) return { ok: false, error: outOfRange };
+      if ("outcome" in data && typeof data.outcome === "string") {
+        const error = adapterOutcome(data.outcome);
+        if (error) return { ok: false, error };
+      }
+      const output =
+        "outcome" in data && Object.keys(data).length > 1
+          ? Object.fromEntries(
+              Object.entries(data).filter(([key]) => key !== "outcome"),
+            )
+          : data;
+      const parsed =
+        await contract.outputStandardSchema["~standard"].validate(output);
+      if (parsed.issues)
+        return {
+          ok: false,
+          error: new StorageUnavailable({ reason: "invalid adapter receipt" }),
+        };
+      return { ok: true, value: parsed.value };
+    });
+  }
   function adapterOperation<I, O>(
     contract: ContractBridge<I, O>,
     admin: boolean,
-    prepare: (
-      input: I,
-    ) => (
-      tx: store.RlsTx,
-      actor: JwtHumanPrincipal,
-      cipher: SecretCipher | undefined,
-    ) => Promise<object>,
+    prepare: (input: I) => AdapterWork<object>,
   ) {
     return operation(contract, (input) =>
-      Effect.gen(function* () {
-        const actor = yield* adapterActor();
-        const { db, cipher } = yield* AdapterStore;
-        if (db === undefined)
-          return yield* Effect.fail(
-            new StorageUnavailable({ reason: "adapter storage unavailable" }),
-          );
-        const result = yield* Effect.tryPromise({
-          try: () =>
-            store.withRlsTransaction<O, AdapterFailure>(
-              db,
-              actor,
-              async (tx) => {
-                if (admin) {
-                  const check = await store.isWorkspaceAdminInTx(tx);
-                  if (check.ok === false) throw Error("Admin lookup failed");
-                  if (check.value === false)
-                    return {
-                      ok: false,
-                      error: new Forbidden({
-                        reason: "workspace administrator required",
-                      }),
-                    };
-                }
-                const data = await prepare(input)(tx, actor, cipher);
-                if (data === outOfRange)
-                  return { ok: false, error: outOfRange };
-                if ("outcome" in data && typeof data.outcome === "string") {
-                  const error = adapterOutcome(data.outcome);
-                  if (error) return { ok: false, error };
-                }
-                const output =
-                  "outcome" in data && Object.keys(data).length > 1
-                    ? Object.fromEntries(
-                        Object.entries(data).filter(
-                          ([key]) => key !== "outcome",
-                        ),
-                      )
-                    : data;
-                const parsed =
-                  await contract.outputStandardSchema["~standard"].validate(
-                    output,
-                  );
-                if (parsed.issues)
-                  return {
-                    ok: false,
-                    error: new StorageUnavailable({
-                      reason: "invalid adapter receipt",
-                    }),
-                  };
-                return { ok: true, value: parsed.value };
-              },
-            ),
-          catch: () =>
-            new StorageUnavailable({ reason: "adapter storage failure" }),
-        });
-        if (result.ok === false)
-          return yield* Effect.fail(
-            result.error._tag === "QuotaExceeded"
-              ? new QuotaExceeded({ refusal: result.error.refusal })
-              : result.error._tag === "StorageUnavailable"
-                ? result.error === outOfRange
-                  ? outOfRange
-                  : new StorageUnavailable({
-                      reason: "adapter storage failure",
-                    })
-                : result.error,
-          );
-        return result.value;
-      }),
+      adapterCall(contract, admin, prepare(input)),
     );
   }
-  const notifyApproval = <T>(
+  function sealAdapterSecret(
+    cipher: SecretCipher | undefined,
+    actor: JwtHumanPrincipal,
+    adapter: string,
+    purpose: AdapterSecretPurpose,
+    secret: string,
+  ) {
+    const id = parseAdapterId(adapter);
+    if (id.ok === false || cipher === undefined)
+      throw Error("Adapter cipher unavailable");
+    const secretId = randomUUID();
+    const sealed = cipher.sealAdapter(Buffer.from(secret), {
+      workspaceId: actor.workspaceId,
+      adapterId: id.value,
+      purpose,
+      secretId,
+    });
+    if (sealed.ok === false) throw Error("Adapter seal failed");
+    return { secretId, envelope: sealed.value };
+  }
+  const readPresentBot = (adapter: string) =>
+    adapterTransaction(true, async (tx, actor, cipher) => {
+      const { outcome, present } = await store.readTelegramBotInTx(tx, adapter);
+      const error = adapterOutcome(outcome);
+      if (error) return { ok: false, error };
+      if (present === null || present.account !== null)
+        return { ok: true, value: present };
+      const id = parseAdapterId(adapter);
+      if (id.ok === false || cipher === undefined)
+        throw Error("Adapter cipher unavailable");
+      const token = cipher.openAdapter(present.envelope, {
+        workspaceId: actor.workspaceId,
+        adapterId: id.value,
+        purpose: "telegram_bot_token",
+        secretId: present.secretId,
+      });
+      return {
+        ok: true,
+        value: {
+          secretId: present.secretId,
+          account: token.ok ? telegramBotAccount(token.value.toString()) : null,
+        },
+      };
+    });
+  const saveTelegramBot = (adapterId: string, token: string) =>
+    Effect.gen(function* () {
+      const compared = yield* readPresentBot(adapterId);
+      const account = telegramBotAccount(token);
+      if (account === null)
+        return yield* Effect.fail(
+          new InvalidInput({
+            reason:
+              "A Telegram bot token has a number, a colon and a secret. Copy the whole token from BotFather.",
+            issues: [],
+          }),
+        );
+      const { telegram = {} } = yield* AdapterStore;
+      const bot = yield* Effect.promise(() =>
+        readTelegramBot(telegram, token, account),
+      );
+      switch (bot.kind) {
+        case "unknown_token":
+          return yield* Effect.fail(
+            new InvalidInput({
+              reason:
+                "Telegram does not know this bot token. Copy the present token from BotFather.",
+              issues: [],
+            }),
+          );
+        case "unavailable":
+          return yield* Effect.fail({ _tag: "TelegramUnavailable" } as const);
+        case "found":
+          break;
+        default: {
+          const unreachable: never = bot;
+          return unreachable;
+        }
+      }
+      const { username } = bot;
+      const secret = randomBytes(32).toString("base64url");
+      return yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const savedId = yield* adapterTransaction(
+            true,
+            async (tx, actor, cipher) => {
+              const seal = (purpose: AdapterSecretPurpose, value: string) =>
+                sealAdapterSecret(cipher, actor, adapterId, purpose, value);
+              const sealed = seal("telegram_bot_token", token);
+              const error = adapterOutcome(
+                await store.setTelegramBotInTx(tx, adapterId, {
+                  account,
+                  username,
+                  compared,
+                  token: sealed,
+                  webhookToken: seal("telegram_secret_token", secret),
+                }),
+              );
+              return error
+                ? { ok: false, error }
+                : { ok: true, value: sealed.secretId };
+            },
+          );
+          const accepted = yield* Effect.promise(() =>
+            setTelegramWebhook(telegram, token, {
+              url: publicApiOrigin + "/adapters/telegram/" + adapterId,
+              secret,
+            }),
+          );
+          const newest = yield* readPresentBot(adapterId).pipe(
+            Effect.match({
+              onFailure: () => false,
+              onSuccess: (present) => present?.secretId === savedId,
+            }),
+          );
+          if (!newest) return { outcome: TELEGRAM_TOKEN_REPLACED };
+          return { outcome: accepted ? "ok" : TELEGRAM_REPLIES_OFF };
+        }),
+      );
+    });
+  const notifyOutbox = <T>(
     workspaceId: WorkspaceId,
     { outboxId, response }: ApprovalMessage<T>,
   ) =>
@@ -2787,7 +3352,7 @@ export function createProcessRuntime(
         requestApprovalContract.decodeInput(input).pipe(
           Effect.flatMap(requestApproval),
           Effect.flatMap((message) =>
-            notifyApproval(principal.workspaceId, message),
+            notifyOutbox(principal.workspaceId, message),
           ),
           Effect.flatMap(requestApprovalContract.encodeOutput),
         ),
@@ -2812,13 +3377,46 @@ export function createProcessRuntime(
               : Effect.fail(new Forbidden({ reason: "invalid adapter claim" })),
           ),
           Effect.flatMap((message) =>
-            notifyApproval(principal.workspaceId, message),
+            notifyOutbox(principal.workspaceId, message),
           ),
           Effect.flatMap(decideApprovalContract.encodeOutput),
         ),
         "decide approval failed",
         options,
       ),
+    runListHeldFiles: operation(listHeldFilesContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.listHeldFiles(input),
+      ),
+    ),
+    runListPendingAnswers: operation(listPendingAnswersContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.listPendingAnswers(input),
+      ),
+    ),
+    runDecidePendingAnswer: operation(decidePendingAnswerContract, (input) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* (yield* ParticipantInvocation)
+          .currentPrincipal;
+        const knowledge = yield* KnowledgeService;
+        return yield* notifyOutbox(
+          workspaceId,
+          yield* knowledge.decidePendingAnswer(input),
+        );
+      }),
+    ),
+    runListAnswerPermissions: operation(
+      listAnswerPermissionsContract,
+      (input) =>
+        Effect.flatMap(KnowledgeService, (knowledge) =>
+          knowledge.listAnswerPermissions(input),
+        ),
+    ),
+    runEndAnswerPermission: operation(endAnswerPermissionContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.endAnswerPermission(input),
+      ),
+    ),
     runSetPolicy: operation(setPolicyContract, setPolicy),
     runListAdapters: adapterOperation(
       listAdaptersContract,
@@ -2830,29 +3428,33 @@ export function createProcessRuntime(
       true,
       (input) => async (tx) => store.setAdapter(tx, input),
     ),
-    runSetAdapterCredential: adapterOperation(
+    runSetAdapterCredential: operation(
       setAdapterCredentialContract,
-      true,
-      (input) => async (tx, actor, cipher) => {
-        const id = parseAdapterId(input.adapterId);
-        if (id.ok === false || cipher === undefined)
-          throw Error("Adapter cipher unavailable");
-        const secretId = randomUUID();
-        const sealed = cipher.sealAdapter(Buffer.from(input.secret), {
-          workspaceId: actor.workspaceId,
-          adapterId: id.value,
-          purpose: input.purpose,
-          secretId,
-        });
-        if (sealed.ok === false) throw Error("Adapter seal failed");
-        return store.setAdapterCredential(
-          tx,
-          id.value,
-          input.purpose,
-          secretId,
-          sealed.value,
-        );
-      },
+      ({ adapterId, purpose, secret }) =>
+        purpose === "telegram_bot_token"
+          ? saveTelegramBot(adapterId, secret)
+          : adapterCall(
+              setAdapterCredentialContract,
+              true,
+              async (tx, actor, cipher) => {
+                if (purpose === "telegram_secret_token")
+                  return { outcome: "made_by_nech" };
+                const sealed = sealAdapterSecret(
+                  cipher,
+                  actor,
+                  adapterId,
+                  purpose,
+                  secret,
+                );
+                return store.setAdapterCredential(
+                  tx,
+                  adapterId,
+                  purpose,
+                  sealed.secretId,
+                  sealed.envelope,
+                );
+              },
+            ),
     ),
     runListAdapterBindings: adapterOperation(
       listAdapterBindingsContract,
@@ -3041,6 +3643,14 @@ export function createProcessRuntime(
       (await managed.runPromise(PublicConnect)).previewInvitation(hash),
     redeemInvitation: async (input) =>
       (await managed.runPromise(PublicConnect)).redeemInvitation(input),
+    leaveAsContact: async (tokenHash) =>
+      (await managed.runPromise(PublicConnect)).leaveAsContact(tokenHash),
+    openUploadAddress: async (rawToken, graceSeconds) =>
+      (await managed.runPromise(PublicConnect)).openUploadAddress(
+        rawToken,
+        graceSeconds,
+      ),
+    uploadAddressTokens,
     runWithPrincipal,
 
     forkWithPrincipal: <A, E>(
@@ -3081,7 +3691,7 @@ export function createProcessRuntime(
           });
         }),
         Effect.tap((posted) =>
-          posted.outboxId === undefined
+          posted.waitsForPerson === true || posted.outboxId === undefined
             ? Effect.void
             : enqueueDeliveryNotification({
                 workspaceId: principal.workspaceId,
@@ -3099,6 +3709,249 @@ export function createProcessRuntime(
       );
     },
 
+    runChannelSyncCreate: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncCreateContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "create",
+            input,
+          });
+          return yield* channelSyncCreateContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncList: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncListContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.channelSyncList(input);
+          return yield* channelSyncListContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncUpdate: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncUpdateContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "update",
+            input,
+          });
+          return yield* channelSyncUpdateContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncSetCredentials: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncSetCredentialsContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "setCredentials",
+            input,
+          });
+          return yield* channelSyncSetCredentialsContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncListDeliveries: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncListDeliveriesContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.channelSyncListDeliveries(input);
+          return yield* channelSyncListDeliveriesContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncApproveDelivery: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncApproveDeliveryContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "approveDelivery",
+            input,
+          });
+          return yield* channelSyncApproveDeliveryContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncRejectDelivery: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncRejectDeliveryContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "rejectDelivery",
+            input,
+          });
+          return yield* channelSyncRejectDeliveryContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runScheduleMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* scheduleMessageContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.scheduleMessage(
+            yield* parseScheduleMessage(input, Date.now()),
+          );
+          return yield* scheduleMessageContract.encodeOutput(result);
+        }),
+        "Schedule a message failed",
+        options,
+      ),
+    runListScheduledMessages: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* listScheduledMessagesContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.listScheduledMessages(input);
+          return yield* listScheduledMessagesContract.encodeOutput(result);
+        }),
+        "List scheduled messages failed",
+        options,
+      ),
+    runCancelScheduledMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* cancelScheduledMessageContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.cancelScheduledMessage(input);
+          return yield* cancelScheduledMessageContract.encodeOutput(result);
+        }),
+        "Cancel a scheduled message failed",
+        options,
+      ),
+    runThreadPreference: (principal, action, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const contract = {
+            snooze: snoozeContract,
+            unsnooze: unsnoozeContract,
+            follow: followThreadContract,
+            unfollow: unfollowThreadContract,
+          }[action];
+          const command = yield* parseThreadPreference(
+            action === "snooze"
+              ? { action, ...(yield* snoozeContract.decodeInput(rawInput)) }
+              : { action, ...(yield* contract.decodeInput(rawInput)) },
+            Date.now(),
+          );
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeThreadPreference(command);
+          return yield* contract.encodeOutput({
+            threadRootMessageId: command.threadRootMessageId,
+            following: result.following,
+            snoozedUntil: result.snoozedUntil,
+          });
+        }),
+        "thread preference change interrupted or failed",
+        options,
+      ),
+    runSetThreadLabel: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* setThreadLabelContract.decodeInput(rawInput);
+          const command = yield* parseThreadLabel(input);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeLabel(command);
+          return yield* setThreadLabelContract.encodeOutput({
+            messageId: command.messageId,
+            key: input.key,
+            value: input.value,
+            changed: result.changed,
+            labels: result.labels,
+          });
+        }),
+        "set thread label interrupted or failed",
+        options,
+      ),
+    runRemoveThreadLabel: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* removeThreadLabelContract.decodeInput(rawInput);
+          const command = yield* parseThreadLabel(input);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeLabel(command);
+          return yield* removeThreadLabelContract.encodeOutput({
+            messageId: command.messageId,
+            key: input.key,
+            removed: result.changed,
+            labels: result.labels,
+          });
+        }),
+        "remove thread label interrupted or failed",
+        options,
+      ),
+    runReactToMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* reactToMessageContract.decodeInput(rawInput);
+          const command = yield* parseMessageReaction(input, "add");
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeReaction(command);
+          return yield* reactToMessageContract.encodeOutput({
+            messageId: command.messageId,
+            reaction: command.reaction,
+            added: result.changed,
+            reactions: result.reactions,
+          });
+        }),
+        "reaction add interrupted or failed",
+        options,
+      ),
+    runUnreactToMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* unreactToMessageContract.decodeInput(rawInput);
+          const command = yield* parseMessageReaction(input, "remove");
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeReaction(command);
+          return yield* unreactToMessageContract.encodeOutput({
+            messageId: command.messageId,
+            reaction: command.reaction,
+            removed: result.changed,
+            reactions: result.reactions,
+          });
+        }),
+        "reaction remove interrupted or failed",
+        options,
+      ),
     runEditMessage: (principal, rawInput, options) => {
       const program = decodeEditMessageInput(rawInput).pipe(
         Effect.flatMap((command) =>
@@ -3135,6 +3988,24 @@ export function createProcessRuntime(
       );
     },
 
+    runPreviewMessageDeletion: (principal, rawInput, options) => {
+      const program = decodePreviewMessageDeletionInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.previewDeletion(query);
+          }),
+        ),
+        Effect.flatMap(encodeMessageDeletionPreview),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message deletion preview interrupted or failed",
+        options,
+      );
+    },
+
     runListAgentReports: (principal, rawInput, options) => {
       const now = new Date();
       const program = decodeListAgentReportsInput(rawInput).pipe(
@@ -3153,6 +4024,43 @@ export function createProcessRuntime(
         options,
       );
     },
+
+    runReadWork: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeReadWorkInput(rawInput).pipe(
+          Effect.flatMap((query) => readWork(query, now)),
+          Effect.flatMap(encodeReadWork),
+        ),
+        "work listing interrupted or failed",
+        options,
+      );
+    },
+
+    runReadWorkItem: (principal, rawInput, options) => {
+      const now = new Date();
+      return runTenant(
+        principal,
+        decodeOpenWorkItemInput(rawInput).pipe(
+          Effect.flatMap((ref) => readWorkItem(ref, now)),
+          Effect.flatMap(encodeOpenWorkItem),
+        ),
+        "work item read interrupted or failed",
+        options,
+      );
+    },
+
+    runListWorkChats: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        decodeListWorkChatsInput(rawInput).pipe(
+          Effect.flatMap(listSharedChats),
+          Effect.flatMap(encodeListWorkChats),
+        ),
+        "work chat listing interrupted or failed",
+        options,
+      ),
 
     runListMessages: (principal, rawInput, options) => {
       const program = decodeListMessagesInput(rawInput).pipe(
@@ -3268,23 +4176,8 @@ export function createProcessRuntime(
       );
     },
 
-    runPollInbox: (principal, rawInput, options) => {
-      const program = decodeInboxPollInput(rawInput).pipe(
-        Effect.flatMap((query) =>
-          Effect.gen(function* () {
-            const messaging = yield* MessagingService;
-            return yield* messaging.pollInbox(query);
-          }),
-        ),
-        Effect.flatMap(encodeInboxPoll),
-      );
-      return runTenant(
-        principal,
-        program,
-        "inbox poll interrupted or failed",
-        options,
-      );
-    },
+    runCheckInboxWait: inboxRead(decodeInboxWaitInput),
+    runPollInbox: inboxRead(decodeInboxPollInput),
 
     runLoadWorkspaceShell: (principal, rawInput, options) => {
       const program = decodeWorkspaceShellInput(rawInput).pipe(
@@ -3716,6 +4609,57 @@ export function createProcessRuntime(
       );
     },
 
+    runCreateSandboxToken: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        createSandboxTokenContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.createSandboxToken(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            createSandboxTokenContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
+    runListSandboxTokens: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        listSandboxTokensContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.listSandboxTokens(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            listSandboxTokensContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
+    runRevokeSandboxToken: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        revokeSandboxTokenContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.revokeSandboxToken(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            revokeSandboxTokenContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
     runIssueCredential: (principal, rawInput, options) => {
       const program = decodeIssueCredentialInput(rawInput).pipe(
         Effect.flatMap((command) =>
@@ -3984,6 +4928,28 @@ export function createProcessRuntime(
       );
     },
 
+    runCreateRequestBatch: (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        const steps = yield* decodeCreateRequestBatchInput(rawInput);
+        const service = yield* RequestService;
+        const results = yield* service.createBatch(steps);
+        for (const created of results) {
+          if (!created.replayed && created.outboxId !== null)
+            yield* enqueueDeliveryNotification({
+              workspaceId: principal.workspaceId,
+              outboxId: created.outboxId,
+              idempotencyKey: `outbox:${created.outboxId}`,
+            });
+        }
+        return yield* encodeCreateRequestBatch(results);
+      });
+      return runTenant(
+        principal,
+        program,
+        "request plan creation interrupted or failed",
+        options,
+      );
+    },
     runCreateRequest: (principal, rawInput, options) => {
       const program = decodeCreateRequestInput(rawInput).pipe(
         Effect.flatMap((command) =>
@@ -4215,35 +5181,126 @@ export function createProcessRuntime(
       );
     },
 
-    runUploadArtefact: (principal, metadata, bytes, options) => {
-      const program = buildPublishArtefactCommand(
-        metadata,
-        bytes,
-        MAX_ARTEFACT_UPLOAD_BYTES,
-      ).pipe(
+    runUploadArtefact: (principal, metadata, bytes, options) =>
+      runUpload(principal, metadata, bytes, null, options),
+
+    runCreateUploadAddress: (principal, rawInput, options) => {
+      const token = uploadAddressTokens.make();
+      const program = createUploadAddressContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseCreateUploadAddressCommand),
         Effect.flatMap((command) =>
           Effect.gen(function* () {
             const artefacts = yield* ArtefactService;
-            return yield* artefacts.publish(command);
+            const made = yield* artefacts.createUploadAddress(
+              command,
+              token.tokenHash,
+            );
+            return yield* createUploadAddressContract.encodeOutput({
+              artefactId: made.artefactId,
+              title: command.title,
+              expiresAt: made.certainUntil.toISOString(),
+              maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
+              ...describeUploadAddress({
+                token: token.rawToken,
+                filename: command.filename,
+                certainUntil: made.certainUntil,
+                uploadUrl: `${publicApiOrigin}/v1/artefacts/upload-address`,
+                pageUrl: `${webOrigin}/upload`,
+              }),
+            });
           }),
         ),
-        Effect.tap((published) =>
-          !published.replayed
-            ? enqueueArtefactScanNotification({
-                workspaceId: principal.workspaceId,
-                artefactVersionId: published.version.id,
-                idempotencyKey: `artefact-scan:${published.version.id}`,
-              })
-            : Effect.void,
-        ),
-        Effect.flatMap(encodePublishedArtefact),
       );
-      return runTenant(
-        principal,
-        program,
-        "artefact upload interrupted or failed",
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
+    runStartUpload: (principal, rawInput, options) => {
+      const token = uploadAddressTokens.make();
+      const program = startUploadContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseStartUploadCommand),
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            const started = yield* artefacts.startUpload(
+              command,
+              token.tokenHash,
+            );
+            return yield* startUploadContract.encodeOutput(
+              started._tag === "Started"
+                ? {
+                    state: "open",
+                    secret: token.rawToken,
+                    uploadUrl: `${publicApiOrigin}/v1/artefacts/upload-address`,
+                    expiresAt: started.expiresAt.toISOString(),
+                  }
+                : {
+                    state: "stored",
+                    artefactId: started.version.artefactId,
+                    versionId: started.version.id,
+                    filename: started.version.filename,
+                    sizeBytes: started.version.sizeBytes,
+                    scanStatus: started.version.scanStatus,
+                  },
+            );
+          }),
+        ),
+      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
+    runCloseUpload: (principal, rawInput, options) => {
+      const program = closeUploadContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseCloseUploadCommand),
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* closeUploadContract.encodeOutput(
+              yield* artefacts.closeUpload(command),
+            );
+          }),
+        ),
+      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
+    runTakeUploadTry: (address, options) =>
+      runTenant(
+        address.principal,
+        Effect.gen(function* () {
+          const artefacts = yield* ArtefactService;
+          return yield* artefacts.takeUploadTry(address.addressId);
+        }),
+        "upload try interrupted or failed",
+        options,
+      ),
+
+    runUploadToAddress: async (address, filename, bytes, options) => {
+      const { appUpload } = address;
+      const uploaded = await runUpload(
+        address.principal,
+        {
+          conversationId: address.conversationId,
+          idempotencyKey:
+            appUpload?.requestKey ?? `upload-address:${address.addressId}`,
+          title: address.title,
+          description: appUpload?.description ?? undefined,
+          filename: filename ?? address.filename,
+          mimeType:
+            filename === null
+              ? address.declaredMimeType
+              : declaredTypeOfFilename(filename),
+        },
+        bytes,
+        {
+          addressId: address.addressId,
+          artefactId: address.artefactId,
+          purpose: appUpload === null ? "link" : "app",
+        },
         options,
       );
+      return uploaded.ok || uploaded.error._tag !== "QuotaExceeded"
+        ? uploaded
+        : { ok: false, error: withoutNumbers(uploaded.error) };
     },
 
     runListArtefacts: (principal, rawInput, options) => {
@@ -4346,12 +5403,58 @@ export function createProcessRuntime(
               return yield* artefacts.download({
                 artefactId: parsedArtId.value,
                 versionNumber: input.versionNumber ?? null,
+                pendingAnswerId: input.pendingAnswerId ?? null,
               });
             });
       return runTenant(
         principal,
         program,
         "artefact download interrupted or failed",
+        options,
+      );
+    },
+
+    runViewArtefact: (principal, rawInput, options) => {
+      const program = decodeViewArtefactInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.view(query);
+          }),
+        ),
+        Effect.flatMap(encodeViewArtefact),
+      );
+      return runTenant(
+        principal,
+        program,
+        "artefact view interrupted or failed",
+        options,
+      );
+    },
+
+    runShowPicture: (principal, input, options) => {
+      const artefactId = parseArtefactId(input.artefactId);
+      const program = artefactId.ok
+        ? Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* artefacts.picture({
+              artefactId: artefactId.value,
+              versionNumber: input.versionNumber,
+              pendingAnswerId: input.pendingAnswerId ?? null,
+              size: input.size,
+              knownTag: input.knownTag,
+            });
+          })
+        : Effect.fail(
+            new InvalidInput({
+              reason: "invalid artefactId",
+              issues: ["invalid artefactId"],
+            }),
+          );
+      return runTenant(
+        principal,
+        program,
+        "picture interrupted or failed",
         options,
       );
     },
@@ -4684,6 +5787,24 @@ export function createProcessRuntime(
       );
     },
 
+    runDescribeAgent: (principal, rawInput, options) => {
+      const program = decodeDescribeAgentInput(rawInput).pipe(
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const profiles = yield* ParticipantProfileService;
+            return yield* profiles.describeAgent(command);
+          }),
+        ),
+        Effect.flatMap(encodeDescribeAgent),
+      );
+      return runTenant(
+        principal,
+        program,
+        "agent description interrupted or failed",
+        options,
+      );
+    },
+
     runAdminUpdateParticipantProfile: (principal, rawInput, options) => {
       const program = decodeAdminUpdateParticipantProfileInput(rawInput).pipe(
         Effect.flatMap((command) =>
@@ -4839,12 +5960,14 @@ export function createProcessRuntime(
             return yield* knowledge.answer(command);
           }),
         ),
-        Effect.tap((answered) =>
-          !answered.replayed && answered.outboxId !== null
+        Effect.tap((receipt) =>
+          receipt._tag === "Answered" &&
+          !receipt.value.replayed &&
+          receipt.value.outboxId !== null
             ? enqueueDeliveryNotification({
                 workspaceId: principal.workspaceId,
-                outboxId: answered.outboxId,
-                idempotencyKey: `outbox:${answered.outboxId}`,
+                outboxId: receipt.value.outboxId,
+                idempotencyKey: `outbox:${receipt.value.outboxId}`,
               })
             : Effect.void,
         ),
@@ -5221,6 +6344,9 @@ export function createProcessRuntime(
               id: subscriptionId,
               eventName: parsed.value.name,
               conversationId: parsed.value.arguments.conversationId ?? null,
+              threadRootMessageId:
+                parsed.value.arguments.threadRootMessageId ?? null,
+              rootsOnly: parsed.value.arguments.rootsOnly ?? false,
               boundScopes: principal.scopes,
             }),
           catch: (error) =>
@@ -5434,9 +6560,20 @@ export function createProcessRuntime(
         }
 
         const commitNowMs = mcpEventsNowMs();
-        const expiresAt = new Date(commitNowMs + parsed.value.grantedTtlMs);
+        const signInEndsAt =
+          principal.kind === "human" ? principal.jwtExpiresAt : undefined;
+        const lifeMs = Math.min(
+          parsed.value.grantedTtlMs,
+          (signInEndsAt?.getTime() ?? Infinity) - commitNowMs,
+        );
+        if (lifeMs <= 0) {
+          return yield* Effect.fail(
+            new Unauthenticated({ reason: "the sign-in ended, sign in again" }),
+          );
+        }
+        const expiresAt = new Date(commitNowMs + lifeMs);
         const refreshBefore = new Date(
-          computeMcpRefreshBeforeMs(commitNowMs, parsed.value.grantedTtlMs),
+          computeMcpRefreshBeforeMs(commitNowMs, lifeMs),
         );
         const upserted = yield* Effect.tryPromise({
           try: () =>
@@ -5444,6 +6581,9 @@ export function createProcessRuntime(
               id: subscriptionId,
               eventName: parsed.value.name,
               conversationId: parsed.value.arguments.conversationId ?? null,
+              threadRootMessageId:
+                parsed.value.arguments.threadRootMessageId ?? null,
+              rootsOnly: parsed.value.arguments.rootsOnly ?? false,
               canonicalArgumentsJson: parsed.value.canonicalArgumentsJson,
               callbackUrl: parsed.value.destination.canonicalUrl,
               callbackHost: parsed.value.destination.hostname,

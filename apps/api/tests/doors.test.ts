@@ -26,13 +26,10 @@ import {
   parseApiPort,
   runDoorParitySections,
 } from "../src";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 const TEST_ISSUER = "http://127.0.0.1:55321/auth/v1";
 const TEST_AUDIENCE = "authenticated";
 
@@ -159,6 +156,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${partARevokedHumanId}::uuid, ${wsAId}::uuid, 'human', 'member', ${userRevokedId}::uuid, 'Revoked Human A'),
       (${partARevokedAgentId}::uuid, ${wsAId}::uuid, 'agent', 'member', null, 'Revoked Agent A'),
       (${partBHumanId}::uuid, ${wsBId}::uuid, 'human', 'owner', ${randomUUID()}::uuid, 'Bob')`;
+    await admin`update public.participants set owner_participant_id = ${partAHumanId}::uuid where id = ${partAAgentId}::uuid`;
     await admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values
       (${connAAgentId}::uuid, ${wsAId}::uuid, ${partAAgentId}::uuid, 'mcp', 'chatgpt'),
       (${connAPreB11AgentId}::uuid, ${wsAId}::uuid, ${partAPreB11AgentId}::uuid, 'mcp', 'chatgpt'),
@@ -199,6 +197,8 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       (${wsAId}::uuid, ${convAId}::uuid, ${partAGuestId}::uuid, 'guest', 'authorised', 0),
       (${wsAId}::uuid, ${convAPrivateId}::uuid, ${partAHumanId}::uuid, 'owner', 'authorised', 0),
       (${wsBId}::uuid, ${convBId}::uuid, ${partBHumanId}::uuid, 'owner', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsAId}::uuid, ${partAAgentId}::uuid, 'guest', ${convAId}::uuid, ${partAGuestId}::uuid, ${partAHumanId}::uuid)`;
 
     const jwtVerifier = createJoseJwtVerifier({
       mode: "jwks",
@@ -332,13 +332,13 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       "messages and workspace shell",
       14,
     ],
-    ["channels and threads agree on each door", "channels and threads", 11],
+    ["channels and threads agree on each door", "channels and threads", 19],
     [
       "[control:b08-door-security] connections and deliveries stay closed to MCP, machines and other members",
       "connections and deliveries",
-      9,
+      10,
     ],
-    ["requests and artefacts agree on each door", "requests and artefacts", 12],
+    ["requests and artefacts agree on each door", "requests and artefacts", 13],
     ["handoffs agree on each door", "handoffs", 8],
     [
       "participants and knowledge agree on each door",
@@ -398,7 +398,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
     expect(report.openApiHasB02OversightPaths).toBe(true);
-    expect(report.cases.length).toBe(152);
+    expect(report.cases.length).toBe(162);
   });
 
   test("parseApiPort accepts only a valid port", () => {

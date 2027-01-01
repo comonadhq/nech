@@ -1,6 +1,6 @@
 import * as http from "node:http";
 import { must } from "../../db/tests/b17-schema-counts.test";
-import { readLocalSupabaseStorageEnv } from "../../db/tests/test-env";
+import { FILE_STORE } from "../../db/tests/file-store-env";
 import {
   createSupabaseArtefactObjectStore,
   parseConfiguredStorageOrigin,
@@ -87,7 +87,7 @@ test("[control:b23-deletion-worker] retain both buckets until due and finalize a
   }));
 
 test("the storage HTTP client pages folders and files and accepts a repeated delete", async () => {
-  const env = readLocalSupabaseStorageEnv();
+  const env = FILE_STORE;
   const origin = must(
     parseConfiguredStorageOrigin(env.url, { nodeEnv: "test" }),
   );

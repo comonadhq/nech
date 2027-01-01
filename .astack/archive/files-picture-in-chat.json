@@ -1,0 +1,668 @@
+{
+  "version": 1,
+  "change": "files-picture-in-chat",
+  "base": "fd4948fe7e754cd0cd59f101e56697da5140e60a",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-api-and-database/references/migration.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": ".astack/archive/app-redesign-b06.json",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": ".astack/files-picture-in-chat-links.json",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": ".astack/proof/app-redesign-b06.json",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": ".astack/proof/files-picture-in-chat.json",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/src/file-places.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "FILES-AI-01"
+    },
+    {
+      "path": "apps/api/src/pictures.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "FILES-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/b23-doors.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/file-places.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-answer-format.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/api/tests/pictures.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/e2e/files.spec.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/artefacts/[artefactId]/picture/route.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/picture/route.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/src/app/globals.css",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-card.tsx",
+      "obligation": "FILES-CARD-01"
+    },
+    {
+      "path": "apps/app/src/components/files/message-files.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-dialog.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-edge.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-gallery.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-revisions-dialog.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-kinds.ts",
+      "obligation": "FILES-CARD-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-words.ts",
+      "obligation": "FILES-CARD-01"
+    },
+    {
+      "path": "apps/app/src/lib/picture-route.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-refresh.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/rich-message.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/shared-files.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/tests/file-words.test.tsx",
+      "obligation": "FILES-CARD-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/message-files.test.tsx",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/picture-route.test.ts",
+      "obligation": "FILES-VIEW-01"
+    },
+    {
+      "path": "apps/app/tests/shared-files.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/thread-file-refresh.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "FILES-AI-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "bun.lock",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "docs/plans/file-places.md",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "docs/plans/files-and-mockups.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "formal/PictureView.cfg",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "formal/PictureView.tla",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/src/call-limit.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/src/index.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/src/pictures.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/tests/call-limit.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/application/tests/pictures.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/auth/src/principal.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "FILES-CARD-01"
+    },
+    {
+      "path": "packages/db/package.json",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/src/artefacts.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/artefact-picture-shape.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-rate-limit.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/file-read-rule.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/domain/src/artefact-view.ts",
+      "obligation": "FILES-AI-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/domain/src/pictures.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/domain/src/private-file-data.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/domain/tests/artefact-view.test.ts",
+      "obligation": "FILES-AI-01"
+    },
+    {
+      "path": "packages/domain/tests/pictures.test.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/egress.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/memory-shares.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/picture-child.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/runtime/src/picture-maker.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/src/storage-client.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/tests/memory-shares.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/runtime/tests/picture-maker.test.ts",
+      "obligation": "FILES-SMALL-01"
+    },
+    {
+      "path": "packages/runtime/tests/stored-file-stream.test.ts",
+      "obligation": "FILES-QUEUE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270115000100_artefact_picture_shape.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270115000200_artefact_picture_shape_validate.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zd_artefact_picture_shape.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zd_artefact_picture_shape_validate.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "FILES-RULE-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "tests/migration-old-rows.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "FILES-PLACE-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "FILES-PLACE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/files-and-mockups.md",
+    "aggregate": {
+      "path": "packages/application/src/pictures.ts",
+      "symbol": "PictureView"
+    },
+    "terms": ["Artefact", "Conversation", "Workspace"],
+    "invariants": [
+      {
+        "name": "Each picture and each answer about a tag has an access of the same view",
+        "modelRef": "EachPictureHasAnAccess"
+      },
+      {
+        "name": "A hostile workspace leaves a place for the others",
+        "modelRef": "AHostileWorkspaceLeavesAPlace"
+      },
+      {
+        "name": "A file that nobody can read shows no picture",
+        "modelRef": "AFileThatNobodyCanReadShowsNoPicture"
+      },
+      {
+        "name": "A damaged file costs one try",
+        "modelRef": "OneTryForADamagedFile"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/files-picture-in-chat-links.json",
+      "criteria": [
+        "FILES-PLACE-01",
+        "FILES-SMALL-01",
+        "FILES-VIEW-01",
+        "FILES-QUEUE-01",
+        "FILES-CARD-01",
+        "FILES-RULE-01",
+        "FILES-AI-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The queue of each workspace, the memory for copies and failures, and the child process that decodes a hostile file.",
+    "callersKnow": [
+      "The reader has the access at the time of the view.",
+      "The answer is a small WebP, the same tag, no picture, or a new try later."
+    ],
+    "deletionTest": "Without createPictureViews, the route of the API knows the queue, the memory, the hash and the limits.",
+    "alternatives": [
+      {
+        "name": "Store the small copies beside the file",
+        "rejectedBecause": "The restore deletes an object that has no version, and each copy counts for the quota."
+      },
+      {
+        "name": "Give the browser a signed address of the storage",
+        "rejectedBecause": "It works for each person who has it, until it ends."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/application/src/artefacts.ts",
+          "symbol": "ArtefactServiceLive"
+        },
+        "modelAction": "AskForAccess"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/pictures.ts",
+          "symbol": "createPictureViews"
+        },
+        "modelAction": "CompareTag"
+      },
+      {
+        "concrete": {
+          "path": "packages/application/src/pictures.ts",
+          "symbol": "createQueues"
+        },
+        "modelAction": "StartWork"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/picture-maker.ts",
+          "symbol": "createPictureMaker"
+        },
+        "modelAction": "EndWork"
+      }
+    ],
+    "omitted": [
+      "The end of the memory for a failure. The code forgets a damaged file after one hour, and a test holds the time.",
+      "The limit for the requests of one guest. The present test of the rate limit covers the new kind.",
+      "The place of a picture on the page. Unit tests and a browser test hold it."
+    ]
+  },
+  "model": {
+    "module": "formal/PictureView.tla",
+    "config": "formal/PictureView.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One reader with one file, one hostile workspace, four places, and two places for each workspace."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachPictureHasAnAccess",
+      "AHostileWorkspaceLeavesAPlace",
+      "AFileThatNobodyCanReadShowsNoPicture",
+      "OneTryForADamagedFile"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PictureView.tla",
+      "action": "AskForAccess",
+      "original": "answer' = IF HasAccess THEN \"none\" ELSE \"refused\"",
+      "replacement": "answer' = IF HasAccess THEN \"none\" ELSE IF knowsTag THEN \"unchanged\" ELSE \"refused\"",
+      "defect": "N01: An answer about the tag for a person who lost the access",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachPictureHasAnAccess"
+      }
+    },
+    {
+      "file": "formal/PictureView.tla",
+      "action": "HostileStart",
+      "original": "hostileWork < OwnLimit",
+      "replacement": "hostileWork < Places",
+      "defect": "N02: One workspace that takes each place",
+      "expect": {
+        "kind": "invariant",
+        "name": "AHostileWorkspaceLeavesAPlace"
+      }
+    },
+    {
+      "file": "formal/PictureView.tla",
+      "action": "EndWork",
+      "original": "copy' = IF canDecode THEN \"made\" ELSE \"impossible\"",
+      "replacement": "copy' = \"made\"",
+      "defect": "N03: A stopped decoder that counts as a picture",
+      "expect": {
+        "kind": "invariant",
+        "name": "AFileThatNobodyCanReadShowsNoPicture"
+      }
+    },
+    {
+      "file": "formal/PictureView.tla",
+      "action": "CompareTag",
+      "original": "step' = IF knowsTag \\/ copy # \"none\"",
+      "replacement": "step' = IF knowsTag \\/ copy = \"made\"",
+      "defect": "N04: A damaged file that takes a place again and again",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTryForADamagedFile"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of one view and the places, and not the decoder."
+  ]
+}

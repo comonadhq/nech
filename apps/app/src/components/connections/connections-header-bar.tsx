@@ -1,29 +1,42 @@
 "use client";
 
 import type { WorkspaceShellChannelDto } from "@nech/contracts";
-import { Button } from "@nech/ui";
-import { RefreshCw } from "lucide-react";
-import type * as React from "react";
+import {
+  CompactButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+} from "@nech/ui";
+import { Ellipsis, RefreshCw } from "lucide-react";
+import * as React from "react";
 import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
-import { ShareDialog } from "../contacts/share-dialog";
+import { Subpage } from "../chrome/subpage";
+import { OpenShareDialog } from "../contacts/share-dialog";
+import { BackToPeople } from "./back-to-people";
 
 export interface ConnectionsHeaderBarProps {
   readonly workspaceSlug: string;
   readonly viewerRole: WorkspaceMemberRole;
-  readonly heading: string;
+  readonly agentId: string | null;
   readonly subtitle?: string | undefined;
   readonly channels: readonly WorkspaceShellChannelDto[];
+  readonly children: React.ReactNode;
+  readonly create?: React.ReactNode;
   readonly onRefresh: () => void;
 }
 
 export function ConnectionsHeaderBar({
   workspaceSlug,
   viewerRole,
-  heading,
+  agentId,
   subtitle,
   channels,
+  children,
+  create,
   onRefresh,
 }: ConnectionsHeaderBarProps): React.JSX.Element {
+  const [sharing, setSharing] = React.useState(false);
   const manageableChannels = channels
     .filter(
       (channel) =>
@@ -36,27 +49,68 @@ export function ConnectionsHeaderBar({
       name: channel.name,
     }));
 
+  const canInvite = manageableChannels.length > 0;
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-xl font-semibold">{heading}</h1>
-        {subtitle !== undefined ? (
-          <p className="text-xs text-ink-muted">{subtitle}</p>
-        ) : null}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {manageableChannels.length > 0 ? (
-          <ShareDialog
-            workspaceSlug={workspaceSlug}
-            channels={manageableChannels}
-            triggerLabel="Invite somebody"
-          />
-        ) : null}
-        <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
-          <span>Refresh</span>
-        </Button>
-      </div>
-    </div>
+    <Subpage
+      title="Connections and keys"
+      actions={
+        <>
+          <div className="hidden items-center gap-2 md:flex">
+            <BackToPeople workspaceSlug={workspaceSlug} agentId={agentId} />
+            {canInvite ? (
+              <CompactButton
+                variant="secondary"
+                data-testid="share-trigger"
+                onClick={() => setSharing(true)}
+              >
+                Invite somebody
+              </CompactButton>
+            ) : null}
+            <CompactButton
+              variant="ghost"
+              size="bar-icon"
+              aria-label="Refresh"
+              onClick={onRefresh}
+            >
+              <RefreshCw className="size-4" aria-hidden />
+            </CompactButton>
+          </div>
+          <Menu>
+            <MenuTrigger
+              render={
+                <CompactButton
+                  variant="ghost"
+                  size="bar-icon"
+                  aria-label="More actions"
+                  className="md:hidden"
+                >
+                  <Ellipsis aria-hidden className="size-5" />
+                </CompactButton>
+              }
+            />
+            <MenuContent align="end">
+              {canInvite ? (
+                <MenuItem onSelect={() => setSharing(true)}>
+                  Invite somebody
+                </MenuItem>
+              ) : null}
+              <MenuItem onSelect={onRefresh}>Refresh</MenuItem>
+            </MenuContent>
+          </Menu>
+          {create}
+        </>
+      }
+    >
+      <OpenShareDialog
+        workspaceSlug={workspaceSlug}
+        channels={manageableChannels}
+        open={sharing}
+        onOpenChange={setSharing}
+      />
+      {subtitle ? (
+        <p className="text-xs text-ink-muted max-md:hidden">{subtitle}</p>
+      ) : null}
+      {children}
+    </Subpage>
   );
 }

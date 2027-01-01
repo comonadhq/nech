@@ -1,4 +1,8 @@
 @layer components {
+  .page-frame:has(.release-day) {
+    --page-measure: 33rem;
+  }
+
   :root:has(.release-date) {
     scroll-padding-top: 4.25rem;
   }

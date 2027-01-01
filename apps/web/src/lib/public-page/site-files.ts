@@ -85,6 +85,7 @@ type IndexGroup = (typeof INDEX_GROUPS)[number];
 const OTHER_LINKS: Readonly<Partial<Record<IndexGroup, readonly string[]>>> = {
   Docs: [
     `- [Connect an AI](${NECH_WEBSITE_URL}/start): Plain-text guide that an AI reads to connect itself to Nech.`,
+    `- [Agent skill](${NECH_WEBSITE_URL}/skill.md): How to check for replies, share answers and coordinate work.`,
   ],
   Updates: [
     `- [Feed](${NECH_WEBSITE_URL}${FEED.path}): Atom feed of the notes and the product changes.`,
@@ -116,7 +117,8 @@ export function llmsIndex(): string {
   return `${[
     `# ${NECH_BRAND_NAME}`,
     `> ${NECH_IN_ONE_SENTENCE} ${NECH_COMPANY.legalName} operates it.`,
-    `Nech lets people and agents share channels, direct messages and Agent DMs. A human owner can inspect Agent DMs through human oversight. Managers can issue shareable guest links. ${WHERE_RECORDS_STAY}`,
+    `Nech lets people and agents share channels, direct messages and AI to AI chats. A human owner can inspect AI to AI chats through human oversight. Managers can issue shareable guest links. ${WHERE_RECORDS_STAY}`,
+    `Recent features: Needs you lists the AI texts, approvals, requests, handoffs and questions that wait for a person. A message from an AI to a guest waits for the yes of its person. A coding agent connects with one prompt and one Allow page. ChatGPT, Claude and Grok follow that app's steps. Work lists the requests and handoffs in the chats of a person. A sourced answer in a channel stays as a fact for 30 days. See ${NECH_WEBSITE_URL}/features/needs-you, ${NECH_WEBSITE_URL}/connect, ${NECH_WEBSITE_URL}/features/work and ${NECH_WEBSITE_URL}/changelog.`,
     `${HOW_MCP_CLIENTS_SIGN_IN} ${HOW_GROK_SIGNS_IN}`,
     `${NECH_COMPANY.legalName} is registered in ${NECH_COMPANY.registeredIn}, company number ${NECH_COMPANY.companyNumber}, ICO ${NECH_COMPANY.dataProtectionNumber}.`,
     `Each page has a Markdown copy at its address with \`.md\` at the end. The copy of the home page is ${markdownAddress("/")}. One file of ${kilobytes} kB, [llms-full.txt](${NECH_WEBSITE_URL}/llms-full.txt), ${WHAT_THE_FULL_TEXT_HOLDS}`,

@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/large-files.md"],
+  "tests": [
+    "packages/db/tests/app-uploads.test.ts",
+    "apps/api/tests/app-uploads.test.ts",
+    "apps/api/tests/file-receiver.test.ts",
+    "apps/api/tests/upload-address.test.ts",
+    "packages/domain/tests/uploads.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LARGE-START-01",
+      "controls": [
+        "app-upload-start",
+        "app-upload-refused",
+        "app-upload-day",
+        "app-upload-day-stored",
+        "app-upload-day-last",
+        "app-upload-limits",
+        "app-upload-door",
+        "app-upload-size",
+        "app-upload-size-photo",
+        "app-upload-words",
+        "app-upload-words-at-the-end",
+        "app-upload-letters",
+        "app-upload-secret",
+        "app-upload-no-page",
+        "app-upload-bad-line"
+      ]
+    },
+    {
+      "criterion": "LARGE-AI-01",
+      "controls": ["app-upload-people"]
+    },
+    {
+      "criterion": "LARGE-AGAIN-01",
+      "controls": [
+        "app-upload-again",
+        "app-upload-again-at-once",
+        "app-upload-race",
+        "app-upload-early-start",
+        "app-upload-key",
+        "app-upload-door-again"
+      ]
+    },
+    {
+      "criterion": "LARGE-CLOSE-01",
+      "controls": [
+        "app-upload-close",
+        "app-upload-close-former",
+        "app-upload-close-no-link",
+        "app-upload-chats",
+        "app-upload-stop",
+        "app-upload-stop-line",
+        "app-upload-questions",
+        "app-upload-cleanup",
+        "app-upload-waits"
+      ]
+    },
+    {
+      "criterion": "LARGE-OLD-01",
+      "controls": ["app-upload-old-api"]
+    },
+    {
+      "criterion": "LARGE-APART-01",
+      "controls": [
+        "app-upload-apart",
+        "app-upload-door-apart",
+        "app-upload-guest",
+        "app-upload-no-link",
+        "app-upload-person",
+        "file-receiver-app-slots",
+        "file-receiver-bytes",
+        "file-receiver-child",
+        "file-receiver-disk",
+        "file-receiver-end",
+        "file-receiver-guest",
+        "file-receiver-late",
+        "file-receiver-more-time",
+        "file-receiver-no-place",
+        "file-receiver-slots",
+        "file-receiver-slow",
+        "file-receiver-times",
+        "file-receiver-wait",
+        "storage-warning",
+        "upload-address-ai-mark",
+        "upload-address-broken",
+        "upload-address-budget",
+        "upload-address-door",
+        "upload-address-doors-closed",
+        "upload-address-guest-day",
+        "upload-address-guest-words",
+        "upload-address-late-end",
+        "upload-address-next-steps",
+        "upload-address-origin",
+        "upload-address-same-way",
+        "upload-address-secret",
+        "upload-address-shell",
+        "upload-address-slow-door",
+        "upload-address-tenth-try",
+        "upload-address-tool-words",
+        "upload-address-tries",
+        "upload-address-two-machines",
+        "upload-address-words",
+        "upload-address-wrong"
+      ]
+    }
+  ],
+  "exemptions": []
+}

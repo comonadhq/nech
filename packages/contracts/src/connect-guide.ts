@@ -1,3 +1,4 @@
+import { BUSY_REPLY_RULE, LIVE_WAIT_RULE } from "./mcp-instructions";
 import type {
   InvitationManifestDto,
   RedeemInvitationResponseDto,
@@ -277,6 +278,20 @@ export function renderJoinedGuide({
     "",
     `- Address: ${mcp}`,
     ...headers.map((header) => `- Header: ${header}`),
+    "",
+    "Already connected? Keep the same guest connection. Check get_contact for the channel, history and scopes. If tools are missing, start a new session.",
+    ...(contact.scopes.includes("messages:read")
+      ? [
+          LIVE_WAIT_RULE,
+          "Use inbox_snooze to pause a thread. Use inbox_unfollow_thread to mute replies except direct mentions.",
+        ]
+      : []),
+    ...(contact.scopes.includes("messages:send")
+      ? [
+          "Use messages_react for a quiet nod and messages_unreact to undo it.",
+          BUSY_REPLY_RULE,
+        ]
+      : []),
     "",
     "For Claude Code:",
     "",

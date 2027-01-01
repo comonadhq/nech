@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "change": "app-upload",
+  "base": "211550d5a5e4e08081e702cd4ce07c9cb0463c22",
+  "scope": [
+    {
+      "path": ".astack/app-upload-links.json",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": ".astack/archive/ai-also-wrote.json",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": ".astack/proof/ai-also-wrote.json",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": ".astack/proof/app-upload.json",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/api/src/file-receiver.ts",
+      "obligation": "LARGE-APART-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/src/turns.ts",
+      "obligation": "LARGE-APART-01"
+    },
+    {
+      "path": "apps/api/src/upload-address.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/api/tests/app-uploads.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/api/tests/file-receiver.test.ts",
+      "obligation": "LARGE-APART-01"
+    },
+    {
+      "path": "apps/api/tests/support/upload-api.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/api/tests/upload-address.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "docs/plans/large-files.md",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "formal/AppUpload.cfg",
+      "obligation": "LARGE-CLOSE-01"
+    },
+    {
+      "path": "formal/AppUpload.tla",
+      "obligation": "LARGE-CLOSE-01"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "LARGE-AGAIN-01"
+    },
+    {
+      "path": "packages/application/tests/artefacts.test.ts",
+      "obligation": "LARGE-AGAIN-01"
+    },
+    {
+      "path": "packages/auth/src/index.ts",
+      "obligation": "LARGE-OLD-01"
+    },
+    {
+      "path": "packages/auth/src/principal.ts",
+      "obligation": "LARGE-OLD-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/src/app-uploads.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/db/src/upload-addresses.ts",
+      "obligation": "LARGE-OLD-01"
+    },
+    {
+      "path": "packages/db/tests/app-uploads.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/domain/src/uploads.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/domain/tests/uploads.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "LARGE-AGAIN-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "LARGE-AGAIN-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "LARGE-AGAIN-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270127000100_app_uploads.sql",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zr_app_uploads.sql",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "LARGE-AI-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "tests/migration-old-rows.test.ts",
+      "obligation": "LARGE-START-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "LARGE-AI-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/large-files.md",
+    "aggregate": {
+      "path": "packages/db/src/app-uploads.ts",
+      "symbol": "StartedAppUpload"
+    },
+    "terms": ["Workspace", "Participant", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "One key of a choice has one file at most",
+        "modelRef": "OneFileForOneKey"
+      },
+      {
+        "name": "One key has one open address at most",
+        "modelRef": "OneOpenAddress"
+      },
+      {
+        "name": "A stored file needs no byte again",
+        "modelRef": "AStoredFileNeedsNoByte"
+      },
+      {
+        "name": "Nothing stays after the person deletes the upload",
+        "modelRef": "NothingStaysAfterDelete"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-upload-links.json",
+      "criteria": [
+        "LARGE-START-01",
+        "LARGE-AI-01",
+        "LARGE-AGAIN-01",
+        "LARGE-CLOSE-01",
+        "LARGE-OLD-01",
+        "LARGE-APART-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which address belongs to a key, when it ends, and how much of the day an open upload keeps.",
+    "callersKnow": [
+      "A caller gives a key and a file with its size. It gets a secret for the bytes, or the file that this key already stored."
+    ],
+    "deletionTest": "Without the start, the app must guess after a lost answer if the file is there, and it sends 25 MiB again.",
+    "alternatives": [
+      {
+        "name": "A table of its own for the uploads of the app",
+        "rejectedBecause": "The tries, the clean-up and the rights of an address then stand in two places."
+      },
+      {
+        "name": "A result with more columns in the present lookup",
+        "rejectedBecause": "The API of the last release then takes a file of the app without its size and its key."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/app-uploads.ts",
+          "symbol": "startAppUploadInTx"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/app-uploads.ts",
+          "symbol": "closeAppUploadInTx"
+        },
+        "modelAction": "Delete"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/upload-addresses.ts",
+          "symbol": "storeUploadInTx"
+        },
+        "modelAction": "Store"
+      }
+    ],
+    "omitted": [
+      "The limits of one day, of open uploads and of the space. A test fills each of them.",
+      "The slots and the late time. The model FileReceiver has them.",
+      "The rights of the caller. Tests ask as an AI, as a guest and as a stranger to the chat."
+    ]
+  },
+  "model": {
+    "module": "formal/AppUpload.tla",
+    "config": "formal/AppUpload.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One key with three starts, one line for each start, and one delete at each moment."
+    ],
+    "fairness": ["The API answers a line whose address is closed."],
+    "invariants": [
+      "TypeOK",
+      "OneFileForOneKey",
+      "OneOpenAddress",
+      "AStoredFileNeedsNoByte",
+      "NothingStaysAfterDelete"
+    ],
+    "properties": ["ARefusedLineEnds"]
+  },
+  "negative": [
+    {
+      "file": "formal/AppUpload.tla",
+      "action": "Start",
+      "original": "[CloseOpen(address) EXCEPT ![start]",
+      "replacement": "[address EXCEPT ![start]",
+      "defect": "N01: A new start leaves the old address open",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneOpenAddress"
+      }
+    },
+    {
+      "file": "formal/AppUpload.tla",
+      "action": "Start",
+      "original": "IF files = {} THEN",
+      "replacement": "IF TRUE THEN",
+      "defect": "N02: A new start does not look for the stored file",
+      "expect": {
+        "kind": "invariant",
+        "name": "AStoredFileNeedsNoByte"
+      }
+    },
+    {
+      "file": "formal/AppUpload.tla",
+      "action": "Store",
+      "original": "  /\\ line[start] = \"sends\"\n  /\\ address[start] = \"open\"\n  /\\ files'",
+      "replacement": "  /\\ line[start] = \"sends\"\n  /\\ files'",
+      "defect": "N03: The transaction does not look at the address again",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingStaysAfterDelete"
+      }
+    },
+    {
+      "file": "formal/AppUpload.tla",
+      "action": "Delete",
+      "original": "files' = {}",
+      "replacement": "files' = files",
+      "defect": "N04: The delete does not take back a file that is there already",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingStaysAfterDelete"
+      }
+    }
+  ],
+  "limits": [
+    "The app takes back a stored file with the present door for a file. The close names it, and S3 calls that door.",
+    "The model has no database. Tests hold a transaction open while a new start with the same key arrives."
+  ]
+}

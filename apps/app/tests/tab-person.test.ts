@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { redeemWorkspaceInvite } from "../src/components/auth/auth-api";
 import { startRealtimeStreamLoop } from "../src/lib/realtime-client";
@@ -13,6 +12,7 @@ import {
 } from "../src/lib/tab-person";
 import { fetchWorkspaceApi } from "../src/lib/workspace-fetch";
 import { config, proxy } from "../src/proxy";
+import { doesMiddlewareMatch } from "./support/middleware-match";
 
 const ORIGIN = "http://localhost:3700";
 const ALICE = "11111111-1111-4111-8111-111111111111";
@@ -28,7 +28,10 @@ const WRITES_WITHOUT_A_TAB_PERSON = [
   "POST /api/connect/[token]/redeem",
   "POST /api/guest/artefacts",
   "POST /api/guest/knowledge",
+  "DELETE /api/guest/messages/reactions",
+  "POST /api/guest/messages/reactions",
   "POST /api/guest/messages",
+  "POST /api/guest/session/leave",
   "DELETE /api/guest/session",
   "POST /api/invites/pending",
   "POST /api/oauth/pending",
@@ -158,7 +161,7 @@ describe("the person of a tab", () => {
     for (const write of CHECKED_WRITES) {
       expect([
         write.name,
-        unstable_doesMiddlewareMatch({ config, url: write.pathname }),
+        doesMiddlewareMatch({ config, url: write.pathname }),
       ]).toEqual([write.name, true]);
       expect([write.name, await callAsBob(write, ALICE)]).toEqual([
         write.name,
@@ -231,7 +234,9 @@ describe("the person of a tab", () => {
     const first = openPage();
     expect(first.enter(ALICE)).toBe("stays");
     expect(first.enter(ALICE)).toBe("stays");
+    expect(first.isLeaving()).toBe(false);
     first.leave();
+    expect(first.isLeaving()).toBe(true);
     expect(countLoads()).toBe(1);
 
     const refusedAgain = openPage();
@@ -413,6 +418,38 @@ describe("the person of a tab", () => {
         Reflect.deleteProperty(globalThis, "window");
       else Object.defineProperty(globalThis, "window", windowBefore);
       for (const spy of [getId, leave, confirm]) spy.mockRestore();
+    }
+  });
+});
+
+describe("[control:late-refusal-after-sign-out] a refused call beside a sign-out", () => {
+  test.each([
+    ["no sign-out runs", null, 401],
+    ["the sign-out fails", false, 401],
+    ["the sign-out succeeds", true, "says nothing"],
+  ] as const)("when %s", async (_name, isOut, expected) => {
+    const fetchBefore = globalThis.fetch;
+    const answer = Promise.withResolvers<boolean>();
+    globalThis.fetch = Object.assign(
+      async () => new Response(null, { status: 401 }),
+      { preconnect: fetchBefore.preconnect },
+    );
+    try {
+      if (isOut !== null) tabPerson.startSignOut(answer.promise);
+      const call = fetchWorkspaceApi("/api/workspaces");
+      const listen = () =>
+        Promise.race([
+          call.then(({ status }) => status),
+          Bun.sleep(20).then(() => "says nothing" as const),
+        ]);
+      if (isOut !== null) {
+        expect(await listen()).toBe("says nothing");
+        answer.resolve(isOut);
+      }
+      expect(await listen()).toBe(expected);
+    } finally {
+      tabPerson.startSignOut(Promise.resolve(false));
+      globalThis.fetch = fetchBefore;
     }
   });
 });

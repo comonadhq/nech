@@ -195,7 +195,9 @@ test("[control:public-focus-in-view] the date line of the changelog leaves the w
   let seen = 0;
   for (let press = 0; press < 80; press += 1) {
     await page.keyboard.press(previousLink);
-    const place = await page.evaluate(() => {
+    const place = await page.evaluate(async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
       const link = document.activeElement;
       const date = link?.closest(".release-day")?.querySelector("h2");
       if (!link || !date) return null;

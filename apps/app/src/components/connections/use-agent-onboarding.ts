@@ -27,7 +27,7 @@ import {
 } from "./agent-onboarding-api";
 
 export interface CreatedAgentGuideState {
-  readonly workspaceId: string;
+  readonly participantId: string;
   readonly connectionId: string;
   readonly participantDisplayName: string;
   readonly presetSlug: AgentPresetSlug;
@@ -193,7 +193,7 @@ export function useAgentOnboarding({
             ? outcome.data.provider
             : "custom";
           setCreatedGuide({
-            workspaceId: outcome.data.workspaceId,
+            participantId: outcome.data.participantId,
             connectionId: outcome.data.connectionId,
             participantDisplayName: outcome.data.participantDisplayName,
             presetSlug: resolvedSlug,

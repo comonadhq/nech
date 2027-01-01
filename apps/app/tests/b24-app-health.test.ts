@@ -17,6 +17,7 @@ test("[control:b24-app-health] readiness depends on the API health response and 
     },
   });
   const original = process.env.NECH_API_URL;
+  const secret = process.env.NECH_OAUTH_COOKIE_SECRET;
   try {
     process.env.NECH_API_URL = server.url.origin;
     const live = health();
@@ -29,10 +30,21 @@ test("[control:b24-app-health] readiness depends on the API health response and 
       const ok = status === 200;
       expect(response.status).toBe(ok ? 200 : 503);
       expect(response.headers.get("cache-control")).toBe("no-store");
-      expect(await response.json()).toEqual({ ok, checks: { api: ok } });
+      expect(await response.json()).toEqual({
+        ok,
+        checks: { api: ok, typedText: true },
+      });
     }
-    expect(paths).toEqual(Array(4).fill("/health"));
+    status = 200;
+    process.env.NECH_OAUTH_COOKIE_SECRET = "too short";
+    expect(await (await ready()).json()).toEqual({
+      ok: true,
+      checks: { api: true, typedText: false },
+    });
+    expect(paths).toEqual(Array(5).fill("/health"));
   } finally {
+    if (secret === undefined) delete process.env.NECH_OAUTH_COOKIE_SECRET;
+    else process.env.NECH_OAUTH_COOKIE_SECRET = secret;
     if (original === undefined) delete process.env.NECH_API_URL;
     else process.env.NECH_API_URL = original;
     await server.stop(true);

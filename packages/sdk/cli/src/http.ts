@@ -253,7 +253,7 @@ function failureInfo(failure: CliFailure): WireApiError {
 }
 export function diagnostic(text: string) {
   return text.replace(
-    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}|eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}|\bre_[A-Za-z0-9_]{8,}|\b\d{5,16}:[A-Za-z0-9_-]{30,}|\/start [A-Za-z0-9_-]{32}\b/gi,
+    /Bearer \S+|nech_(?:sbx|pat|mcp|rt|mrf|oc|ext|inv|upl)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}|eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}|\bre_[A-Za-z0-9_]{8,}|\b\d{5,16}:[A-Za-z0-9_-]{30,}|\/start [A-Za-z0-9_-]{32}\b/gi,
     "[REDACTED]",
   );
 }
@@ -292,6 +292,7 @@ export function planRetry(
   attempt: number,
 ): RetryDecision {
   const stop: RetryDecision = { kind: "stop" };
+  if (op.id === "inbox.wait") return stop;
   if (attempt >= 3 || (op.method !== "GET" && !op.idempotencyKey)) return stop;
   let delayMs = attempt === 1 ? 250 : 1000;
   if (outcome.kind === "response") {
@@ -655,7 +656,10 @@ async function request(
       const res = await session.fetch(url, {
         method: op.method,
         redirect: "manual",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(op.id === "inbox.wait" ? 60000 : 30000),
+        ]),
         headers: {
           ...headersFor(session),
           ...(body === undefined ? {} : { "content-type": "application/json" }),

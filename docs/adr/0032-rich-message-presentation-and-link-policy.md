@@ -55,5 +55,5 @@ None. `docs/plans/rich-message-presentation.md` holds the executable domain bloc
 
 - Adding `remark`, `rehype`, or `marked` plus an HTML sanitizer to `apps/app`. Rejected because zero-dependency pure parsing in `packages/contracts` avoids license/supply-chain surface, stays Effect-free, integrates directly with `scanInlineMentions`, and compiles policy into the AST.
 - Storing pre-parsed rich blocks in PostgreSQL and API payloads. Rejected to keep `{ type: "text", text }` backward-compatible across REST, tRPC, MCP, CLI, signed webhooks, and existing rows.
-- Clipping messages with CSS at first paint before hydration or clipping the whole card including reference and approval cards. Rejected in S6 because unhydrated clips hide content without a toggle and whole-card clipping hides Approve buttons and Artefact cards.
+- Clipping messages with CSS at first paint before hydration or clipping the whole card including reference and approval cards. Rejected in S6 because unhydrated clips hide content without a toggle (`ADR 0043 D5` shortens a text with a script, and that text scrolls until the toggle is there) and whole-card clipping hides Approve buttons and Artefact cards.
 - Linking unjoined `discoverableChannels` in `#channel` tokens. Rejected because `/w/<slug>/channels/<unjoined>` returns 404 on direct GET navigation.

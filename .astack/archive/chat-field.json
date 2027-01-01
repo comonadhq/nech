@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "change": "chat-field",
+  "base": "c4aa7bac9fe3795872794dae4c31eebc4d11bc04",
+  "scope": [
+    {
+      "path": ".astack/archive/pending-messages.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/chat-field-links.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/proof/chat-field.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/proof/pending-messages.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/end-of-motion.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/first-paint.spec.ts",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/thread-reply.spec.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/artefact-attachment-picker.tsx",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/first-place-script.tsx",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-header.tsx",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-files.tsx",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-message-scroll.ts",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-card.tsx",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/rich-message/collapsible-message-body.tsx",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-file-drop.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/composer-file-buttons.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-composer-footer.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/field-files.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chosen-files.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-words.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/first-place.ts",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/src/lib/outbox.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/lib/pending-send.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/readers.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-message.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/shown-picture.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/b04-chat-memory.test.ts",
+      "obligation": "FIELD-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/tests/first-place.test.ts",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "apps/app/tests/shown-picture.test.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "FIELD-KEEP-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "docs/adr/0032-rich-message-presentation-and-link-policy.md",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "FIELD-PAINT-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "docs/plans/files-and-mockups.md",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "formal/FileSend.cfg",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "formal/FileSend.tla",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "packages/ui/src/components/file-input.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "packages/ui/src/components/menu.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "packages/ui/src/components/message-field.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "packages/ui/src/components/trigger-menu.tsx",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "FIELD-SIZE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "FIELD-FAIL-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/files-and-mockups.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "symbol": "FileSending"
+    },
+    "terms": ["Artefact", "Conversation", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "No file leaves the browser before the person presses Send",
+        "modelRef": "NothingLeavesBeforeSend"
+      },
+      {
+        "name": "The message goes only after each of its files passed the check",
+        "modelRef": "OnlyCheckedFilesArrive"
+      },
+      {
+        "name": "Text and files arrive in the chat where the person wrote them",
+        "modelRef": "ArrivesWhereWritten"
+      },
+      {
+        "name": "Delete takes back each file of a message, or the app names the file",
+        "modelRef": "DeletedLeavesNoSilentFile"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/chat-field-links.json",
+      "criteria": [
+        "FIELD-FILES-01",
+        "FIELD-FAIL-01",
+        "FIELD-PLACE-01",
+        "FIELD-KEEP-01",
+        "FIELD-SIZE-01",
+        "FIELD-PAINT-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D9"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The order of the uploads, the key of each try, the wait for the virus check, and which stored file goes back.",
+    "callersKnow": [
+      "prepare answers with the versions of all files, or with the reason why the message must stay.",
+      "takeBack revokes each stored file, or it names the file."
+    ],
+    "deletionTest": "Without createFileSending, the outbox and the field know the uploads, their keys and the check.",
+    "alternatives": [
+      {
+        "name": "Upload each file at the moment of the choice",
+        "rejectedBecause": "Each member and each AI of the chat sees the file before the person presses Send."
+      },
+      {
+        "name": "A second field with its own errors for a Thread",
+        "rejectedBecause": "Its text goes away at a new width, and two copies of the errors soon differ."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "PressSend"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-sending.ts",
+          "symbol": "createFileSending"
+        },
+        "modelAction": "StartUpload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/outbox.ts",
+          "symbol": "reduceOutbox"
+        },
+        "modelAction": "StopMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-upload.ts",
+          "symbol": "sendWithFiles"
+        },
+        "modelAction": "PostMessage"
+      }
+    ],
+    "omitted": [
+      "The first scroll position of a chat. Unit tests and browser tests in two engines hold it.",
+      "Two messages in one chat. The model ChatPlace has their order, and unit tests hold Stop and Retry of both.",
+      "A message whose own answer got lost. Its files stay, the app names them, and a unit test holds this."
+    ]
+  },
+  "model": {
+    "module": "formal/FileSend.tla",
+    "config": "formal/FileSend.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One message with two files, and one different chat that the person can open."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NothingLeavesBeforeSend",
+      "OneUploadAtATime",
+      "OnlyCheckedFilesArrive",
+      "DeletedLeavesNoSilentFile",
+      "ArrivesWhereWritten"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/FileSend.tla",
+      "action": "StartUpload",
+      "original": "message.state = \"sending\"",
+      "replacement": "message.state \\in {\"draft\", \"sending\"}",
+      "defect": "N01: A file that goes up at the moment of the choice",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingLeavesBeforeSend"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "PostMessage",
+      "original": "file[f] \\in {\"clean\", \"leftOut\"}",
+      "replacement": "file[f] \\in {\"checking\", \"clean\", \"leftOut\"}",
+      "defect": "N02: A message that goes before the virus check ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyCheckedFilesArrive"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "PostMessage",
+      "original": "message' = [message EXCEPT !.state = \"arrived\"]",
+      "replacement": "message' = [state |-> \"arrived\", place |-> open]",
+      "defect": "N03: A message that goes to the chat that is open",
+      "expect": {
+        "kind": "invariant",
+        "name": "ArrivesWhereWritten"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "LoseAnswer",
+      "original": "THEN named' = named \\cup {f}",
+      "replacement": "THEN named' = named",
+      "defect": "N04: A lost upload that nobody names",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletedLeavesNoSilentFile"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order for one message, and not the browser or the server.",
+    "No test opens the camera of a real phone or uses a real screen reader."
+  ]
+}

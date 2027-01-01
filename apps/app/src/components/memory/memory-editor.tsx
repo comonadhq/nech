@@ -18,6 +18,7 @@ import { MemoryHeadFields } from "./memory-head-fields";
 import {
   editableMemoryHead,
   evaluateMemoryVersionGuard,
+  takeTypedTags,
   type MemoryAction,
 } from "./memory-model";
 
@@ -216,6 +217,7 @@ export function MemoryEditor({
 
   async function save() {
     if (guard.blocked) return;
+    const { head, problem } = takeTypedTags(draft);
     const trimmedNote = note.trim();
     const trimmedClaim = claim.trim();
     const optionalNote = trimmedNote ? { note: trimmedNote } : {};
@@ -252,7 +254,7 @@ export function MemoryEditor({
             {
               ...bound,
               action,
-              ...draft,
+              ...head,
               ...(trimmedNote ? { changeReason: trimmedNote } : {}),
             },
             latestSources,
@@ -265,7 +267,7 @@ export function MemoryEditor({
                   ...bound,
                   action,
                   resolution: "updated",
-                  ...draft,
+                  ...head,
                   ...optionalNote,
                 },
                 latestSources,
@@ -274,6 +276,7 @@ export function MemoryEditor({
       const unreachable: never = action;
       return unreachable;
     }
+    if (editing && problem !== null) return setErrorMessage(problem);
     const body = build();
     if (!body) return;
     await submitResolved(model.resolveMemorySubmission(pendingWrite, body));

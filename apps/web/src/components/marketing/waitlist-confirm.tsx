@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  WAITLIST_CONFIRM_ACTION,
   WAITLIST_LINK_HOURS,
   type AgentPresetSlug,
   type WaitlistConfirmReply,
@@ -126,7 +127,7 @@ function AskToConfirm({
           onClick={onConfirm}
           className="h-12 rounded-[0.6875rem] px-6 text-base font-semibold shadow-none aria-disabled:opacity-75"
         >
-          {state.status === "sending" ? "Confirming" : "Confirm my address"}
+          {state.status === "sending" ? "Confirming" : WAITLIST_CONFIRM_ACTION}
         </Button>
         {failure === null ? null : (
           <p

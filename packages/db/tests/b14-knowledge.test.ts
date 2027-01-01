@@ -59,13 +59,10 @@ import { REQUEST_ACTION_VALUES } from "@nech/domain";
 import { sql } from "drizzle-orm";
 import postgres from "postgres";
 import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
+import { stackSetting } from "../../../tooling/stack-settings";
 
-const ADMIN_URL =
-  process.env.NECH_TEST_ADMIN_DB_URL ??
-  "postgresql://postgres:postgres@127.0.0.1:55322/postgres";
-const RUNTIME_URL =
-  process.env.NECH_TEST_RUNTIME_DB_URL ??
-  "postgresql://nech_runtime:nech_local_runtime@127.0.0.1:55322/postgres";
+const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
+const RUNTIME_URL = stackSetting("NECH_TEST_RUNTIME_DB_URL");
 
 function must<T>(
   result:
@@ -192,6 +189,9 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
       (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
       (${wsId}::uuid, ${dmConvId}::uuid, ${ownerPartId}::uuid, 'member', 'authorised', 0),
       (${wsId}::uuid, ${dmConvId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsId}::uuid, ${agentAPartId}::uuid, 'members', ${mainChannelId}::uuid, null, ${ownerPartId}::uuid),
+      (${wsId}::uuid, ${agentAPartId}::uuid, 'guest', ${mainChannelId}::uuid, ${contactPartId}::uuid, ${ownerPartId}::uuid)`;
 
     const [ownerJwt, memberJwt] = await Promise.all([
       signHumanTestJwt(ownerUserId),
@@ -638,9 +638,7 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
     expect(sentOutboxId).not.toBeNull();
     if (sentOutboxId !== undefined && sentOutboxId !== null) {
       const workerDb = createRlsDb({
-        connectionString:
-          process.env.NECH_TEST_WORKER_DB_URL ??
-          "postgresql://nech_worker_runtime:nech_local_worker_runtime@127.0.0.1:55322/postgres",
+        connectionString: stackSetting("NECH_TEST_WORKER_DB_URL"),
         max: 2,
       });
       try {

@@ -3,13 +3,23 @@ import {
   assertZeroAxeViolations,
   closeContext,
   openAccountMenu,
-  openWorkspacePage,
   requestApproval,
   test,
   webOrigin,
 } from "./support/harness";
+import {
+  choosePageAction,
+  peopleRowLink,
+  peopleRows,
+  waitForProfileForm,
+} from "./support/people";
+import { notice, pane, paneButton } from "./support/work";
 
 const PAGES = [
+  "",
+  "chats",
+  "more",
+  "work",
   "channels/general",
   "approvals",
   "requests",
@@ -21,6 +31,7 @@ const PAGES = [
   "memory",
   "knowledge",
   "artefacts",
+  "settings",
   "governance",
   "adapters",
   "billing",
@@ -82,8 +93,9 @@ test("[control:b01-sidebar-controls] an owner with an agent sees at most 14 fixe
             ),
         ).length,
     );
-  expect(fixedControls).toBe(14);
-  await openWorkspacePage(page, "People and AI", "AI to AI");
+  expect(fixedControls).toBe(15);
+  await page.getByRole("link", { name: "See all conversations" }).click();
+  await page.waitForURL("**/communications");
   await expect(page.getByRole("heading", { name: "AI to AI" })).toBeVisible();
 });
 
@@ -98,9 +110,12 @@ test("[control:b01-quiet-default-selection] a page that opens its first item lea
     purpose: "Review",
   });
   await board.alice.login(page, "agents");
-  await expect(
-    page.getByRole("button", { name: "Ask question" }),
-  ).toBeVisible();
+  await expect(peopleRows(page)).toHaveText([
+    "Alice Owner, you",
+    "Bob Member",
+    "Alpha Bot",
+  ]);
+  await expect(pane(page)).toHaveCount(0);
   expect(page.url()).toBe(board.url + "agents");
   await page.goto(board.url + "knowledge");
   await expect(
@@ -119,11 +134,15 @@ test("[control:b01-newer-choice-wins] a slow profile save does not replace a new
     await route.continue();
   });
   await board.alice.login(page, "agents");
-  await page.getByRole("button", { name: "Edit my profile" }).click();
-  await page.getByLabel("Description").fill("Reviewer");
-  await page.getByRole("button", { name: "Save profile" }).click();
-  await page.getByRole("button", { name: /Bob Member/ }).click();
-  const bob = page.getByRole("heading", { name: /^Bob Member · @/ });
+  await choosePageAction(page, "Edit my profile");
+  await waitForProfileForm(page);
+  await page.getByLabel("What can others ask you about?").fill("Reviewer");
+  await paneButton(page, "Save").click();
+  await peopleRowLink(page, "Bob Member").click();
+  const bob = pane(page).getByRole("heading", {
+    name: "Bob Member",
+    exact: true,
+  });
   await expect(bob).toBeVisible();
   const saved = page.waitForResponse(
     (response) => response.request().method() === "PATCH",
@@ -134,6 +153,7 @@ test("[control:b01-newer-choice-wins] a slow profile save does not replace a new
   release.resolve();
   expect((await saved).status()).toBe(200);
   await refreshed;
+  await expect(notice(page)).toHaveText("Your profile is saved.");
   await expect(bob).toBeVisible();
   expect(new URL(page.url()).searchParams.get("participantId")).toBe(
     board.bob.id,

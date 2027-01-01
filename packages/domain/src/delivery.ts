@@ -16,10 +16,13 @@ import type { ConnectionUnavailable } from "./connections";
 import type { DestinationRejectionReason } from "./egress";
 import {
   Conflict,
+  parseLabelFilter,
+  type ThreadLabel,
   ConversationMessageSchema,
   DeliveryMessageSchema,
   Forbidden,
   InvalidInput,
+  parseGroupFilter,
   IsoUtcTimestampSchema,
   MAX_BIGINT_SEQUENCE,
   MAX_INT4,
@@ -447,7 +450,9 @@ export function encodePointerBody(
   );
 }
 
-export const InboxPollInputSchema = Schema.Struct({
+export const InboxFilterSchema = Schema.Struct({
+  groupPrefix: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
   afterCursor: Schema.optionalKey(NonNegativeSequenceStringSchema),
   limit: Schema.optionalKey(
     Schema.Int.check(
@@ -458,9 +463,22 @@ export const InboxPollInputSchema = Schema.Struct({
   unreadOnly: Schema.optionalKey(Schema.Boolean),
 });
 
+export const InboxPollInputSchema = Schema.Struct({
+  ...InboxFilterSchema.fields,
+  snoozedOnly: Schema.optionalKey(Schema.Boolean),
+});
+
 export type InboxPollInput = Schema.Schema.Type<typeof InboxPollInputSchema>;
 
 export interface InboxPollQuery {
+  readonly groupPrefix?: string | undefined;
+  readonly snoozedOnly?: boolean;
+  readonly label?: ThreadLabel;
+  readonly wait?: {
+    readonly startAtLatest: boolean;
+    readonly conversationId?: ConversationId | undefined;
+    readonly threadRootMessageId?: MessageId | undefined;
+  };
   readonly afterCursor: bigint;
   readonly limit: number;
   readonly unreadOnly: boolean;
@@ -497,6 +515,7 @@ export interface InboxItemSnapshot {
 }
 
 export interface InboxPollSnapshot {
+  readonly recheckAfterMs?: number;
   readonly items: readonly InboxItemSnapshot[];
   readonly hasMore: boolean;
   readonly nextCursor: bigint;
@@ -505,6 +524,8 @@ export interface InboxPollSnapshot {
 export function parseInboxPollQuery(
   input: InboxPollInput,
 ): Effect.Effect<InboxPollQuery, InvalidInput> {
+  const groupPrefix = parseGroupFilter(input.groupPrefix);
+  if (groupPrefix instanceof InvalidInput) return Effect.fail(groupPrefix);
   let afterCursor = 0n;
   if (input.afterCursor !== undefined) {
     if (!/^(?:0|[1-9]\d*)$/.test(input.afterCursor)) {
@@ -539,9 +560,14 @@ export function parseInboxPollQuery(
       }),
     );
   }
+  const label = parseLabelFilter(input.label);
+  if (label instanceof InvalidInput) return Effect.fail(label);
   return Effect.succeed({
+    ...(label ? { label } : {}),
+    ...(groupPrefix !== undefined ? { groupPrefix } : {}),
     afterCursor,
     limit,
+    ...(input.snoozedOnly ? { snoozedOnly: true } : {}),
     unreadOnly: input.unreadOnly ?? false,
   });
 }

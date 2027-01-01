@@ -80,6 +80,7 @@ export interface LiveEndpointTargets {
   readonly api: string;
   readonly app: string;
   readonly web: string;
+  readonly scanner: string;
 }
 
 type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>;
@@ -253,6 +254,49 @@ export async function verifyApiReadiness(
   }
 }
 
+export function countHealthyMachines(machineList: string): number {
+  let machines: unknown;
+  try {
+    machines = JSON.parse(machineList);
+  } catch {
+    machines = undefined;
+  }
+  if (!Array.isArray(machines))
+    throw new Error("flyctl gave no list of machines");
+  return machines.filter(
+    (machine: unknown) =>
+      isRecord(machine) &&
+      machine.state === "started" &&
+      Array.isArray(machine.checks) &&
+      machine.checks.length > 0 &&
+      machine.checks.every(
+        (check: unknown) => isRecord(check) && check.status === "passing",
+      ),
+  ).length;
+}
+
+export const SCANNER_LOOKS = 8;
+const SCANNER_PAUSE_MS = 15_000;
+
+export async function verifyScanner(
+  scannerOrigin: string,
+  fetchImpl: FetchLike = fetch,
+  wait: (ms: number) => Promise<unknown> = Bun.sleep,
+): Promise<void> {
+  const origin = normalizeOrigin(scannerOrigin);
+  let reason = "";
+  for (let look = 1; look <= SCANNER_LOOKS; look += 1) {
+    try {
+      await fetchJsonProbe(fetchImpl, new URL("/health", origin));
+      return;
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error);
+    }
+    if (look < SCANNER_LOOKS) await wait(SCANNER_PAUSE_MS);
+  }
+  throw new Error(`the virus scanner does not work: ${reason}`);
+}
+
 export async function verifyLiveHealthAndReadiness(
   targets: LiveEndpointTargets,
   fetchImpl: FetchLike = fetch,
@@ -280,6 +324,8 @@ export async function verifyLiveHealthAndReadiness(
       `${webOrigin}/api/ready: reference dependency check failed`,
     );
   }
+
+  await verifyScanner(targets.scanner, fetchImpl);
 }
 
 export async function checkNpmVersionPublished(
@@ -422,6 +468,22 @@ async function runCli(argv: readonly string[]): Promise<void> {
     console.log("API readiness verified");
     return;
   }
+  if (command === "healthy-machines") {
+    const { values } = parseArgs({
+      args: [...rest],
+      options: { count: { type: "string" } },
+    });
+    const wanted = Number(values.count);
+    if (!Number.isSafeInteger(wanted) || wanted < 1) {
+      throw new Error("healthy-machines requires --count <number>");
+    }
+    const healthy = countHealthyMachines(await Bun.stdin.text());
+    if (healthy < wanted) {
+      throw new Error(`${healthy} of ${wanted} machines are healthy`);
+    }
+    console.log(`${healthy} machines are healthy`);
+    return;
+  }
   if (command === "verify") {
     const { values } = parseArgs({
       args: [...rest],
@@ -429,24 +491,31 @@ async function runCli(argv: readonly string[]): Promise<void> {
         api: { type: "string" },
         app: { type: "string" },
         web: { type: "string" },
+        scanner: { type: "string" },
       },
     });
     if (
       values.api === undefined ||
       values.app === undefined ||
-      values.web === undefined
+      values.web === undefined ||
+      values.scanner === undefined
     ) {
-      throw new Error("verify requires --api, --app, and --web origins");
+      throw new Error(
+        "verify requires --api, --app, --web, and --scanner origins",
+      );
     }
     await verifyLiveHealthAndReadiness({
       api: values.api,
       app: values.app,
       web: values.web,
+      scanner: values.scanner,
     });
     console.log("Live health and readiness verified");
     return;
   }
-  throw new Error("Usage: bun tooling/deploy.ts <plan|verify-api|verify>");
+  throw new Error(
+    "Usage: bun tooling/deploy.ts <plan|verify-api|healthy-machines|verify>",
+  );
 }
 
 if (import.meta.main) {

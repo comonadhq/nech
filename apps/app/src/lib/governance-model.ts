@@ -15,27 +15,57 @@ export type QuietMinute = number;
 export interface PolicyViewer {
   readonly role: "owner" | "admin" | "member";
   readonly managedConversationIds: ReadonlySet<string>;
-  readonly directConversationIds: ReadonlySet<string>;
+  readonly channelIds: ReadonlySet<string>;
 }
 
 export type QuietDraft =
   | { readonly kind: "none" }
   | { readonly kind: "window"; readonly start: string; readonly end: string };
+export type PolicyField =
+  Exclude<keyof PolicyLayerRulesDto, "quietWindow" | "quietWindows"> | "quiet";
+export interface PolicyForm {
+  readonly rules: PolicyLayerRulesDto;
+  readonly quiet: QuietDraft;
+}
+export function formOf({ rules }: SavedPolicy): PolicyForm {
+  const window = rules.quietWindow ?? rules.quietWindows?.[0];
+  if (window === undefined) return { rules, quiet: { kind: "none" } };
+  const [start, end] = [window.startMinute, window.endMinute];
+  return {
+    rules,
+    quiet: {
+      kind: "window",
+      start: minutesToClock(start),
+      end: minutesToClock(end),
+    },
+  };
+}
+export function wordsOfField(form: PolicyForm, field: PolicyField): string {
+  if (field === "paused") return form.rules.paused === true ? "on" : "off";
+  if (field !== "quiet") {
+    const value = form.rules[field] ?? "";
+    return String(Array.isArray(value) ? value.toSorted() : value) || "not set";
+  }
+  return form.quiet.kind === "none"
+    ? "not set"
+    : `${form.quiet.start} to ${form.quiet.end} UTC`;
+}
+export type SavedPolicy = Pick<
+  Contract.SetPolicyResponseDto,
+  "version" | "rules"
+>;
+export const NO_POLICY: SavedPolicy = { version: 0, rules: {} };
+interface PolicyDraft extends PolicyForm {
+  readonly base: SavedPolicy;
+}
 export type PolicyDraftState =
-  | { readonly kind: "viewing"; readonly serverVersion: number }
-  | {
-      readonly kind: "editing";
-      readonly baseVersion: number;
-      readonly rules: PolicyLayerRulesDto;
-      readonly quiet: QuietDraft;
-    }
-  | {
+  | { readonly kind: "viewing"; readonly saved: SavedPolicy }
+  | (PolicyDraft & { readonly kind: "editing" })
+  | (PolicyDraft & {
       readonly kind: "conflict";
-      readonly baseVersion: number;
-      readonly serverVersion: number;
-      readonly rules: PolicyLayerRulesDto;
-      readonly quiet: QuietDraft;
-    };
+      readonly newest: SavedPolicy;
+      readonly choices: Partial<Record<PolicyField, "mine" | "saved">>;
+    });
 export type PolicyFieldErrors = Readonly<
   Partial<Record<"quietStart" | "quietEnd" | "rules", string>>
 >;
@@ -58,23 +88,46 @@ export function minutesToClock(minute: QuietMinute): UtcClock {
 export function clockToMinutes(clock: UtcClock) {
   return Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
 }
+function managingChannelId(
+  viewer: PolicyViewer,
+  target: PolicyTargetDto,
+  requestConversationId: string | null,
+): string | null {
+  switch (target.scope) {
+    case "workspace":
+    case "participant":
+      return null;
+    case "channel":
+      return target.conversationId;
+    case "request":
+      return requestConversationId !== null &&
+        viewer.channelIds.has(requestConversationId)
+        ? requestConversationId
+        : null;
+    default: {
+      const unreachable: never = target;
+      return unreachable;
+    }
+  }
+}
 export function canEditPolicy(
   viewer: PolicyViewer,
   target: PolicyTargetDto,
   requestConversationId: string | null,
 ) {
-  const id =
-    target.scope === "channel"
-      ? target.conversationId
-      : target.scope === "request"
-        ? requestConversationId
-        : null;
-  return (
-    viewer.role !== "member" ||
-    (id !== null &&
-      viewer.managedConversationIds.has(id) &&
-      !viewer.directConversationIds.has(id))
-  );
+  const channelId = managingChannelId(viewer, target, requestConversationId);
+  return channelId === null
+    ? viewer.role !== "member"
+    : viewer.managedConversationIds.has(channelId);
+}
+export function describePolicyEditors(
+  viewer: PolicyViewer,
+  target: PolicyTargetDto,
+  requestConversationId: string | null,
+) {
+  return managingChannelId(viewer, target, requestConversationId) === null
+    ? "Only a workspace owner or admin can change this rule."
+    : "Only a person who manages this channel can change this rule.";
 }
 export function openPolicyDraft(
   state: PolicyDraftState,
@@ -86,9 +139,8 @@ export function openPolicyDraft(
     canEditPolicy(viewer, target, requestConversationId)
     ? {
         kind: "editing",
-        baseVersion: state.serverVersion,
-        rules: {},
-        quiet: { kind: "none" },
+        base: state.saved,
+        ...formOf(state.saved),
       }
     : state;
 }
@@ -99,7 +151,11 @@ export function toSetPolicyInput(
   if (state.kind !== "editing")
     return { ok: false, error: { rules: "Open the editor first." } };
   const { quietWindow: _, quietWindows: _windows, ...rules } = state.rules;
-  const input = { target, expectedVersion: state.baseVersion, rules };
+  const input = { target, expectedVersion: state.base.version, rules };
+  if (
+    wordsOfField(state, "quiet") === wordsOfField(formOf(state.base), "quiet")
+  )
+    return { ok: true, value: { ...input, rules: state.rules } };
   if (state.quiet.kind === "none") return { ok: true, value: input };
   const start = parseUtcClock(state.quiet.start),
     end = parseUtcClock(state.quiet.end);
@@ -125,39 +181,35 @@ export function toSetPolicyInput(
     },
   };
 }
-export function onPolicySaveResult(
+export function onPolicyConflict(
   state: PolicyDraftState,
-  status: number,
-  serverVersion: number | null,
+  newest: SavedPolicy,
 ): PolicyDraftState {
-  if (serverVersion === null) return state;
-  if (status === 200) return { kind: "viewing", serverVersion };
-  return status === 409 && state.kind === "editing"
-    ? { ...state, kind: "conflict", serverVersion }
+  return state.kind === "editing"
+    ? { ...state, kind: "conflict", newest, choices: {} }
     : state;
 }
 export function onPolicyRefresh(
   state: PolicyDraftState,
-  serverVersion: number,
+  read: SavedPolicy,
 ): PolicyDraftState {
-  return state.kind === "viewing" ? { kind: "viewing", serverVersion } : state;
-}
-export function rebasePolicyDraft(state: PolicyDraftState): PolicyDraftState {
-  return state.kind === "conflict"
-    ? {
-        kind: "editing",
-        baseVersion: state.serverVersion,
-        rules: state.rules,
-        quiet: state.quiet,
-      }
-    : state;
+  if (state.kind === "viewing" && read.version > state.saved.version)
+    return { kind: "viewing", saved: read };
+  return state;
 }
 export function discardPolicyDraft(state: PolicyDraftState): PolicyDraftState {
-  return {
-    kind: "viewing",
-    serverVersion:
-      state.kind === "editing" ? state.baseVersion : state.serverVersion,
-  };
+  switch (state.kind) {
+    case "viewing":
+      return state;
+    case "editing":
+      return { kind: "viewing", saved: state.base };
+    case "conflict":
+      return { kind: "viewing", saved: state.newest };
+    default: {
+      const unreachable: never = state;
+      return unreachable;
+    }
+  }
 }
 export function policyTargetKey(target: PolicyTargetDto): string {
   switch (target.scope) {

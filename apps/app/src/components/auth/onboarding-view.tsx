@@ -17,13 +17,12 @@ import {
   CardTitle,
   Separator,
 } from "@nech/ui";
-import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type * as React from "react";
+import * as React from "react";
 import { BrandIcon } from "../brand-mark";
-import { useOptionalQueryClient } from "../providers";
-import { submitSignOut } from "./auth-api";
+import { useSignOutQuestion } from "../chrome/sign-out-question";
+import { useSession } from "../chrome/use-session";
 import { CreateWorkspaceForm } from "./create-workspace-form";
 
 export interface OnboardingViewProps {
@@ -37,17 +36,8 @@ export function OnboardingView({
   workspaces,
   discoveryError,
 }: OnboardingViewProps): React.JSX.Element {
-  const queryClient = useOptionalQueryClient();
-  const logoutMutation = useMutation(
-    {
-      mutationFn: submitSignOut,
-      onSettled: () => {
-        queryClient.clear();
-        window.location.assign("/login");
-      },
-    },
-    queryClient,
-  );
+  const { signOut: endSession } = useSession(React.useRef(null));
+  const signOut = useSignOutQuestion(endSession, workspaces);
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -68,15 +58,10 @@ export function OnboardingView({
             variant="secondary"
             size="sm"
             className="shrink-0"
-            onClick={() => {
-              if (!logoutMutation.isPending) logoutMutation.mutate();
-            }}
-            disabled={logoutMutation.isPending}
+            onClick={() => void signOut.ask()}
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {logoutMutation.isPending ? "Signing out..." : "Sign out"}
-            </span>
+            <span>Sign out</span>
           </Button>
         </div>
       </header>
@@ -191,6 +176,7 @@ export function OnboardingView({
           </aside>
         </div>
       </main>
+      {signOut.question}
     </div>
   );
 }

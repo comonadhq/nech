@@ -231,6 +231,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
   let replyMsgId = "";
   let deletedMsgId = "";
   let redactedMsgId = "";
+  let prerequisiteId = "";
 
   let approvalId = "";
   let convMemoryId = "";
@@ -349,6 +350,9 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       (${leaveChanId}, ${wsId}, 'leave-room', 'Leave Room', 'Removal cutoff test'),
       (${foreignDmId}, ${wsForeignId}, 'foreign-room', 'Foreign Room', 'Foreign workspace')`;
 
+    await admin`update public.channels set group_path = 'ops/billing'
+      where workspace_id = ${wsId} and conversation_id = ${agentPrivChanId}`;
+
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsId}, ${agentDmId}, ${agentAPartId}, 'member'),
       (${wsId}, ${agentDmId}, ${agentBPartId}, 'member'),
@@ -437,10 +441,12 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       body: "Check Q4 ledger",
       idempotencyKey: `req-${randomUUID()}`,
     });
+    prerequisiteId = strField(asObj(reqCreated.request), "id");
     const reqForRedact = await apiJson("/v1/requests", "POST", agentBToken, {
       conversationId: agentDmId,
       assigneeParticipantId: agentAPartId,
       title: "Redacted quantum request",
+      dependsOnRequestIds: [prerequisiteId],
       body: "Redacted quantum secret body",
       idempotencyKey: `req-redact-${randomUUID()}`,
     });
@@ -581,6 +587,26 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     await runtime.dispose();
     await rlsDb.close();
     await admin.end({ timeout: 5 });
+  });
+
+  test("[control:oversight-agent-group] a private channel keeps its group for the agent owner outside the channel", async () => {
+    const response = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/conversations?agentParticipantId=${agentAPartId}&includeMemberConversations=true`,
+        { headers: authHeaders(memberAJwt, wsId) },
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(asObj(await response.json()).conversations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conversationId: agentPrivChanId,
+          accessScope: "agent_owner",
+          groupPath: "ops/billing",
+        }),
+        expect.objectContaining({ conversationId: agentDmId, groupPath: null }),
+      ]),
+    );
   });
 
   test("[control:b02-doors] [control:ov-audit-bypass] 7 human oversight doors enforce owner-only reads, REST/tRPC parity, zero MCP exposure, audit dedup without bypass, ownership transfer, and Read-Only Lock access", async () => {
@@ -734,6 +760,8 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     expect(Array.isArray(msgsBody.messages)).toBe(true);
     if (Array.isArray(msgsBody.messages)) {
       const ids = msgsBody.messages.map((m) => strField(m, "id"));
+      for (const message of msgsBody.messages)
+        expect(asObj(message).labels).toEqual([]);
       expect(ids).toContain(rootMsgId);
       expect(ids).toContain(deletedMsgId);
       expect(ids).toContain(redactedMsgId);
@@ -748,10 +776,13 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     expect(threadRes.status).toBe(200);
     const threadBody = asObj(await threadRes.json());
     expect(asObj(threadBody.root).id).toBe(rootMsgId);
+    expect(asObj(threadBody.root).labels).toEqual([]);
     expect(
-      Array.isArray(threadBody.replies) &&
-        asObj(threadBody.replies[0]).id === replyMsgId,
-    ).toBe(true);
+      Array.isArray(threadBody.replies) && threadBody.replies[0],
+    ).toMatchObject({
+      id: replyMsgId,
+      labels: [],
+    });
 
     const revRes = await app.fetch(
       new Request(
@@ -782,6 +813,13 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(entitiesRes.status).toBe(200);
     const entitiesBody = asObj(await entitiesRes.json());
+    expect(entitiesBody.requests).toContainEqual(
+      expect.objectContaining({
+        ready: false,
+        dependsOnRequestIds: [prerequisiteId],
+        waitingOnRequestIds: [prerequisiteId],
+      }),
+    );
     expect(
       Array.isArray(entitiesBody.requests) && entitiesBody.requests.length,
     ).toBe(2);
@@ -926,6 +964,9 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
         ),
       );
       expect(lockedGet.status).toBe(200);
+      expect(asObj(await lockedGet.json()).conversation).toMatchObject({
+        groupPath: "ops/billing",
+      });
     } finally {
       await admin`update public.billing_subscriptions set plan = 'beta', status = 'beta_active', trial_ends_at = null where workspace_id = ${wsId}::uuid`;
     }

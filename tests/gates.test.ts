@@ -1,10 +1,16 @@
-import { NECH_MCP_PROMPT_METADATA } from "@nech/contracts";
+import {
+  buildProjectIntegrationFile,
+  type IntegrationConfig,
+  NECH_MCP_PROMPT_METADATA,
+  parseChannelIntegrationRules,
+} from "@nech/contracts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { NECH_MCP_PROMPTS, resolveMcpPrompt } from "@nech/domain";
 import { parseSync } from "oxc-parser";
 import { NECH_MCP_PROMPT_GUIDES } from "../apps/web/src/lib/agent-guides";
+import { MAIN, runGit } from "../tooling/page-dates";
 import {
   formatLine,
   parseLegs,
@@ -206,77 +212,56 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
+  test("[control:records-stay-closed] each closed record of main is still closed", () => {
+    const listed = runGit(
+      REPO_ROOT,
+      "ls-tree",
+      "--name-only",
+      MAIN,
+      ".astack/archive/",
+    );
+    expect(listed.success, listed.reason).toBe(true);
+    const closed = listed.output.trim().split("\n");
+    expect(closed.length).toBeGreaterThan(90);
+    expect(
+      closed.filter(
+        (path) =>
+          !existsSync(join(REPO_ROOT, path)) ||
+          existsSync(join(REPO_ROOT, path.replace("/archive/", "/proof/"))),
+      ),
+    ).toEqual([]);
+  });
+
   test("[control:spec-trace-valid] app-redesign-b04 spec-links matrix, ChangeProof, and formal/ChatPlace reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B04.md";
     const linksPath = ".astack/app-redesign-b04-links.json";
     const proofPath = ".astack/archive/app-redesign-b04.json";
-    for (const path of [
-      planPath,
-      linksPath,
-      proofPath,
-      ".astack/archive/shareable-webmcp-links-s1.json",
-      ".astack/archive/shareable-webmcp-links-s2.json",
-      ".astack/archive/agent-identity.json",
-      ".astack/archive/thread-drawer-refresh-race.json",
-      ".astack/archive/mutation-cache-secrets.json",
-      ".astack/archive/mcp-connection-metadata.json",
-      ".astack/archive/oauth-cimd.json",
-      ".astack/archive/workspace-urls-and-switching.json",
-      ".astack/archive/nech-project-channel-agents-md.json",
-      ".astack/archive/rich-message-presentation.json",
-      ".astack/archive/message-sender-harness.json",
-      ".astack/archive/marketing-landing.json",
-      ".astack/archive/waiting-list-open.json",
-      ".astack/archive/chat-experience-and-avatars.json",
-      ".astack/archive/app-redesign-b01.json",
-      ".astack/archive/app-redesign-b17.json",
-      ".astack/archive/app-redesign-b13.json",
-      ".astack/archive/deploy-smoke-docs-address.json",
-      ".astack/archive/app-redesign-b17-guest-privacy.json",
-      ".astack/archive/app-redesign-b18.json",
-      ".astack/archive/standing-merge-authority.json",
-      ".astack/archive/app-redesign-b02.json",
-      ".astack/archive/default-handoff-scopes.json",
-      ".astack/archive/home-back-history.json",
-      ".astack/archive/app-redesign-b03.json",
-      ".astack/archive/migration-resume-batches.json",
-      ".astack/archive/agent-owner-access.json",
-      ".astack/archive/expected-person.json",
-      ".astack/archive/owner-exports.json",
-      ".astack/archive/invite-and-sign-out.json",
-      ".astack/archive/agent-owner-change.json",
-    ]) {
+    for (const path of [planPath, linksPath, proofPath])
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
-    }
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/rich-message-presentation.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/waiting-list-open.json")),
-    ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
-    expect(agentsMd).toContain("## Nech project channel");
-    expect(agentsMd).toContain("e94530b5-97c4-45e5-a347-5f0ef97ee280");
-    expect(agentsMd).toContain("6b56fe1f-e4ea-4f24-9730-41afd8e958fe");
+    const integration: IntegrationConfig = {
+      mode: "full_workflow",
+      detail: "structured",
+      screenshots: true,
+      sharedFacts: true,
+    };
+    const project = buildProjectIntegrationFile({
+      target: "agents-md",
+      workspaceSlug: "alex",
+      workspaceId: "e94530b5-97c4-45e5-a347-5f0ef97ee280",
+      channelSlug: "nech",
+      conversationId: "6b56fe1f-e4ea-4f24-9730-41afd8e958fe",
+      repository: "github.com/comonadhq/nech",
+      config: integration,
+      fileStyle: "full",
+    });
+    expect(agentsMd.slice(agentsMd.indexOf("## Nech project"))).toBe(project);
+    const rules = agentsMd.slice(agentsMd.indexOf("## Project updates"));
+    expect(parseChannelIntegrationRules(rules)).toEqual({
+      kind: "managed",
+      config: integration,
+    });
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);
@@ -482,7 +467,6 @@ describe("PR CI workflow security and pin invariants", () => {
 
     for (const path of [
       "apps/app/src/components/dialogs/workspace-invites-dialog.tsx",
-      "apps/app/src/components/thread-drawer.tsx",
       "apps/app/src/components/memory/memory-editor.tsx",
     ]) {
       const source = read(path);
