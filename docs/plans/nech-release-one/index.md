@@ -8,7 +8,7 @@ delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-17
+reviewed: 2026-12-21
 terms: [Workspace, Participant, Connection, Conversation, Channel, Channel Instruction, Workspace Invite, Message, Thread, Mention, Message Revision, Delivery, Request, Knowledge Request, Memory Record, Memory Version, Memory Conflict, Governance Authority, AI Usage Event, Handoff, Artefact, External Contact, Invitation, Approval, Handle, Capability, Knowledge Domain, Claim Lease, Agent Connect, Contact Approval, History Window, Pointer Wake, Domain Verification, MCP Session, Resource Subscription, Connect Page, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Adapter, Adapter Binding, Link Code, Adapter Delivery, Reply Token, Agent Card, Approval Card, Effective Policy, Stream Ticket, Billing Mode, Plan, Subscription, Quota, Usage Counter, Read-Only Lock, Grace Period, Billing Webhook Event, Billing Portal, Audit Event, Correlated Redaction, Retention Window, Workspace Export, Workspace Deletion, Deletion Grace, Data Residency, Readiness Check, Drain, Circuit Breaker, Shared Rate Limit, Fallback Limiter, Live Scanner, Restore Drill, Orphan Blob, Session Affinity, Status Page, Release Smoke]
 ---
 
@@ -174,7 +174,7 @@ Depends on. M7.
 Blocks.
 - B22 Free beta billing, declared GBP plans, six SQL quotas, Stripe ports, the billing page, MIT CLI billing reads, and `R4` proof. Lane. c. Brief. done.
 - B23 Audit reads, correlated redaction (`ADR 0011 D6`), GDPR export, retention windows, the clean-blob purge, workspace deletion, residency, and `R4` proof (user R28, R30). Lane. c. Brief. done.
-- B24 Vendor egress, readiness, live AI and AV adapters, shared limits, the restore drill, Fly routing, the docs site, and `R4` proof (user R31). Lane. a Depends on. B23 Brief. B24.md.
+- B24 Vendor egress, readiness, live AI and AV adapters, shared limits, the restore drill, Fly routing, the docs site, and `R4` proof (user R31). Lane. a Depends on. B23 Brief. done.
 - B25 Owner-gated hosted setup, DNS, live secrets, npm publish, staging SLOs, live ChatGPT and Grok acceptance, and launch. Lane. a Depends on. B23, B24 Brief. stub.
 
 ## Not yet specified

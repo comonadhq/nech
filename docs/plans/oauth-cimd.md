@@ -1,22 +1,22 @@
 ---
 plan: oauth-cimd
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: github
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
-reviewed: 2026-12-20
-terms: [Workspace, Connection, Participant]
+execute: none
+reviewed: 2026-12-21
+terms: [Workspace, Connection, Participant, Client ID Metadata Document]
 ---
 
 # Support OAuth Client ID Metadata Documents (CIMD) for MCP clients
 
-Nech requires a registered UUID `client_id` from `/oauth/register`.
-MCP hosts using OAuth Client ID Metadata Documents cannot authorize with an HTTPS document URL today.
-This plan ships `#56` with strict URL checks, pinned HTTPS fetches, PostgreSQL caching, token binding, consent disclosure, and R4 proof.
+Nech previously required a registered UUID `client_id` from `/oauth/register`.
+MCP hosts that use OAuth Client ID Metadata Documents can now authorize with an HTTPS document URL.
+This plan shipped `#56` with strict URL checks, pinned HTTPS fetches, PostgreSQL caching, token binding, consent disclosure, and R4 proof.
 
 ## Goal
 
@@ -71,19 +71,7 @@ rung R4
 
 ### S1 CIMD discovery, validation, Migrations 27 and 28, pinned fetch and cache, token lifecycle, consent UI, and R4 proof
 
-State. now
-Depends on. None.
-Exit.
-
-- [criterion:CIMD-DISC-01] `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` both publish `client_id_metadata_document_supported: true`.
-- [criterion:CIMD-URL-01] Pure and SQL validators require public HTTPS non-root CIMD URLs with zero `.`, `..`, query, fragment, userinfo, or reserved hosts.
-- [criterion:CIMD-FETCH-01] Pinned fetch blocks private IPs, redirects, non-JSON, `>16 KiB` bodies, `>5s` stalls, and bad docs with zero writes.
-- [criterion:CIMD-CACHE-01] Valid CIMD rows persist via Migrations 27 and 28 with RFC 9111 caching, `304` checks, IP limits, and DCR isolation.
-- [criterion:CIMD-TOKEN-01] Approved CIMD grants finish code exchange, refresh, and revocation bound to the client with zero remote token fetches.
-- [criterion:CIMD-CONSENT-01] Consent shows the CIMD host, warns on redirect host mismatch, gates logos on clicks, and keeps cookies metadata-free.
-- [criterion:CIMD-PROOF-01] `formal/OAuthCimd.tla`, `.astack/proof/oauth-cimd.json`, and `.astack/oauth-cimd-links.json` pass R4 proof and spec-drift gates.
-
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && astack check spec-drift .astack/oauth-cimd-links.json && astack check proof --base origin/main`
+State. done
 
 | #   | Step                                                     | Wave | Lane       | Files                                                                                                                                                                                                          | Covers         | Exit                                                     | Proof                                                                                    | Checkpoint |
 | --- | -------------------------------------------------------- | ---- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------- |
@@ -95,6 +83,13 @@ Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && astack check
 
 ## Proof
 
+- [criterion:CIMD-DISC-01] `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration` both publish `client_id_metadata_document_supported: true`.
+- [criterion:CIMD-URL-01] Pure and SQL validators require public HTTPS non-root CIMD URLs with zero `.`, `..`, query, fragment, userinfo, or reserved hosts.
+- [criterion:CIMD-FETCH-01] Pinned fetch blocks private IPs, redirects, non-JSON, `>16 KiB` bodies, `>5s` stalls, and bad docs with zero writes.
+- [criterion:CIMD-CACHE-01] Valid CIMD rows persist via Migrations 27 and 28 with RFC 9111 caching, `304` checks, IP limits, and DCR isolation.
+- [criterion:CIMD-TOKEN-01] Approved CIMD grants finish code exchange, refresh, and revocation bound to the client with zero remote token fetches.
+- [criterion:CIMD-CONSENT-01] Consent shows the CIMD host, warns on redirect host mismatch, gates logos on clicks, and keeps cookies metadata-free.
+- [criterion:CIMD-PROOF-01] `formal/OAuthCimd.tla`, `.astack/proof/oauth-cimd.json`, and `.astack/oauth-cimd-links.json` pass R4 proof and spec-drift gates.
 - Pure contract and domain tests in `packages/contracts/tests/mcp-identity.test.ts` and `packages/domain/tests/cimd.test.ts` check URL grammar, document schema, auth method restrictions, and cache expiry.
 - SQL migration, pgTAP isolation checks in `packages/supabase/supabase/tests/rls_isolation.test.sql`, DB tests in `packages/db/tests/b10-oauth-and-secrets.test.ts`, fetcher tests in `packages/runtime/tests/cimd-fetcher.test.ts`, and API tests in `apps/api/tests/oauth-mcp.test.ts`.
 - Mounted consent and cookie tests in `apps/app/tests/b06-admin-auth-web.test.ts` and `apps/app/tests/return-url.test.ts`, Playwright E2E in `apps/app/e2e/b10-oauth-connections.spec.ts`, and TLC model check in `formal/OAuthCimd.tla`.

@@ -1,13 +1,14 @@
 ---
 plan: agent-identity
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
-execute: [S1]
-terms: [Participant, Agent Owner, Connection, Channel, Agent Preset, MCP Prompt]
+execute: none
+terms: [Participant, Agent Owner, Connection, Channel, Agent Preset, MCP Prompt, Agent Nickname, Handle]
+reviewed: 2026-12-21
 ---
 
 # Name agents and connect them to project channels
@@ -15,6 +16,21 @@ terms: [Participant, Agent Owner, Connection, Channel, Agent Preset, MCP Prompt]
 A nickname identifies a Participant across Connections.
 The handle remains stable for mentions.
 A client can use the channel instructions and the task thread to recover missed work.
+
+## Goal
+
+Goal. Let an Agent Owner rename an owned agent, and give internal clients project prompts and guides.
+Decision. How does a nickname stay distinct from the Handle while rename authority and project prompts stay scoped?
+Done when. Rename checks, compare-and-swap revision, and project prompt denial for External Contacts pass.
+
+## Scope
+
+- In. Agent nickname validation, `renameAgentInTx`, project MCP Prompts, and the four project instruction formats.
+- Out. Handle changes, credential rotation, and External Contact prompt access.
+
+## Decisions
+
+None.
 
 ## Domain and effects
 
@@ -38,16 +54,21 @@ rung R4
 
 ### S1 Agent identity and project instructions
 
-State. now
-Depends on. None.
-Exit.
-
-- [criterion:ID-AUTH-01] An Agent Owner can rename an active agent. Only workspace administrators can rename services.
-- [criterion:ID-CAS-01] Lock both participants, compare the revision, then commit the name, timestamp, revision and audit together. Preserve credentials and memberships.
-- [criterion:ID-PROJECT-01] Give internal clients five prompts, four project file formats and ten guides. Separate checkpoint reads, event delivery and automatic wake.
+State. done
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
 | 1 | Validate the nickname | W1 | integrator | packages/domain/src/participant-profiles.ts#normalizeAgentDisplayName | ID-AUTH-01 | Reject invalid characters | nickname-valid | report |
 | 2 | Bind the transaction | W2 | integrator | packages/db/src/participants.ts#renameAgentInTx | ID-CAS-01 | Commit one revision | nickname-cas | report |
 | 3 | Resolve project prompts | W3 | integrator | packages/domain/src/member-onboarding.ts#resolveMcpPrompt | ID-PROJECT-01 | Deny contacts | project-prompts | report |
+
+## Proof
+
+- Domain tests cover nickname validation, rename authority, and compare-and-swap revision.
+- Database tests cover `renameAgentInTx` lock order, audit, and preserved credentials.
+- Prompt tests deny External Contacts before prompt expansion.
+
+## Unresolved questions
+
+None.
+

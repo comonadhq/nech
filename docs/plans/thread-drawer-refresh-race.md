@@ -1,22 +1,22 @@
 ---
 plan: thread-drawer-refresh-race
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
-reviewed: 2026-12-20
+execute: none
+reviewed: 2026-12-21
 terms: [Thread, Message, Conversation, Channel]
 ---
 
 # Preserve ThreadDrawer pagination and drain progress across superseded refresh ticks
 
-On `main`, `ThreadDrawer` clears `pendingLoadMoreTargetRef` and advances `drainDoneRef` inside `queryFn` before React commits the refreshed snapshot.
-An SSE event can advance `refreshTick` right after `queryFn(1)` resolves and before React renders tick 1.
-Tick 2 then reads stale 100-reply `threadRef.current` with zero pending target and drops page-2 replies.
+`ThreadDrawer` previously cleared `pendingLoadMoreTargetRef` and advanced `drainDoneRef` inside `queryFn` before React committed the refreshed snapshot.
+An SSE event can advance `refreshTick` right after `queryFn(1)` resolved and before React rendered tick 1.
+Tick 2 then read stale 100-reply `threadRef.current` with zero pending target and dropped page-2 replies.
 
 ## Goal
 
@@ -62,16 +62,7 @@ rung R4
 
 ### S1 ThreadDrawer post-commit refresh progress
 
-State. now
-Depends on. None.
-Exit.
-
-- [criterion:TD-REFRESH-01] Superseded, fetching, errored, placeholder, or mismatched `ThreadDrawer` refresh ticks preserve `pendingLoadMoreTarget` until a matching active tick commits.
-- [criterion:TD-DRAIN-01] Open reply drain tickets stay open across superseded ticks, bad cursors, and page-2 errors until a matching tick commits with `!hasMore`.
-- [criterion:TD-RECOVERY-01] Refreshing an expanded thread saves `loadedCount` above `pageSize` so transient page-2 errors recover. Target-pagination cleanup preserves newer manual requests.
-- [criterion:TD-PROOF-01] The `thread-drawer-refresh-race` R4 ChangeProof, spec-links matrix, and `formal/ThreadDrawerRefresh.tla` verify all invariants and negative controls against real exported functions.
-
-Proof. `bun run check && bun tooling/run-web-e2e.ts e2e/web-shell.spec.ts && astack check spec-drift .astack/thread-drawer-refresh-race-links.json && astack check proof --base origin/main`
+State. done
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|

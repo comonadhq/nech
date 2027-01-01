@@ -1,21 +1,21 @@
 ---
 plan: cicd-auto-deploy
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-19
+reviewed: 2026-12-21
 terms: [Data Residency, Readiness Check, Drain, Live Scanner, Status Page, Release Smoke]
 ---
 
 # Automated CI/CD deploys every verified main commit to production
 
-Every merge to `main` currently relies on manual CLI deploys for Supabase, Fly.io, Trigger.dev, Vercel, and `@nech/cli`.
-This plan adds `.github/workflows/deploy.yml` and `tooling/deploy.ts` to deploy every verified `main` commit in strict order behind the `production` GitHub environment.
+Every merge to `main` previously relied on manual CLI deploys for Supabase, Fly.io, Trigger.dev, Vercel, and `@nech/cli`.
+This plan added `.github/workflows/deploy.yml` and `tooling/deploy.ts` to deploy every verified `main` commit in strict order behind the `production` GitHub environment.
 `.github/workflows/check.yml` stays secret-free and read-only for pull requests.
 
 ## Goal
@@ -62,14 +62,7 @@ rung R4
 
 ### S1 Automated main-to-production CI/CD workflow, planner, tests, runbook, and R4 proof
 
-State. now
-Depends on. None.
-Exit.
-- Given pure `tooling/deploy.ts` planner and verifier with unit tests, W1 passes `[criterion:CD-PLAN-01]` and `[criterion:CD-VERIFY-01]`.
-- Given `.github/workflows/deploy.yml` with pinned 40-char SHAs, `production` environment isolation, serialized concurrency, strict rollout order, and workflow security tests, W2 passes `[criterion:CD-WORKFLOW-01]`.
-- Given updated `docs/runbooks/rollout-rollback.md`, `formal/DeployPipeline.{tla,cfg}`, `.astack/cicd-auto-deploy-s1-links.json`, `.astack/proof/cicd-auto-deploy-s1.json`, and green `bun run check`, `bun run build`, and `astack` gates, W3 passes `[criterion:CD-RUNBOOK-01]` and `[criterion:CD-PROOF-01]`.
-Proof. `bun run check && bun run build && astack check proof --base main`
-Baseline. `bun run check` passes 570 unit tests across 106 files with 0 automated deployment workflows and 0 `production` secrets on trunk today.
+State. done
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|

@@ -1,14 +1,14 @@
 ---
 plan: shareable-webmcp-links
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S2]
-reviewed: 2026-12-20
+execute: none
+reviewed: 2026-12-21
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Artefact, External Contact, Invitation, Agent Connect, Contact Approval, History Window, Connect Page, Policy, Hop Depth, Workflow Budget, Agent Owner, Agent Oversight, Agent Preset, Share Link, Thread-Only Window, Guest Web View, Guest Session Cookie, WebMCP Bridge]
 ---
 
@@ -17,7 +17,7 @@ terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thre
 Today `/connect/{token}` redeems an External Contact into a one-time API credential with no live browser view or WebMCP tools.
 `invitations.create` is human-only REST with no MCP tool, allows perpetual credentials, and exposes future channel threads in `selected` mode.
 Session `S1` shipped `ADR 0029`, Migration 23, fixed-expiry Share Links, `thread_only` isolation, channel-owner revoke, and guarded MCP link tools.
-Session `S2` ships the encrypted Guest Session Cookie, `/guest` Guest Web View with confirmed WebMCP Bridge and guardrails, risky sharing UI, and docs.
+Session `S2` shipped the encrypted Guest Session Cookie, `/guest` Guest Web View with confirmed WebMCP Bridge and guardrails, risky sharing UI, and docs.
 
 ## Goal
 
@@ -77,15 +77,7 @@ State. done
 
 ### S2 Encrypted Guest Session Cookie, /guest WebMCP Guest Web View, Guardrails, Risky Share UI, Docs, and Playwright E2E
 
-State. now
-Depends on. S1.
-Exit.
-- Given `guest-session-cookie.ts` (AES-256-GCM via HKDF) and `/api/guest/*`, unit tests pass. They verify pre-redeem secret and size checks, `__Host-` `HttpOnly` flags, per-tab `contactId` binding, SSE `revoked` and `resync` handling, and bounded approval polling (`[criterion:SL-COOKIE-01]`, `[criterion:SL-BFF-01]`).
-- Given `/guest` and `webmcp-guest.ts`, tests verify `listThread` reads for `thread_only`, pinned-thread composer locks, `@nech/ui` `FileInput` upload, and clean-only download. They also check the Guardrails banner, expiry timer, confirmed WebMCP writes (`cancel` writes zero), and zero `toolautosubmit` (`[criterion:SL-WEBMCP-01]`, `[criterion:SL-GUARDRAILS-01]`).
-- Given `ShareChannelDialog` in channel header, `/connections`, and `/contacts`, UI tests pass. They check risky confirmation, `1h` to `7d` fixed expiry, channel-owner revoke, `invitations:write` toggle, and `External` badges (`[criterion:SL-SHARE-UI-01]`).
-- Given desktop and `390x844` Playwright E2E specs, managers and MCP agents create Share Links and guests collaborate in `/guest`. Revocation ends access immediately, and `/docs/shareable-links` passes with zero overflow and zero `axe-core` findings (`[criterion:SL-E2E-01]`, `[criterion:SL-DOCS-01]`).
-Proof. `bun run check && bun run build && bun run test:e2e:ui && astack check spec-drift .astack/shareable-webmcp-links-s2-links.json && astack check proof --base main`
-Baseline. On `main` after `S1`, backend SQL and MCP tools ship. `/guest` and `/api/guest/*` do not exist, and `/docs/shareable-links` is absent.
+State. done
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|

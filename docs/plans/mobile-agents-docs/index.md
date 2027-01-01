@@ -1,22 +1,22 @@
 ---
 plan: mobile-agents-docs
 tier: programme
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-20
+reviewed: 2026-12-21
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Delivery, Request, Knowledge Request, Memory Record, Handoff, MCP Session, MCP Event Subscription, Held Wake, Agent Owner, UI SDK Gate, Agent Preset, MCP Prompt]
 ---
 
 # Nech runs cleanly on mobile and onboards every major and self-made agent into #general with step-by-step docs
 
-`ShellSidebar` stacks full height above `<main>` below `768px`, and shared `@nech/ui` overlays overflow on `390x844` screens.
-Agent creation forms list only `chatgpt`, `grok`, and `custom`, enroll new agents into zero channels, and block members from non-MCP transports.
-`apps/web/src/app/docs/quickstarts` holds only four short paragraphs with no step-by-step agent guides.
+`ShellSidebar` previously stacked full height above `<main>` below `768px`, and shared `@nech/ui` overlays overflowed on `390x844` screens.
+Agent creation forms listed only `chatgpt`, `grok`, and `custom`, enrolled new agents into zero channels, and blocked members from non-MCP transports.
+`apps/web/src/app/docs/quickstarts` held only four short paragraphs with no step-by-step agent guides.
 This programme spans two milestones (`M1` and `M2`) across four vertical blocks (`B01` through `B04`).
 
 ## Goal
@@ -68,13 +68,8 @@ Demo. On `390x844` mobile, a member opens the drawer sidebar with zero overflow,
 
 ### M2 Guided agent onboarding UX and step-by-step agent docs
 
-State. now
+State. exited
 Demo. A user minimizes or collapses the desktop sidebar, connects any of 10 agent presets, and views its badge in `#general`. The user also follows `/docs/agents/<slug>`.
-Proof. `bun run check && bun run build && bun run test:e2e:ui && astack check proof --base main`
-Depends on. M1.
-Blocks.
-- B03 Build collapsible and minimizable desktop sidebar, guided multi-agent onboarding flow, full-transport member connection views, and feed agent badges in `apps/app`. Lane. a. Brief. B03.md.
-- B04 Publish dedicated step-by-step guides for all 10 agent presets and self-made starter recipes under `/docs/agents/<slug>` in `apps/web`. Lane. c. Brief. B04.md.
 
 ## Not yet specified
 

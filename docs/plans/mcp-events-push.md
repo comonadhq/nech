@@ -1,14 +1,14 @@
 ---
 plan: mcp-events-push
 tier: standard
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: S1
-reviewed: 2026-12-18
+execute: none
+reviewed: 2026-12-21
 terms: [Workspace, Participant, Connection, Conversation, Message, Delivery, Request, Handoff, External Contact, History Window, Pointer Wake, MCP Session, MCP Event Subscription, Policy, Wake Mode, Hop Depth, Workflow Budget, Held Wake, Workspace Deletion, Restore Drill]
 ---
 
@@ -68,16 +68,7 @@ rung R4
 
 ### S1 One PR adds MCP Events push delivery, imported outbound webhook secrets, Fly.io 1 GB VM config, and R4 proof
 
-State. now
-Depends on. None.
-Exit.
-- Given `/mcp` handlers, W1 and W3 pass `[criterion:MCP-WIRE-01]`, `[criterion:MCP-WIRE-02]`, `[criterion:MCP-WIRE-03]`, `[criterion:MCP-WIRE-04]`, and `[criterion:MCP-WIRE-05]` across stateful and stateless paths.
-- Given Migration 20 and principal rules, W2 and W3 pass `[criterion:MCP-AUTH-01]`, `[criterion:MCP-AUTH-02]`, `[criterion:MCP-AUTH-03]`, and `[criterion:MCP-LOCK-01]` with 70 `FORCE RLS` tables and 24 roles.
-- Given outbox expansion and workers, W2 and W4 pass `[criterion:MCP-OUTBOX-01]`, `[criterion:MCP-OUTBOX-02]`, `[criterion:MCP-OUTBOX-03]`, `[criterion:MCP-DELIV-01]`, `[criterion:MCP-DELIV-02]`, and `[criterion:MCP-DELIV-03]`.
-- Given secret rotation, imported `outbound_sign`, and compliance hooks, W1 through W4 pass `[criterion:MCP-ROT-01]`, `[criterion:MCP-ROT-02]`, `[criterion:MCP-COMP-01]`, `[criterion:MCP-COMP-02]`, and `[criterion:MCP-COMP-03]`.
-- Given `infrastructure/fly/fly.toml` and `formal/McpEventsPush.{tla,cfg}`, W1 and W5 pass `[criterion:MCP-FLY-VM-01]` and `[criterion:MCP-PROOF-01]` with zero `spec-drift` findings.
-Proof. `bun run check && bun run test:rls && bun run test:e2e:ui && bun run test:pack`
-Baseline. Zero MCP Events tables, roles, or handlers exist on `main`. `main` has 68 `FORCE RLS` tables, 44 Drizzle tables, 23 roles, 19 owners, 19 migrations, 151 doors, 89 MCP tools, 43 error codes, and `plan(858)`. `infrastructure/fly/fly.toml` has no `[[vm]]` block.
+State. done
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
