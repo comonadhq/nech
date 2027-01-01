@@ -7,6 +7,7 @@ export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
   "calls-of-the-picture-process": 232,
   "compare-vercel-board-draft": 315,
   "docs-at-their-new-address": 79,
+  "docs-drift-plans-and-glossary": 59,
   "encoded-address-asks-for-a-sign-in": 150,
   "fields-show-only-a-typed-text": 240,
   "files-through-the-api-in-parts": 151,
